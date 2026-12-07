@@ -7,12 +7,12 @@ export interface Controls {
   jump: boolean; sprint: boolean;
   fire: boolean; altFire: boolean;
   /** One-shot presses, true for exactly one read. */
-  swap: boolean; interact: boolean; useItem: boolean; nextItem: boolean; nextWeapon: boolean; pause: boolean; map: boolean;
+  swap: boolean; interact: boolean; useItem: boolean; nextItem: boolean; nextWeapon: boolean; pause: boolean; map: boolean; dial: boolean;
   up: boolean; down: boolean;
 }
 
 export function emptyControls(): Controls {
-  return { moveX: 0, moveY: 0, lookX: 0, lookY: 0, jump: false, sprint: false, fire: false, altFire: false, swap: false, interact: false, useItem: false, nextItem: false, nextWeapon: false, pause: false, map: false, up: false, down: false };
+  return { moveX: 0, moveY: 0, lookX: 0, lookY: 0, jump: false, sprint: false, fire: false, altFire: false, swap: false, interact: false, useItem: false, nextItem: false, nextWeapon: false, pause: false, map: false, dial: false, up: false, down: false };
 }
 
 /** Pointer lock is refused in some embeds; the game still works with drag-to-look. */
@@ -49,6 +49,7 @@ export class Keyboard {
     canvas.addEventListener('mousedown', (e) => {
       if (!this.locked) lockPointer(this.canvas);
       this.buttons |= 1 << e.button;
+      this.pressed.add(`Mouse${e.button}`);
     });
     window.addEventListener('mouseup', (e) => { this.buttons &= ~(1 << e.button); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -56,6 +57,36 @@ export class Keyboard {
 
   private once(code: string): boolean {
     return this.pressed.delete(code);
+  }
+
+  /** Global keys the game handles itself (co-op toggle, volume). */
+  take(code: string): boolean {
+    return this.pressed.delete(code);
+  }
+
+  /** Call once per frame after every read, so stale presses do not pile up. */
+  endFrame(): void {
+    this.pressed.clear();
+  }
+
+  /** A second player sharing the keyboard: IJKL move, U/O turn, N jump, B fire, Y interact, H use item. */
+  readP2(): Controls {
+    const d = this.down;
+    const c = emptyControls();
+    c.moveX = (d.has('KeyL') ? 1 : 0) - (d.has('KeyJ') ? 1 : 0);
+    c.moveY = (d.has('KeyI') ? 1 : 0) - (d.has('KeyK') ? 1 : 0);
+    c.lookX = ((d.has('KeyO') ? 1 : 0) - (d.has('KeyU') ? 1 : 0)) * 0.04;
+    c.jump = c.up = d.has('KeyN');
+    c.down = d.has('Comma');
+    c.sprint = d.has('ShiftRight');
+    c.fire = d.has('KeyB');
+    c.altFire = d.has('KeyV');
+    c.interact = this.once('KeyY');
+    c.useItem = this.once('KeyH');
+    c.nextItem = this.once('Digit8');
+    c.nextWeapon = this.once('Digit9');
+    c.dial = this.once('Digit0');
+    return c;
   }
 
   /** Reads and clears this frame's input. */
@@ -70,9 +101,10 @@ export class Keyboard {
     c.lookY = this.mouseDY * 0.0024 + arrowY * 0.03;
     this.mouseDX = this.mouseDY = 0;
     c.jump = d.has('Space');
-    c.sprint = d.has('ShiftLeft') || d.has('ShiftRight');
-    c.fire = (this.buttons & 1) !== 0 || d.has('KeyF');
-    c.altFire = (this.buttons & 4) !== 0 || d.has('KeyG');
+    c.sprint = d.has('ShiftLeft');
+    // A tap shorter than one frame still counts as a shot.
+    c.fire = (this.buttons & 1) !== 0 || d.has('KeyF') || this.once('KeyF') || this.once('Mouse0');
+    c.altFire = (this.buttons & 4) !== 0 || d.has('KeyG') || this.once('KeyG') || this.once('Mouse2');
     c.up = d.has('Space');
     c.down = d.has('ControlLeft') || d.has('KeyC');
     c.swap = this.once('Tab');
@@ -82,7 +114,7 @@ export class Keyboard {
     c.nextWeapon = this.once('KeyX');
     c.pause = this.once('KeyP');
     c.map = this.once('KeyM');
-    this.pressed.clear();
+    c.dial = this.once('KeyZ');
     return c;
   }
 }
@@ -114,7 +146,7 @@ export class Pad {
     c.fire = !!b[7]; c.altFire = !!b[5];
     c.interact = once(2); c.swap = once(3); c.useItem = once(4);
     c.nextItem = once(14) || once(15); c.nextWeapon = once(12) || once(13);
-    c.pause = once(9); c.map = once(8);
+    c.pause = once(9); c.map = once(8); c.dial = once(11);
     this.last = b;
     return c;
   }

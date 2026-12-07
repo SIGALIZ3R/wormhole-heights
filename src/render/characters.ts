@@ -29,7 +29,15 @@ function limb(len: number, radius: number, color: number, endColor: number): THR
  * Doc Hank: short and stocky, orange patched jumpsuit, welding goggles, grey buzz cut, big moustache.
  * Leo: tall and lanky, teal hoodie, bucket hat, gadget backpack.
  */
-export function buildCharacter(id: CharacterId): CharacterRig {
+/** Unlockable colourways: [Hank suit, Leo hoodie, Leo trousers]. */
+export const OUTFITS: Record<string, [number, number, number]> = {
+  default: [C.tangerine, C.teal, C.violet],
+  night: [0x2b2d5c, 0x1d1b2a, 0x4a7dff],
+  candy: [C.pink, C.yellow, C.pink],
+  gold: [0xe8b923, 0xfff1a8, 0xe8b923],
+};
+
+export function buildCharacter(id: CharacterId, outfit = 'default'): CharacterRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -37,8 +45,9 @@ export function buildCharacter(id: CharacterId): CharacterRig {
   const legLen = hank ? 0.5 : 0.85;
   const torsoH = hank ? 0.6 : 0.62;
   const torsoW = hank ? 0.62 : 0.4;
-  const suit = hank ? C.tangerine : C.teal;
-  const legs = hank ? C.tangerine : C.violet;
+  const look = OUTFITS[outfit] ?? OUTFITS.default!;
+  const suit = hank ? look[0] : look[1];
+  const legs = hank ? look[0] : look[2];
   const skin = hank ? C.skin2 : C.skin1;
   const hip = legLen;
   const shoulder = hip + torsoH;
