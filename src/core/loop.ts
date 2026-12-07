@@ -54,6 +54,8 @@ export interface FixedLoopOptions {
   /** Draw a frame. `alpha` is how far (0..1) the frame sits past the latest step; `frameSeconds` is real elapsed time. */
   render: (alpha: number, frameSeconds: number) => void;
   dt: number;
+  /** Longest frame the simulation will catch up on in one go (default 0.1 s); beyond it the game slows down. */
+  maxFrameSeconds?: number;
 }
 
 export interface FixedLoop {
@@ -63,7 +65,7 @@ export interface FixedLoop {
 }
 
 export function createFixedLoop(opts: FixedLoopOptions): FixedLoop {
-  const accumulator = new Accumulator(opts.dt);
+  const accumulator = new Accumulator(opts.dt, opts.maxFrameSeconds);
   let running = false;
   let frameRequest = 0;
   let lastTime = 0;

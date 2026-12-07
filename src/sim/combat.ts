@@ -16,11 +16,39 @@ export interface Shot {
 export type ShotEvent =
   | { type: 'surface'; shot: Shot; x: number; y: number; z: number; nx: number; ny: number; nz: number; block: Block | null }
   | { type: 'npc'; shot: Shot; npc: Npc; killed: boolean }
-  | { type: 'gone'; shot: Shot };
+  | { type: 'gone'; shot: Shot }
+  /** An explosion went off; `hit` lists who it caught and whether that finished them. */
+  | { type: 'blast'; shot: Shot; x: number; y: number; z: number; radius: number; hit: { npc: Npc; killed: boolean }[] };
 
 export function fire(kind: WeaponId, owner: number, end: 'a' | 'b', x: number, y: number, z: number, dx: number, dy: number, dz: number, damageScale: number): Shot {
   const w = WEAPONS[kind];
-  return { kind, owner, end, x, y, z, vx: dx * w.speed, vy: dy * w.speed, vz: dz * w.speed, life: 3, damage: w.damage * damageScale };
+  return { kind, owner, end, x, y, z, vx: dx * w.speed, vy: dy * w.speed, vz: dz * w.speed, life: w.range / w.speed, damage: w.damage * damageScale };
+}
+
+/**
+ * One pull of the trigger: a single shot, or a cone of pellets laid out on a fixed spiral
+ * so the same aim always gives the same pattern.
+ */
+export function volley(kind: WeaponId, owner: number, end: 'a' | 'b', x: number, y: number, z: number, dx: number, dy: number, dz: number, damageScale: number, seed = 0): Shot[] {
+  const w = WEAPONS[kind];
+  const n = w.pellets ?? 1;
+  const spread = w.spread ?? 0;
+  if (!spread) return [fire(kind, owner, end, x, y, z, dx, dy, dz, damageScale)];
+  // Two directions at right angles to the aim.
+  const hx = dz, hz = -dx, hl = Math.hypot(hx, hz) || 1;
+  const rx = hx / hl, rz = hz / hl;
+  const ux = -dy * rz, uy = dz * rx - dx * rz, uz = dy * rx;
+  const out: Shot[] = [];
+  for (let i = 0; i < n; i++) {
+    const k = i + seed;
+    const rad = spread * (n === 1 ? ((k * 0.618) % 1) : Math.sqrt((i + 0.5) / n));
+    const ang = k * 2.39996;
+    const a = Math.cos(ang) * rad, b = Math.sin(ang) * rad;
+    const vx = dx + rx * a + ux * b, vy = dy + uy * b, vz = dz + rz * a + uz * b;
+    const l = Math.hypot(vx, vy, vz);
+    out.push(fire(kind, owner, end, x, y, z, vx / l, vy / l, vz / l, damageScale));
+  }
+  return out;
 }
 
 /** Applies what a weapon does to a creature. */
@@ -67,7 +95,21 @@ export function stepShots(shots: Shot[], dt: number, index: BlockIndex, ground: 
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     s.life -= dt;
     if (!done && s.life <= 0) done = { type: 'gone', shot: s };
-    if (done) { events.push(done); shots.splice(i, 1); }
+    if (done) {
+      events.push(done);
+      shots.splice(i, 1);
+      const blast = WEAPONS[s.kind].blast;
+      if (blast && done.type !== 'gone') {
+        const bx = done.type === 'surface' ? done.x : done.npc.body.x, by = done.type === 'surface' ? done.y : done.npc.body.y + done.npc.body.h / 2, bz = done.type === 'surface' ? done.z : done.npc.body.z;
+        const hit: { npc: Npc; killed: boolean }[] = [];
+        for (const n of npcs) {
+          if (n.dead || (done.type === 'npc' && n === done.npc)) continue;
+          const d = Math.hypot(n.body.x - bx, n.body.y + n.body.h / 2 - by, n.body.z - bz);
+          if (d < blast) hit.push({ npc: n, killed: hurtNpc(n, s.damage * (1 - (d / blast) * 0.6)) });
+        }
+        events.push({ type: 'blast', shot: s, x: bx, y: by, z: bz, radius: blast, hit });
+      }
+    }
   }
   return events;
 }

@@ -61,25 +61,24 @@ test('fire two portals and walk through', async ({ page }) => {
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyF', { delay: 250 });
   await expect.poll(async () => (await peek(page)).players[0]!.portals).toBe(1);
-  await look(page, Math.PI, 0.5);
+  await look(page, Math.PI, 0.3); // the far end goes well behind you
   await page.waitForTimeout(700);
   await page.keyboard.press('KeyG', { delay: 250 });
   await expect.poll(async () => (await peek(page)).players[0]!.portals).toBe(2);
   await look(page, 0, 0.3);
   await page.keyboard.down('KeyW');
   // Walking forward (+z) only ever increases z, unless the first portal throws you back to the second one behind you.
-  const jumpedBack = await page.evaluate(async () => {
+  const trail = await page.evaluate(async () => {
     const w = (window as unknown as { __wh: { players: { z: number }[] } }).__wh;
-    let last = w.players[0]!.z;
+    const zs: number[] = [];
     for (let i = 0; i < 160; i++) {
       await new Promise((r) => setTimeout(r, 50));
-      const z = w.players[0]!.z;
-      if (z < last - 0.8) return true;
-      last = z;
+      zs.push(Math.round(w.players[0]!.z * 10) / 10);
     }
-    return false;
+    return zs;
   });
-  expect(jumpedBack).toBe(true);
+  const jumpedBack = trail.some((z, i) => i > 0 && z < trail[i - 1]! - 0.8);
+  expect(jumpedBack, trail.join(' ')).toBe(true);
   await page.keyboard.up('KeyW');
 });
 
@@ -91,7 +90,7 @@ test('take an item and feel it; dial the portal gun to a pocket dimension', asyn
 
   await warp(page, 0, 0, 0.2, 60);
   await look(page, 0, 0.5);
-  // Dial stops: seven town places, then the three dimensions; the first dimension is the eighth press.
+  // Dial stops: nine town places, then the three dimensions; the first dimension is the eighth press.
   const kit = page.getByTestId('kit').first();
   for (let i = 0; i < 12 && !(await kit.textContent())!.includes('Candy Wasteland'); i++) {
     const was = await kit.textContent();
@@ -119,5 +118,21 @@ test('two-player split-screen', async ({ page }) => {
   const after = (await peek(page)).players[1]!;
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(2);
   await page.keyboard.press('KeyP', { delay: 60 });
+  await expect(page.getByTestId('pause')).toBeVisible();
+});
+
+test('weapon wheel, a found weapon, the story card and Esc to pause', async ({ page }) => {
+  await boot(page);
+  await expect(page.getByTestId('mission').first()).toContainText('Story', { timeout: 30_000 }); // after the opening lines
+  await page.evaluate(() => (window as unknown as { __wh: { give(id: string): void } }).__wh.give('scatter'));
+  expect((await peek(page)).players[0]!.weapon).toBe('scatter');
+  // A quick tap of X steps to the next weapon; holding it opens the wheel.
+  await page.keyboard.press('KeyX', { delay: 60 });
+  await expect.poll(async () => (await peek(page)).players[0]!.weapon).not.toBe('scatter');
+  await page.keyboard.down('KeyX');
+  await expect(page.locator('.wh-wheel.on')).toHaveCount(1);
+  await page.keyboard.up('KeyX');
+  await expect(page.locator('.wh-wheel.on')).toHaveCount(0);
+  await page.keyboard.press('Escape', { delay: 60 });
   await expect(page.getByTestId('pause')).toBeVisible();
 });

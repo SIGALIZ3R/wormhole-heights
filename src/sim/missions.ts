@@ -12,7 +12,8 @@ export type GameEvent =
   | { type: 'defeat'; kind: string }
   | { type: 'star' }
   | { type: 'smash' }
-  | { type: 'swap' };
+  | { type: 'swap' }
+  | { type: 'weapon'; id: WeaponId };
 
 export interface Reward { items?: Partial<Record<ItemId, number>>; weapon?: WeaponId; unlock?: string }
 

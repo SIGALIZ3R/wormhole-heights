@@ -75,10 +75,11 @@ describe('inventory', () => {
 
   it('cycles only weapons you own', () => {
     const inv = createInventory();
+    nextWeapon(inv); expect(inv.weapon).toBe('wrench');
     nextWeapon(inv); expect(inv.weapon).toBe('laser');
     nextWeapon(inv); expect(inv.weapon).toBe('portal');
     expect(grantWeapon(inv, 'goo')).toBe(true);
     expect(grantWeapon(inv, 'goo')).toBe(false);
-    nextWeapon(inv); nextWeapon(inv); expect(inv.weapon).toBe('goo');
+    nextWeapon(inv); nextWeapon(inv); nextWeapon(inv); expect(inv.weapon).toBe('goo');
   });
 });

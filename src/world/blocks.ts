@@ -2,7 +2,14 @@
  * The world is data: a list of axis-aligned blocks. The same list is drawn and collided against,
  * so what you see is what you bump into.
  */
-export type Shape = 'box' | 'cyl' | 'sphere' | 'cone';
+/**
+ * box, cyl (upright), sphere, cone (upright) fill their w/h/d bounds. Also:
+ * prismX / prismZ: gable roof, a triangular prism whose ridge runs along x / z (flat base at the bottom of the bounds);
+ * round: a box with softened corners (cushions, cars, hedges, awnings);
+ * dome: upper half of an ellipsoid, flat base at the bottom of the bounds.
+ * Collision treats every shape as its bounding box.
+ */
+export type Shape = 'box' | 'cyl' | 'sphere' | 'cone' | 'prismX' | 'prismZ' | 'round' | 'dome';
 
 export interface Block {
   /** Centre. */

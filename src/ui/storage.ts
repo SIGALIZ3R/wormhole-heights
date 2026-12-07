@@ -11,6 +11,8 @@ export interface Save {
   outfit: string;
   paint: string;
   volume: number;
+  /** Where story mode has got to; absent in saves from before it existed. */
+  story?: { chapter: number; beat: number; progress: number };
 }
 
 export function loadSave(): Save | null {

@@ -9,10 +9,14 @@ export interface Controls {
   /** One-shot presses, true for exactly one read. */
   swap: boolean; interact: boolean; useItem: boolean; nextItem: boolean; nextWeapon: boolean; pause: boolean; map: boolean; dial: boolean;
   up: boolean; down: boolean;
+  /** Held: the weapon wheel is open and looking around picks from it. */
+  wheel: boolean;
+  /** One-shot: step back through the weapons. */
+  prevWeapon: boolean;
 }
 
 export function emptyControls(): Controls {
-  return { moveX: 0, moveY: 0, lookX: 0, lookY: 0, jump: false, sprint: false, fire: false, altFire: false, swap: false, interact: false, useItem: false, nextItem: false, nextWeapon: false, pause: false, map: false, dial: false, up: false, down: false };
+  return { moveX: 0, moveY: 0, lookX: 0, lookY: 0, jump: false, sprint: false, fire: false, altFire: false, swap: false, interact: false, useItem: false, nextItem: false, nextWeapon: false, pause: false, map: false, dial: false, up: false, down: false, wheel: false, prevWeapon: false };
 }
 
 /** Pointer lock is refused in some embeds; the game still works with drag-to-look. */
@@ -30,14 +34,19 @@ export class Keyboard {
   private mouseDY = 0;
   private buttons = 0;
   locked = false;
+  private wheelDownAt = 0;
 
   constructor(private readonly canvas: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
-      if (!this.down.has(e.code)) this.pressed.add(e.code);
+      if (!this.down.has(e.code)) { this.pressed.add(e.code); if (e.code === 'KeyX') this.wheelDownAt = performance.now(); }
       this.down.add(e.code);
     });
-    window.addEventListener('keyup', (e) => this.down.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      // A short press of the wheel key is a tap: step to the next weapon.
+      if (e.code === 'KeyX' && performance.now() - this.wheelDownAt < 220) this.pressed.add('TapX');
+      this.down.delete(e.code);
+    });
     window.addEventListener('blur', () => { this.down.clear(); this.buttons = 0; });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; if (!this.locked) this.buttons = 0; });
     window.addEventListener('mousemove', (e) => {
@@ -53,6 +62,7 @@ export class Keyboard {
     });
     window.addEventListener('mouseup', (e) => { this.buttons &= ~(1 << e.button); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('wheel', (e) => { this.pressed.add(e.deltaY > 0 ? 'WheelDown' : 'WheelUp'); }, { passive: true });
   }
 
   private once(code: string): boolean {
@@ -111,7 +121,9 @@ export class Keyboard {
     c.interact = this.once('KeyE');
     c.useItem = this.once('KeyQ');
     c.nextItem = this.once('KeyR');
-    c.nextWeapon = this.once('KeyX');
+    c.nextWeapon = this.once('WheelDown') || this.once('TapX');
+    c.prevWeapon = this.once('WheelUp');
+    c.wheel = d.has('KeyX');
     c.pause = this.once('KeyP');
     c.map = this.once('KeyM');
     c.dial = this.once('KeyZ');

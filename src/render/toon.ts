@@ -2,12 +2,18 @@ import * as THREE from 'three';
 
 let gradient: THREE.DataTexture | null = null;
 
-/** Three hard light bands: the cartoon look. */
+/** Two flat tones with a soft band between them: cel shading without harsh steps. */
 function gradientMap(): THREE.DataTexture {
   if (gradient) return gradient;
-  const data = new Uint8Array([110, 110, 110, 255, 190, 190, 190, 255, 255, 255, 255, 255]);
-  gradient = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
+  const n = 64;
+  const data = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const s = THREE.MathUtils.smoothstep((i + 0.5) / n, 0.5, 0.57);
+    const v = Math.round(255 * (0.6 + 0.4 * s));
+    data.set([v, v, v, 255], i * 4);
+  }
+  gradient = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat);
+  gradient.minFilter = gradient.magFilter = THREE.LinearFilter;
   gradient.needsUpdate = true;
   return gradient;
 }
@@ -28,18 +34,13 @@ export function toonInstanced(): THREE.MeshToonMaterial {
   return new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradientMap() });
 }
 
-const outlineMat = new THREE.MeshBasicMaterial({ color: 0x1d1b2a, side: THREE.BackSide });
-
-/** Adds a black shell around every mesh in the group: the ink line. */
-export function addOutline(root: THREE.Object3D, thickness = 0.035): void {
-  const meshes: THREE.Mesh[] = [];
-  root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.noOutline) meshes.push(o as THREE.Mesh); });
-  for (const m of meshes) {
-    m.geometry.computeBoundingSphere();
-    const r = m.geometry.boundingSphere?.radius || 1;
-    const shell = new THREE.Mesh(m.geometry, outlineMat);
-    shell.scale.setScalar(1 + thickness / r);
-    shell.userData.noOutline = true;
-    m.add(shell);
-  }
+/** Toon material coloured per vertex (ground, merged world geometry). */
+export function toonVertex(): THREE.MeshToonMaterial {
+  return new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradientMap(), vertexColors: true });
 }
+
+/**
+ * Kept for callers: the ink line is now drawn for the whole frame by InkPass (ink.ts),
+ * so nothing is added here. Set `userData.noInk` on an object to keep it line-free.
+ */
+export function addOutline(_root: THREE.Object3D, _thickness = 0.035): void {}
