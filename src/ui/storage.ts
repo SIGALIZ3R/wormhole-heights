@@ -2,6 +2,7 @@ import type { Inventory } from '../sim/inventory';
 
 const KEY = 'wormhole:save:v1';
 
+/** What is kept between visits. Fields added after the first release are optional, so older saves still load. */
 export interface Save {
   mission: number;
   progress: number;
@@ -11,8 +12,14 @@ export interface Save {
   outfit: string;
   paint: string;
   volume: number;
-  /** Where story mode has got to; absent in saves from before it existed. */
-  story?: { chapter: number; beat: number; progress: number };
+  /** Where story mode has got to; absent in saves from before it existed. `rev` is the script it counts through. */
+  story?: { chapter: number; beat: number; progress: number; rev?: number };
+  /** Which job list `mission` counts through (JOBS_REV), with that job's distinct answers and the jobs to pass over. */
+  jobs?: number;
+  seen?: string[];
+  skip?: string[];
+  /** Each player's portal destination, by id. */
+  dests?: string[];
 }
 
 export function loadSave(): Save | null {

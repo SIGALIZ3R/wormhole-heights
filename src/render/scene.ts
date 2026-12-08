@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { World } from '../world/town';
 import { DIMENSIONS } from '../world/dimensions';
 import { C } from '../world/palette';
+import { CRAG_ROAD } from '../world/terrain';
 import { toonVertex } from './toon';
 
 /** What the sky dome is drawn from. applyTimeOfDay fills it in; without it (other dimensions) the dome is a plain gradient of `sky`. */
@@ -154,6 +155,89 @@ function groundMesh(world: World, cx: number, cz: number, size: number, seg: num
   return mesh;
 }
 
+/**
+ * The cobbled road up the crag, as a skin over the ground: metre squares within 4.5 m of the road's centre line, each
+ * corner lifted to the ground's own height, so the surface climbs as smoothly as the benched slope under it. (Slabs
+ * of blocks would have to step.) Only the part north of town is drawn here; in town the road is flat blocks.
+ */
+function cragRoadMesh(world: World): THREE.Mesh {
+  const g = world.ground, HALF = 4, north = -world.extent;
+  const index = new Map<number, number>(), pos: number[] = [], rgb: number[] = [], tris: number[] = [];
+  const cobble = new THREE.Color(0x6f6a77), worn = new THREE.Color(0x837d86), col = new THREE.Color();
+  const vertex = (x: number, z: number): number => {
+    const key = Math.round(x * 2) * 4096 + Math.round(z * 2);
+    let v = index.get(key);
+    if (v === undefined) {
+      v = pos.length / 3;
+      index.set(key, v);
+      pos.push(x, g(x, z) + 0.07, z);
+      col.copy(cobble).lerp(worn, noise(x / 5, z / 5) * 0.7).toArray(rgb, v * 3);
+    }
+    return v;
+  };
+  const done = new Set<number>();
+  for (let s = 0; s + 1 < CRAG_ROAD.length; s++) {
+    const [ax, az] = CRAG_ROAD[s]!, [bx, bz] = CRAG_ROAD[s + 1]!, last = s + 2 === CRAG_ROAD.length;
+    // The last leg runs on over the rock to the bridge.
+    for (let x = Math.round(Math.min(ax, bx)) - HALF; x <= Math.round(Math.max(ax, bx)) + HALF; x++) for (let z = Math.round(Math.min(az, bz)) - (last ? HALF + 2 : HALF); z <= Math.round(Math.max(az, bz)) + HALF; z++) {
+      if (z + 0.5 > north || done.has(x * 4096 + z)) continue;
+      done.add(x * 4096 + z);
+      const a = vertex(x - 0.5, z - 0.5), b = vertex(x + 0.5, z - 0.5), c = vertex(x - 0.5, z + 0.5), d = vertex(x + 0.5, z + 0.5);
+      tris.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+  geo.setIndex(tris);
+  geo.computeVertexNormals();
+  const mat = toonVertex();
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -2;
+  mat.polygonOffsetUnits = -4;
+  return new THREE.Mesh(geo, mat);
+}
+
+/**
+ * The land north of the town square, where the crag stands: grass on low, gentle ground that carries on from the town's,
+ * banded grey rock wherever it is steep or high, and a paler, wind-worn top. Finer than the town's ground, so the benched
+ * road, the ravine and the rim of the summit keep their edges.
+ */
+function cragMesh(world: World): THREE.Mesh {
+  const b = world.bounds, x0 = b.minX, x1 = b.maxX, z0 = b.minZ, z1 = -world.extent;
+  const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, cell = 2;
+  const geo = new THREE.PlaneGeometry(w, d, Math.round(w / cell), Math.round(d / cell)).rotateX(-Math.PI / 2);
+  const pos = geo.getAttribute('position');
+  const rgb = new Float32Array(pos.count * 3);
+  const grass = new THREE.Color(C.grass), shade = new THREE.Color(C.grassDark), dry = new THREE.Color(0xa9b56a), alp = new THREE.Color(0x9aae7c);
+  const rock = new THREE.Color(0x8f8b96), seam = new THREE.Color(0x75717f), pale = new THREE.Color(0xb3aeb0), top = new THREE.Color(0xb9c39a), col = new THREE.Color(), stone = new THREE.Color();
+  const g = world.ground;
+  let summit = 0;
+  for (let i = 0; i < pos.count; i++) summit = Math.max(summit, g(pos.getX(i) + cx, pos.getZ(i) + cz));
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) + cx, z = pos.getZ(i) + cz, y = g(x, z);
+    pos.setY(i, y);
+    const steep = Math.hypot(g(x + 1, z) - g(x - 1, z), g(x, z + 1) - g(x, z - 1)) / 2;
+    // The same mottled grass as in town (same noise, so the two meshes meet without a seam), thinning to alpine turf higher up.
+    const patch = noise(x / 34, z / 34) * 0.65 + noise(x / 9 + 40, z / 9) * 0.35;
+    const worn = noise(x / 80 + 11, z / 80 + 5);
+    col.copy(grass).lerp(shade, THREE.MathUtils.smoothstep(patch, 0.35, 0.75) * 0.6).lerp(dry, worn * worn * 0.45).lerp(alp, THREE.MathUtils.smoothstep(y, 6, 40) * 0.7);
+    // Rock in bands a few metres thick, like strata, with a dark seam under each band.
+    const bed = (y + noise(x / 23, z / 23) * 5) / 6.5, f = bed - Math.floor(bed);
+    stone.copy(rock).lerp(pale, noise(x / 15 + 7, z / 15) * 0.5 + THREE.MathUtils.smoothstep(y, 30, summit) * 0.25).lerp(seam, f < 0.22 ? 0.75 : 0);
+    const bare = THREE.MathUtils.smoothstep(steep + THREE.MathUtils.smoothstep(y, 20, summit) * 0.22 + (patch - 0.5) * 0.16, 0.42, 0.62);
+    col.lerp(stone, bare);
+    // The flat summit: pale turf worn through to the stone.
+    if (y > summit - 0.6) col.lerp(top, 0.75 * (1 - bare)).lerp(pale, THREE.MathUtils.smoothstep(noise(x / 6, z / 6), 0.55, 0.8) * 0.5);
+    col.toArray(rgb, i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, toonVertex());
+  mesh.position.set(cx, 0, cz);
+  return mesh;
+}
+
 /** A nearby tone of a colour: darker or lighter, slightly greyer. */
 function shift(hex: number, light: number): number {
   return new THREE.Color(hex).offsetHSL(0, -0.05, light).getHex();
@@ -163,7 +247,8 @@ export function buildScene(world: World): SceneKit {
   const scene = new THREE.Scene();
   const sky = new THREE.Color(0xc4dde6);
   scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 80, 360);
+  // Far enough that the academy on its crag is a clear silhouette from the middle of town.
+  scene.fog = new THREE.Fog(sky, 170, 900);
   const hemi = new THREE.HemisphereLight(0xe2ecf5, 0x8c8478, 1.5);
   const sun = new THREE.DirectionalLight(0xfff1d8, 1.7);
   sun.position.set(40, 80, 30);
@@ -173,6 +258,7 @@ export function buildScene(world: World): SceneKit {
 
   // Ground follows the same height function the simulation uses.
   scene.add(groundMesh(world, 0, 0, world.extent * 2, 170, C.grass, C.grassDark, 0xa9b56a));
+  if (world.bounds.minZ < -world.extent) scene.add(cragMesh(world), cragRoadMesh(world));
   for (const d of DIMENSIONS) scene.add(groundMesh(world, d.x, d.z, d.half * 2, 80, d.groundColor, shift(d.groundColor, -0.09), shift(d.groundColor, 0.06)));
   return { scene, sun, hemi, sky, skyDome: dome };
 }

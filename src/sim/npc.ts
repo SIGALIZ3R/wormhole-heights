@@ -1,8 +1,11 @@
-import { moveBody, type Body, type GroundFn } from './collide';
+import { STEP_HEIGHT, moveBody, type Body, type GroundFn } from './collide';
 import type { Rng } from '../core/rng';
 import type { BlockIndex } from '../world/blocks';
 
-export type NpcKind = 'human' | 'alien' | 'robot' | 'slug';
+export type NpcKind = 'human' | 'alien' | 'robot' | 'slug' | 'wizard';
+
+/** What the body is doing, for whoever draws it. */
+export type NpcPose = 'idle' | 'walk' | 'talk' | 'sit' | 'panic' | 'cower' | 'wave' | 'fly';
 
 export interface Npc {
   kind: NpcKind;
@@ -25,6 +28,26 @@ export interface Npc {
   attackCooldown: number;
   dead: boolean;
   respawn: number;
+  /** Which look of its kind this one has (hair, build, clothes); the model builder decides what the numbers mean. */
+  variant: number;
+  pose: NpcPose;
+  /** Moved from outside (a broom rider on a flight path, somebody sitting on a bench): stepNpc only runs its timers. */
+  driven: boolean;
+  /**
+   * Somebody else decides where this one goes (the street-life system gives townsfolk their errands): stepNpc leaves the
+   * random wander out, walks to (goalX, goalZ) while `going` and otherwise stands still in whatever pose it was given.
+   */
+  busy: boolean;
+  going: boolean;
+  goalX: number; goalZ: number;
+  /** Speed on the way to the goal, as a multiple of the kind's own walk (about 2 for a jog, more in a panic). */
+  pace: number;
+  /** The pose worn on the way to the goal: 'walk', or 'panic' for somebody running away. */
+  movePose: NpcPose;
+  /** Seconds left reeling from a hit that did not kill: no steering, the knock carries. Friendly kinds only. */
+  stagger: number;
+  /** The hit did not say which way it came from: the next step pushes away from the nearest target. */
+  reel: boolean;
 }
 
 export const NPC_SPEC: Record<NpcKind, { r: number; h: number; speed: number; hostile: boolean; health: number; damage: number }> = {
@@ -32,20 +55,44 @@ export const NPC_SPEC: Record<NpcKind, { r: number; h: number; speed: number; ho
   alien: { r: 0.4, h: 1.2, speed: 2.4, hostile: false, health: 40, damage: 0 },
   robot: { r: 0.5, h: 1.7, speed: 4.4, hostile: true, health: 60, damage: 12 },
   slug: { r: 0.6, h: 0.8, speed: 3.0, hostile: true, health: 35, damage: 8 },
+  wizard: { r: 0.34, h: 1.75, speed: 2.0, hostile: false, health: 50, damage: 0 },
 };
+
+/** How long a friendly creature reels after a hit it survives, seconds. */
+export const STAGGER = 0.45;
 
 export function createNpc(kind: NpcKind, x: number, y: number, z: number, color: number): Npc {
   const s = NPC_SPEC[kind];
   return {
     kind, body: { x, y, z, vx: 0, vy: 0, vz: 0, r: s.r, h: s.h, grounded: false }, facing: 0, walkPhase: 0,
-    homeX: x, homeZ: z, tx: x, tz: z, wait: 1, color, health: s.health, frozen: 0, gooed: 0, scale: 1, shrunk: 0, lifted: false, attackCooldown: 0, dead: false, respawn: 0,
+    homeX: x, homeZ: z, tx: x, tz: z, wait: 1, color, health: s.health, frozen: 0, gooed: 0, scale: 1, shrunk: 0, lifted: false, attackCooldown: 0, dead: false, respawn: 0, variant: 0, pose: 'idle', driven: false,
+    busy: false, going: false, goalX: x, goalZ: z, pace: 1, movePose: 'walk', stagger: 0, reel: false,
   };
+}
+
+/** Sends a busy creature walking to (x, z). Call it every step with a fresh point to steer it along a path. */
+export function steerNpc(n: Npc, x: number, z: number, pace = 1, pose: NpcPose = 'walk'): void {
+  n.going = true; n.goalX = x; n.goalZ = z; n.pace = pace; n.movePose = pose;
+}
+
+/** Stops a busy creature where it stands. */
+export function haltNpc(n: Npc): void {
+  n.going = false;
+}
+
+/** Shoves a creature along (dx, dz), a unit vector, hard enough to slide a couple of metres. */
+export function knockNpc(n: Npc, dx: number, dz: number, force = 5): void {
+  const b = n.body;
+  b.vx = dx * force; b.vz = dz * force;
+  if (b.grounded) b.vy = Math.max(b.vy, 2.6);
+  n.reel = false;
 }
 
 export interface Target { x: number; y: number; z: number }
 
 /**
- * Advances one creature. Friendly ones wander around home; hostile ones chase the nearest target in sight.
+ * Advances one creature. Friendly ones wander around home (or walk where their errand sends them: see `busy`);
+ * hostile ones chase the nearest target in sight. Sets `pose` to match unless the creature is `driven`.
  * Returns damage dealt to `targets[hit]` this step, if any.
  */
 export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn, rng: Rng, targets: Target[]): { hit: number; damage: number } | null {
@@ -54,7 +101,9 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
   if (n.dead) {
     n.respawn -= dt;
     if (n.respawn <= 0) {
-      n.dead = false; n.health = spec.health; n.scale = 1; n.frozen = n.gooed = n.shrunk = 0;
+      n.dead = false; n.health = spec.health; n.scale = 1; n.frozen = n.gooed = n.shrunk = n.stagger = 0;
+      n.going = n.reel = false;
+      if (!n.driven) n.pose = 'idle';
       b.x = n.homeX; b.z = n.homeZ; b.y = ground(b.x, b.z) + 0.2; b.vx = b.vy = b.vz = 0;
     }
     return null;
@@ -63,7 +112,10 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
   n.gooed = Math.max(0, n.gooed - dt);
   n.attackCooldown = Math.max(0, n.attackCooldown - dt);
   if (n.shrunk > 0) { n.shrunk -= dt; if (n.shrunk <= 0) n.scale = 1; }
+  const reeling = n.stagger > 0;
+  if (reeling) { n.stagger = Math.max(0, n.stagger - dt); if (n.stagger === 0 && n.driven) n.reel = false; }
   b.r = spec.r * n.scale; b.h = spec.h * n.scale;
+  if (n.driven) return null;
 
   let result: { hit: number; damage: number } | null = null;
   let mx = 0, mz = 0, speed = spec.speed * (n.scale < 1 ? 0.6 : 1);
@@ -75,7 +127,16 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
     n.facing += dt * 4;
     return null;
   }
-  if (n.frozen <= 0 && n.gooed <= 0) {
+  if (reeling && n.reel) {
+    // Whoever shot stood where the heroes stand: fall back from the nearest of them.
+    let ax = -Math.sin(n.facing), az = -Math.cos(n.facing), best = 60;
+    for (const t of targets) {
+      const d = Math.hypot(b.x - t.x, b.z - t.z);
+      if (d < best && d > 0.05) { best = d; ax = (b.x - t.x) / d; az = (b.z - t.z) / d; }
+    }
+    knockNpc(n, ax, az);
+  }
+  if (n.frozen <= 0 && n.gooed <= 0 && !reeling) {
     let chase = -1, chaseD = 20;
     if (spec.hostile) {
       targets.forEach((t, i) => {
@@ -90,6 +151,12 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
         n.attackCooldown = 1.1;
         result = { hit: chase, damage: spec.damage * (n.scale < 1 ? 0.3 : 1) };
       }
+    } else if (n.busy) {
+      if (n.going) {
+        const dx = n.goalX - b.x, dz = n.goalZ - b.z, d = Math.hypot(dx, dz);
+        // Ease into the spot, so nobody overshoots a bench or a place in a queue.
+        if (d < 0.1) n.going = false; else { mx = dx / d; mz = dz / d; speed *= n.pace * Math.min(1, 0.3 + d * 1.6); }
+      }
     } else if (n.wait > 0) {
       n.wait -= dt;
       if (n.wait <= 0) {
@@ -101,27 +168,82 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
       if (d < 0.6) n.wait = rng.range(1, 5); else { mx = dx / d; mz = dz / d; speed *= 0.8; }
     }
   }
-  const k = Math.min(1, 10 * dt);
+  const k = Math.min(1, (reeling ? 2.4 : 10) * dt);
   b.vx += (mx * speed - b.vx) * k;
   b.vz += (mz * speed - b.vz) * k;
   b.vy -= 22 * dt;
   const res = moveBody(b, dt, index, ground);
-  if (res.hitWall && !spec.hostile) n.wait = Math.max(n.wait, 0.5), (n.tx = b.x), (n.tz = b.z);
+  if (res.hitWall && !spec.hostile && !n.busy) n.wait = Math.max(n.wait, 0.5), (n.tx = b.x), (n.tz = b.z);
   if (res.hitWall && spec.hostile && b.grounded) b.vy = 7; // hop over low stuff
   const sp = Math.hypot(b.vx, b.vz);
-  if (sp > 0.3) {
+  // Knocked backwards, a body keeps looking at what hit it.
+  if (sp > 0.3 && !reeling) {
     let diff = Math.atan2(b.vx, b.vz) - n.facing;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     n.facing += diff * Math.min(1, 8 * dt);
   }
   n.walkPhase += sp * dt * 2.4;
+  if (reeling) n.pose = 'panic';
+  else if (n.busy) {
+    // Standing poses (talk, sit, wave) belong to whoever runs the errand; only the walk is ours.
+    if (n.going && sp > 0.2) n.pose = n.movePose; else if (n.pose === 'walk' || n.pose === 'panic') n.pose = 'idle';
+  } else if (sp > 0.3) n.pose = 'walk';
+  else if (n.pose === 'walk' || n.pose === 'panic') n.pose = 'idle';
   return result;
 }
 
-export function hurtNpc(n: Npc, amount: number): boolean {
+/**
+ * Takes health off a creature; true if that finished it. A friendly one that survives reels for a moment and is knocked
+ * along (kx, kz) (any length; left out, it falls back from the nearest hero on its next step).
+ */
+export function hurtNpc(n: Npc, amount: number, kx = 0, kz = 0): boolean {
   if (n.dead) return false;
   n.health -= amount;
-  if (n.health <= 0) { n.dead = true; n.respawn = NPC_SPEC[n.kind].hostile ? 25 : 12; n.lifted = false; return true; }
+  if (n.health <= 0) { n.dead = true; n.respawn = NPC_SPEC[n.kind].hostile ? 25 : 12; n.lifted = false; n.stagger = 0; n.going = n.reel = false; return true; }
+  if (amount > 0 && !NPC_SPEC[n.kind].hostile) {
+    n.stagger = STAGGER;
+    const l = Math.hypot(kx, kz);
+    if (l > 1e-6 && !n.driven) knockNpc(n, kx / l, kz / l, Math.min(8, 3.5 + amount * 0.1)); else n.reel = true;
+  }
   return false;
+}
+
+/** True if no solid block stands in the upright box of half-width r and height h with its feet at (x, y, z). Low steps do not count. */
+function roomFor(index: BlockIndex, x: number, y: number, z: number, r: number, h: number): boolean {
+  let free = true;
+  index.query(x - r, x + r, z - r, z + r, (b) => {
+    if (Math.abs(b.x - x) < b.w / 2 + r - 1e-3 && Math.abs(b.z - z) < b.d / 2 + r - 1e-3 && b.y + b.h / 2 > y + STEP_HEIGHT && b.y - b.h / 2 < y + h - 1e-3) free = false;
+  });
+  return free;
+}
+
+/**
+ * Keeps a walking body out of the creatures: wherever it overlaps a live one (round footprints, and their heights overlap)
+ * it is moved back along the line between their centres, and a creature that walks by itself and means no harm is shouldered
+ * aside a little, so a crowd can be pushed through but nobody is walked through. Nothing is ever moved into a wall.
+ * Returns true if the body was touching anyone.
+ */
+export function separate(body: Body, npcs: readonly Npc[], index: BlockIndex, give = 0.25): boolean {
+  let touched = false;
+  for (const n of npcs) {
+    if (n.dead || n.lifted) continue;
+    const o = n.body, reach = body.r + o.r;
+    let dx = body.x - o.x, dz = body.z - o.z;
+    if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) continue;
+    if (body.y >= o.y + o.h || o.y >= body.y + body.h) continue;
+    let d = Math.hypot(dx, dz);
+    if (d >= reach) continue;
+    // Dead centre on one another: step back the way the body came.
+    if (d < 1e-4) { const v = Math.hypot(body.vx, body.vz); dx = v > 1e-3 ? -body.vx / v : 1; dz = v > 1e-3 ? -body.vz / v : 0; d = 1; }
+    const over = reach - Math.hypot(body.x - o.x, body.z - o.z), ux = dx / d, uz = dz / d;
+    touched = true;
+    const hx = body.x + ux * over, hz = body.z + uz * over;
+    if (roomFor(index, hx, body.y, hz, body.r, body.h)) { body.x = hx; body.z = hz; }
+    if (!n.driven && !NPC_SPEC[n.kind].hostile) {
+      const nx = o.x - ux * over * give, nz = o.z - uz * over * give;
+      if (roomFor(index, nx, o.y, nz, o.r, o.h)) { o.x = nx; o.z = nz; }
+    }
+  }
+  return touched;
 }

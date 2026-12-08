@@ -1,20 +1,28 @@
 import * as THREE from 'three';
 
-/** Half width and half height of the tear itself, in metres. The glow and sparks reach about 1.5x further. */
+/** Half width and half height of the portal's body, in metres. Its rim blobs and thrown drops reach about 1.3x further. */
 export const PORTAL_HALF = { x: 0.95, y: 1.25 } as const;
 
 const VERT = /* glsl */ `
 #include <fog_pars_vertex>
 varying vec2 vPos;
+varying vec3 vEye;
 void main() {
   vPos = position.xy;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  // The way to the eye in the portal's own axes (a portal is only ever moved and turned, so the transpose undoes the turn).
+  vEye = -mvPosition.xyz * mat3(modelViewMatrix);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 
-/** One quad draws it all, premultiplied: the liquid surface is opaque, the glow and sparks are purely additive. */
+/**
+ * A solid whirlpool: nothing behind it ever shows. One quad, cut to shape (rim blobs, loose drops) with a hard edge.
+ * Depth comes from three sheets of spiral arms and a dark throat, each further in and each sliding against the view,
+ * so from either face the middle reads as a funnel going away from you.
+ */
 const FRAG = /* glsl */ `
+#include <common>
 #include <fog_pars_fragment>
 uniform vec3 uColor;
 uniform vec3 uInk;
@@ -22,7 +30,9 @@ uniform float uTime;
 uniform float uOpen;
 uniform float uSeed;
 varying vec2 vPos;
+varying vec3 vEye;
 const vec2 AX = vec2(${PORTAL_HALF.x.toFixed(3)}, ${PORTAL_HALF.y.toFixed(3)});
+const float TAU = 6.2831853;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -36,85 +46,127 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { v += a * noise(p); p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.03 + 7.1; a *= 0.5; }
-  return v / 0.9375;
+  for (int i = 0; i < 3; i++) { v += a * noise(p); p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.03 + 7.1; a *= 0.5; }
+  return v / 0.875;
 }
-float band(float edge, float n, float aa) { return smoothstep(edge - aa, edge + aa, n); }
+/** 1 above the edge, 0 below, a pixel of softness. */
+float band(float edge, float v, float aa) { return smoothstep(edge - aa, edge + aa, v); }
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+/** One sheet's spiral arms, 0..1: n arms that wind tighter toward the middle and turn with time, their edges pulled about by slow noise. */
+float arms(vec2 q, float n, float wind, float turn, vec2 drift) {
+  float w = fbm(q * 2.6 + drift);
+  return 0.5 + 0.5 * sin(n * atan(q.y, q.x) + wind * log(length(q) + 0.02) - turn + (w - 0.5) * 4.5);
+}
+/** Two flat tones and a thin bright crest along each arm. */
+vec3 paint(float a, vec3 low, vec3 high, vec3 crest) {
+  float aa = fwidth(a) + 0.003;
+  return mix(mix(low, high, band(0.46, a, aa)), crest, band(0.9, a, aa));
+}
 
 void main() {
-  float t = uTime + uSeed * 17.0;
-  vec2 q = vPos / AX;
-  float r = length(q), ang = atan(q.y, q.x);
+  float t = uTime + uSeed * 17.0, k = uOpen;
+  // Opening: the disc swells out of a point, a little too far, and settles, unwinding as it grows. Closing plays it backwards.
+  float grow = max(1.0 + 2.7 * (k - 1.0) * (k - 1.0) * (k - 1.0) + 1.7 * (k - 1.0) * (k - 1.0), 0.001);
+  mat2 spin = rot((1.0 - k) * (1.0 - k) * 7.0);
+  vec2 q = spin * (vPos / AX) / grow;
+  vec3 eye = normalize(vEye);
+  vec2 par = spin * (clamp(eye.xy / max(abs(eye.z), 0.3), -1.6, 1.6) / AX) / grow;
+  float r = length(q);
   vec2 dir = q / max(r, 1e-4);
 
-  // The edge is never a clean oval: slow lobes drift round it and a faster ripple runs along it.
-  float edge = 1.0 + 0.11 * (fbm(dir * 1.7 + vec2(t * 0.35, -t * 0.27) + uSeed) - 0.5) + 0.03 * sin(ang * 5.0 - t * 2.3);
-  float rn = r / edge;
-  float ri = min(rn, 1.0);
-
-  // Liquid: twist harder toward the middle, stretch inward, then warp one noise field with another.
-  float tw = t * 0.7 + 2.6 * (1.0 - ri) * (1.0 - ri);
-  vec2 s = mat2(cos(tw), sin(tw), -sin(tw), cos(tw)) * q * (1.9 / (0.4 + ri));
-  float w = fbm(s * 1.3 + vec2(0.0, t * 0.25));
-  float n = fbm(s * 1.6 + 2.2 * vec2(w, -w) + vec2(t * 0.18, 0.0) + uSeed);
-
-  // Flat bands of paint, not a gradient.
-  vec3 hi = mix(uColor, vec3(1.0), 0.65);
-  float aa = fwidth(n) + 0.004;
-  vec3 col = mix(uColor * 0.22 + vec3(0.02, 0.015, 0.05), uColor * 0.62, band(0.36, n, aa));
-  col = mix(col, uColor, band(0.5, n, aa));
-  col = mix(col, hi, band(0.68, n, aa));
-
-  // The eye: a dark, slightly wandering hole that reads as depth.
-  col *= mix(0.55, 1.0, smoothstep(0.15, 0.8, rn));
-  float er = length(q - 0.08 * vec2(sin(t * 0.9), cos(t * 0.7))) / edge + 0.12 * (w - 0.5);
-  col = mix(col, uColor * 0.05 + vec3(0.03, 0.02, 0.07), smoothstep(0.5, 0.18, er));
-
-  // Bright rim with a hot inner line, closed by one even ink line.
-  float ar = fwidth(rn) + 0.003;
-  col = mix(col, hi, band(0.86 + 0.04 * sin(ang * 7.0 + t * 3.0), rn, ar));
-  col = mix(col, vec3(1.0), 0.55 * band(0.945, rn, ar));
-  col = mix(col, uInk, band(1.0, rn, ar));
-  col = mix(col, vec3(1.0), (1.0 - uOpen) * 0.8);
-  float alpha = 1.0 - band(1.045, rn, ar);
-
-  // Soft halo outside the line, and a few hard little sparks circling in it.
-  float halo = clamp(1.0 - (rn - 1.0) / 0.5, 0.0, 1.0);
-  vec3 glow = uColor * halo * halo * (0.5 + 0.08 * sin(t * 4.0));
-  for (int i = 0; i < 7; i++) {
-    float fi = float(i);
-    float a = fi * 2.4 + uSeed * 6.28 + t * (0.55 + 0.3 * fract(fi * 0.618));
-    vec2 sp = vec2(cos(a), sin(a)) * (1.17 + 0.1 * sin(t * 1.7 + fi * 1.3)) * AX;
-    float d = length(vPos - sp), size = 0.03 + 0.03 * fract(fi * 0.377);
-    glow += hi * (1.0 - band(size, d, fwidth(d))) * (0.45 + 0.55 * sin(t * 6.0 + fi * 4.0));
+  // Outline: the body, a ring of fat blobs that swell, shrink and drift round it, and a few drops thrown clear.
+  float body = r - 0.88;
+  for (int i = 0; i < 11; i++) {
+    float fi = float(i), h1 = hash(vec2(fi, uSeed * 31.0 + 1.0)), h2 = hash(vec2(fi * 1.7, uSeed * 17.0 + 5.0));
+    float a = (fi + 0.6 * (h1 - 0.5)) / 11.0 * TAU + t * 0.22 + 0.12 * sin(t * (0.8 + h2) + fi);
+    float size = 0.1 + 0.07 * h2 + 0.035 * sin(t * (1.3 + 1.7 * h1) + fi * 2.1);
+    body = smin(body, length(q - vec2(cos(a), sin(a)) * (0.9 + 0.035 * sin(t * 1.1 + fi * 1.7))) - size, 0.06);
   }
-  glow *= (1.0 - alpha) * uOpen;
+  float drops = 1e3;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i), h = hash(vec2(fi, uSeed * 13.0 + 9.0));
+    float a = fi * 1.37 + uSeed * 5.0 + t * (0.5 + 0.4 * h);
+    drops = min(drops, length(q - vec2(cos(a), sin(a)) * (1.17 + 0.06 * sin(t * 1.9 + fi * 2.3))) - (0.032 + 0.03 * h));
+  }
+  float shape = min(body, drops);
+  float aa = fwidth(shape) + 1e-4;
+  float alpha = 1.0 - smoothstep(-aa, aa, shape);
+  if (alpha < 0.02) discard;
 
-  #ifdef USE_FOG
-    #ifdef FOG_EXP2
-      float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-    #else
-      float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-    #endif
-    col = mix(col, fogColor, fogFactor);
-    glow *= 1.0 - fogFactor;
-  #endif
-  gl_FragColor = vec4(linearToOutputTexel(vec4(col, 1.0)).rgb * alpha + linearToOutputTexel(vec4(max(glow, 0.0), 1.0)).rgb, alpha);
+  // Tones lean violet as they darken, so the depths never go muddy whatever the colour.
+  vec3 hi = mix(uColor, vec3(1.0), 0.42), rim = mix(uColor, vec3(1.0), 0.3), mid = uColor * 0.8, dusk = uColor * 0.5 + vec3(0.045, 0.0, 0.085), deep = uColor * 0.27 + vec3(0.045, 0.004, 0.095), pit = uColor * 0.09 + vec3(0.03, 0.008, 0.07);
+  // The same point seen on each sheet further in.
+  vec2 q1 = q - par * 0.1, q2 = q - par * 0.24, q3 = q - par * 0.4;
+  // Each sheet has a hole with a wandering lip; through it you see the next one down.
+  float hole0 = r - (0.66 + 0.09 * (fbm(q * 2.4 + vec2(t * 0.25, 3.0) + uSeed) - 0.5));
+  float hole1 = length(q1) - (0.44 + 0.09 * (fbm(q1 * 3.0 + vec2(-t * 0.3, 7.0) + uSeed) - 0.5));
+  float hole2 = length(q2) - (0.23 + 0.03 * sin(atan(q2.y, q2.x) * 3.0 + t * 2.4));
+  float ar = fwidth(r) + 1e-4;
+
+  vec3 sheet0 = paint(arms(q, 4.0, 5.5, t * 1.5, vec2(t * 0.2, uSeed * 3.0)), mid, uColor, hi);
+  vec3 sheet1 = paint(arms(q1, 3.0, 7.0, t * 2.4, vec2(5.0, -t * 0.25)), dusk, mid, uColor);
+  vec3 sheet2 = paint(arms(q2, 3.0, 9.0, t * 3.6, vec2(t * 0.3, 11.0)), deep, dusk, mid);
+  vec3 col = paint(arms(q3, 2.0, 12.0, t * 5.2, vec2(17.0)), pit * 0.6, pit, deep);
+  // Every lip is lit along its edge and throws a shadow on the sheet below it.
+  col *= 1.0 - 0.45 * band(-0.07, hole2, ar);
+  col = mix(col, mix(sheet2, mid, 1.0 - band(0.022, hole2, ar)), band(0.0, hole2, ar));
+  col *= 1.0 - 0.4 * band(-0.08, hole1, ar) * (1.0 - band(0.0, hole1, ar));
+  col = mix(col, mix(sheet1, uColor, 1.0 - band(0.026, hole1, ar)), band(0.0, hole1, ar));
+  col *= 1.0 - 0.4 * band(-0.09, hole0, ar) * (1.0 - band(0.0, hole0, ar));
+  col = mix(col, mix(sheet0, hi, 1.0 - band(0.03, hole0, ar)), band(0.0, hole0, ar));
+
+  // Flecks ride the whirl inward, sinking with the funnel as they go, each with a short tail.
+  float fleck = 0.0;
+  for (int i = 0; i < 9; i++) {
+    float fi = float(i), h = hash(vec2(fi, uSeed * 7.0 + 3.0));
+    float ph = fract(t * (0.13 + 0.1 * h) + h * 7.0);
+    float fr = 0.82 * pow(1.0 - ph, 1.4) + 0.05, fa = fi * 2.399 + ph * (4.0 + 4.0 * h) + t * 0.8;
+    vec2 sink = par * 0.4 * smoothstep(0.7, 0.2, fr);
+    float size = (0.03 + 0.028 * h) * (1.0 - 0.7 * ph) * smoothstep(0.0, 0.06, ph);
+    fleck = max(fleck, 1.0 - band(size, length(q - vec2(cos(fa), sin(fa)) * fr - sink), ar));
+    fleck = max(fleck, 1.0 - band(size * 0.62, length(q - vec2(cos(fa - 0.2), sin(fa - 0.2)) * (fr + 0.035) - sink), ar));
+    fleck = max(fleck, 1.0 - band(size * 0.36, length(q - vec2(cos(fa - 0.38), sin(fa - 0.38)) * (fr + 0.065) - sink), ar));
+  }
+  col = mix(col, mix(hi, vec3(1.0), 0.6), fleck);
+
+  // Rim: a bright roll round the outside with a broken hot line along it, its shadow on the surface, and one ink line closing every shape.
+  float inside = min(-body, 0.88 - r);
+  col = mix(col, dusk, (1.0 - band(0.125, inside, aa)) * band(0.0, inside, aa));
+  col = mix(col, rim, 1.0 - band(0.095, inside, aa));
+  float hot = (1.0 - band(0.07, -body, aa)) * band(0.04, -body, aa) * step(0.42, noise(dir * 2.6 + vec2(t * 0.35, uSeed * 9.0)));
+  col = mix(col, vec3(1.0), hot * 0.92);
+  col = mix(col, uInk, 1.0 - band(0.02, -shape, aa));
+  col = mix(col, vec3(1.0), (1.0 - k) * (1.0 - k) * (1.0 - k));
+
+  gl_FragColor = vec4(col, alpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
 }`;
 
-interface PortalState { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; open: number; target: number; x: number; y: number; z: number }
+interface PortalState { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; core: THREE.Mesh; open: number; target: number; x: number; y: number; z: number }
 
 const live = new Set<THREE.Group>();
-const geo = new THREE.PlaneGeometry(PORTAL_HALF.x * 3.5, PORTAL_HALF.y * 3.4);
+// Wide enough for the drops that circle outside the rim and for the overshoot of the opening.
+const geo = new THREE.PlaneGeometry(PORTAL_HALF.x * 2.9, PORTAL_HALF.y * 2.9);
+/** Half the portal's thickness, metres. */
+const THICK = 0.12;
+// The lens between the two faces: a little smaller than the whirlpool so it never shows round its wobbling edge.
+const coreGeo = new THREE.SphereGeometry(1, 24, 12).scale(PORTAL_HALF.x * 0.84, PORTAL_HALF.y * 0.84, THICK * 0.98);
 let lastTime = 0;
 let seeds = 0;
 
 const state = (g: THREE.Group): PortalState => g.userData.portal as PortalState;
 
 /**
- * An upright oval tear in space, centred on the group's origin in its local XY plane and facing local +Z
- * (so `lookAt` aims it; it reads the same from behind). The caller adds it to the scene, positions it and
- * toggles `visible`; `updatePortals` plays the opening whenever it appears or moves.
+ * An upright oval whirlpool, centred on the group's origin in its local XY plane and facing local +Z
+ * (so `lookAt` aims it; it is drawn the same from behind). It is opaque and hides whatever is behind it.
+ * The caller adds it to the scene, positions it and toggles `visible`; `updatePortals` plays the opening
+ * whenever it appears or moves.
  */
 export function makePortal(color: number): THREE.Group {
   const g = new THREE.Group();
@@ -125,14 +177,25 @@ export function makePortal(color: number): THREE.Group {
       uTime: { value: 0 }, uOpen: { value: 0 }, uSeed: { value: (seeds++ * 0.381) % 1 },
     },
     vertexShader: VERT, fragmentShader: FRAG,
-    transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, fog: true, toneMapped: false,
+    // Solid: no blending, and it writes depth like any wall. The cut-out edge is smoothed by multisampling instead.
+    side: THREE.DoubleSide, fog: true, alphaToCoverage: true,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  // Not a solid: outline shells and ink / depth / normal passes that swap materials must skip it.
+  // The ink pass would outline the whole square; the shader draws its own line round the real shape.
   mesh.userData.noInk = mesh.userData.noOutline = g.userData.noInk = true;
-  mesh.scale.setScalar(0.001);
   g.add(mesh);
-  g.userData.portal = { mesh, mat, open: 0, target: 1, x: NaN, y: NaN, z: NaN } satisfies PortalState;
+  // Body: a sheet has no side, and seen edge-on it was a hairline. The whirlpool is drawn again a hand's breadth in front
+  // and behind, round a dark lens that fills the gap, so from the side it is a disc about 0.25 m thick.
+  for (const z of [-THICK, THICK]) {
+    const skin = new THREE.Mesh(geo, mat);
+    skin.position.z = z;
+    skin.userData.noInk = skin.userData.noOutline = true;
+    g.add(skin);
+  }
+  const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.42) }));
+  core.userData.noInk = true;
+  g.add(core);
+  g.userData.portal = { mesh, mat, core, open: 0, target: 1, x: NaN, y: NaN, z: NaN } satisfies PortalState;
   live.add(g);
   return g;
 }
@@ -140,6 +203,7 @@ export function makePortal(color: number): THREE.Group {
 /** Recolours a portal in place. */
 export function setPortalColor(g: THREE.Group, color: number): void {
   (state(g).mat.uniforms.uColor!.value as THREE.Color).set(color);
+  (state(g).core.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(0.42);
 }
 
 /** Replays the opening, also making the portal visible. */
@@ -149,7 +213,7 @@ export function openPortal(g: THREE.Group): void {
   g.visible = true;
 }
 
-/** Shrinks the portal shut; it hides itself when done. */
+/** Winds the portal shut; it hides itself when done. */
 export function closePortal(g: THREE.Group): void {
   state(g).target = 0;
 }
@@ -166,19 +230,20 @@ export function updatePortals(time: number): void {
       if (s.target === 1) s.open = 0;
       s.x = p.x; s.y = p.y; s.z = p.z;
     }
-    s.open = s.target ? Math.min(1, s.open + dt * 2.4) : Math.max(0, s.open - dt * 4);
+    s.open = s.target ? Math.min(1, s.open + dt * 1.9) : Math.max(0, s.open - dt * 3.6);
     if (!s.target && s.open === 0) { g.visible = false; continue; }
-    // The tear rips open top to bottom first, then springs out sideways with a little overshoot.
-    const k = s.open, back = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
-    s.mesh.scale.set(Math.max(0.001, back), Math.max(0.001, 1 - (1 - Math.min(1, k * 1.7)) ** 3), 1);
     s.mat.uniforms.uTime!.value = time;
-    s.mat.uniforms.uOpen!.value = k;
+    s.mat.uniforms.uOpen!.value = s.open;
+    // The lens grows with the hole, a beat behind it.
+    const k = Math.max(0.001, Math.min(1, s.open * 1.4 - 0.4));
+    s.core.scale.set(k, k, 1);
   }
 }
 
 /** Frees a portal made here and detaches it from its parent. */
 export function disposePortal(g: THREE.Group): void {
   state(g).mat.dispose();
+  (state(g).core.material as THREE.Material).dispose();
   live.delete(g);
   g.removeFromParent();
 }

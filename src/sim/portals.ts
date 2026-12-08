@@ -68,3 +68,97 @@ export function tryTeleport(pair: PortalPair, body: Body, facing: number): { yaw
   const e = findEntry(pair, body);
   return e ? exitPortal(e.to, body, facing, Math.hypot(body.vx, body.vz)) : null;
 }
+
+// --- Destinations: where the gun can be told to open its far end ---------------------------------
+
+/** A spot to arrive at; yaw is the heading you come out on (0 looks along +z). */
+export interface Arrival { name: string; x: number; y: number; z: number; yaw?: number; blurb?: string; color?: number }
+
+/** One entry on the destination wheel. */
+export interface Destination {
+  /** "pair" (two ends you place yourself), "home", "world:<name>" or "place:<name>". */
+  id: string;
+  kind: 'pair' | 'home' | 'world' | 'place';
+  name: string;
+  /** One line for the wheel. */
+  blurb: string;
+  color: number;
+  /** Where the far end stands; null for the linked pair, whose far end is wherever you shot it. */
+  at: { x: number; y: number; z: number; yaw: number } | null;
+}
+
+export const PAIR_ID = 'pair';
+export const HOME_ID = 'home';
+export const worldId = (name: string): string => `world:${name}`;
+export const placeId = (name: string): string => `place:${name}`;
+
+const DEST_COLORS = { pair: 0xff8a3d, home: 0x2fa69f, world: 0xec80ae, place: 0xf1cf5e } as const;
+
+/**
+ * The destination wheel in order: the linked pair, home, every other world, then the fast-travel places.
+ * Places that share a name with an earlier entry are dropped, so a list built from data never shows doubles.
+ */
+export function listDestinations(home: Arrival, worlds: readonly Arrival[], places: readonly Arrival[]): Destination[] {
+  const spot = (a: Arrival): Destination['at'] => ({ x: a.x, y: a.y, z: a.z, yaw: a.yaw ?? 0 });
+  const out: Destination[] = [
+    { id: PAIR_ID, kind: 'pair', name: 'Linked pair', blurb: 'Two doors you place yourself', color: DEST_COLORS.pair, at: null },
+    { id: HOME_ID, kind: 'home', name: home.name, blurb: home.blurb ?? 'Back to the driveway', color: home.color ?? DEST_COLORS.home, at: spot(home) },
+  ];
+  for (const w of worlds) out.push({ id: worldId(w.name), kind: 'world', name: w.name, blurb: w.blurb ?? 'Another world', color: w.color ?? DEST_COLORS.world, at: spot(w) });
+  for (const p of places) out.push({ id: placeId(p.name), kind: 'place', name: p.name, blurb: p.blurb ?? 'Across town', color: p.color ?? DEST_COLORS.place, at: spot(p) });
+  return out.filter((d, i) => out.findIndex((o) => o.id === d.id) === i);
+}
+
+/** Position of `id` on the wheel. An id nobody knows (an old save, a place that was renamed) is the linked pair. */
+export function destinationIndex(list: readonly Destination[], id: string): number {
+  return Math.max(0, list.findIndex((d) => d.id === id));
+}
+
+export function findDestination(list: readonly Destination[], id: string): Destination {
+  return list[destinationIndex(list, id)]!;
+}
+
+/** The entry `step` places round the wheel from `id`: what a tap of the destination key selects. */
+export function nextDestination(list: readonly Destination[], id: string, step = 1): Destination {
+  const n = list.length;
+  return list[(((destinationIndex(list, id) + step) % n) + n) % n]!;
+}
+
+/** True when one shot of a gun set to `id` opens both ends: the door where you aim and the far end at the destination. */
+export const opensBothEnds = (id: string): boolean => id !== PAIR_ID;
+
+/**
+ * Where `owner`'s far end stands at a destination. Two guns set to the same place would open in the same spot,
+ * so the owners stand side by side across the arrival heading, `spread` metres apart.
+ */
+export function farEnd(d: Destination, owner: number, owners = 2, spread = 2.6): { x: number; y: number; z: number; yaw: number } | null {
+  if (!d.at) return null;
+  const side = owners > 1 ? (owner - (owners - 1) / 2) * spread : 0;
+  return { x: d.at.x + Math.cos(d.at.yaw) * side, y: d.at.y, z: d.at.z - Math.sin(d.at.yaw) * side, yaw: d.at.yaw };
+}
+
+/** Remembers enough to remind a player, at the right moments, that the gun reaches other worlds. */
+export interface HintState { firedPair: boolean; localTrips: number }
+
+export function createHints(): HintState {
+  return { firedPair: false, localTrips: 0 };
+}
+
+/** Call when the portal gun fires. True the first time it does so set to the linked pair. */
+export function hintOnFire(h: HintState, destination: string): boolean {
+  if (destination !== PAIR_ID || h.firedPair) return false;
+  h.firedPair = true;
+  return true;
+}
+
+/**
+ * Call when a traveller comes out of a portal. `viaPair` says the trip was through a pair they placed end by end;
+ * `from` and `to` name the world at each end ('' for the town). True on every second such trip in a row that
+ * stayed in one world: the moment to say that other worlds exist.
+ */
+export function hintOnArrive(h: HintState, viaPair: boolean, from: string, to: string): boolean {
+  if (!viaPair || from !== to) { h.localTrips = 0; return false; }
+  if (++h.localTrips < 2) return false;
+  h.localTrips = 0;
+  return true;
+}

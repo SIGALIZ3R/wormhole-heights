@@ -1,73 +1,222 @@
+import { KEYS_P1, KEYS_P2, KEYS_PAD, assignPads, padName } from '../input/input';
 import { ITEMS, type ActiveEffect, type ItemId } from '../sim/effects';
+import { WEAPONS, type WeaponId } from '../sim/inventory';
+import { icon, iconName, iconPaths } from './icons';
+
+/**
+ * Everything drawn over the game: each player's HUD (SeatHud) and the screens around it (Shell).
+ * One visual language throughout: dark inked glass panels, a warm white, the player's own accent colour,
+ * light key caps, and the pictograms from icons.ts. Motion is short and stops under prefers-reduced-motion.
+ */
 
 /** One accent per character; anyone unknown gets the rift green. */
-const ACCENTS: Record<string, string> = { 'Doc Hank': '#ff9a4d', Leo: '#3fd0c9' };
+const ACCENTS: Record<string, string> = { Mick: '#ff9a4d', Forty: '#3fd0c9' };
+const FACES: Record<string, string> = { Mick: 'face:mick', Forty: 'face:forty' };
 const BRAND = '#8df0a8';
 const MONO = `ui-monospace,SFMono-Regular,Menlo,Consolas,monospace`;
 const RIFT = `radial-gradient(circle,#140a06 0 14%,#0000 42%),conic-gradient(from 0deg,#b4521c,#ff9a4d,#ffe9c9,#9b6cff,#b4521c,#ffd76a,#b4521c)`;
 const mask = (g: string): string => `-webkit-mask-image:${g}; mask-image:${g};`;
+const CAP = `background:linear-gradient(#fbf8ee,#d8d3c3); color:#14161f; box-shadow:0 0 0 1.5px var(--ink),0 2.5px 0 1.5px var(--ink); margin-bottom:2.5px;`;
 
 const css = `
-.wh-ui { --ink:#0e1018; --panel:#10121cd1; --line:#ffffff29; --text:#f3f1ea; --dim:#b7b9c6; --brand:${BRAND}; --warn:#ff6b7d; --gold:#ffd76a;
+.wh-ui { --ink:#0b0d14; --line:#ffffff26; --text:#f4f1e8; --dim:#b4b7c7; --mute:#7f8499; --brand:${BRAND}; --warn:#ff6b7d; --gold:#ffd76a; --violet:#b9a2ff;
+  --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.3,1.45,.5,1);
   font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif; font-size:13px; line-height:1.4; color:var(--text); -webkit-font-smoothing:antialiased; }
-.wh-ui kbd, .wh-help b { display:inline-block; min-width:1.5em; padding:0 5px; box-sizing:border-box; border-radius:5px; border:1px solid #ffffff47; border-bottom-width:2px; background:#ffffff14; color:var(--text); font:600 11px/1.55 ${MONO}; text-align:center; white-space:nowrap; }
-.wh-ui :focus-visible { outline:2px solid #fff; outline-offset:2px; }
-.wh-box { background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:0 6px 18px #0006; }
-.wh-btn { font-family:inherit; font-size:15px; font-weight:700; line-height:1; padding:12px 30px; border-radius:9px; border:1px solid var(--ink); background:var(--brand); color:var(--ink); cursor:pointer; box-shadow:0 3px 0 var(--ink); transition:transform .12s,filter .12s; }
-.wh-btn:hover { filter:brightness(1.08); transform:translateY(-1px); } .wh-btn:active { transform:translateY(2px); box-shadow:0 1px 0 var(--ink); }
+.wh-ui *, .wh-ui *::before, .wh-ui *::after { box-sizing:border-box; }
+.wh-ic { display:block; flex:none; width:1em; height:1em; overflow:visible; }
+.wh-ui kbd { display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 5px; border-radius:5px; font:800 11px/1 ${MONO}; white-space:nowrap; vertical-align:middle; ${CAP} }
+.wh-ui kbd.p { font-size:17px; line-height:.5; padding-bottom:5px; }
+.wh-glyph { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; font-size:17px; font-style:normal; vertical-align:middle; ${CAP} }
+.wh-glyph.wide { width:30px; border-radius:7px; font-size:19px; }
+.wh-mouse { display:inline-grid; place-items:center; width:18px; height:22px; font-size:21px; font-style:normal; vertical-align:middle; color:var(--text); }
+.wh-ui :focus-visible { outline:2px solid #fff; outline-offset:3px; }
+.wh-box { background:linear-gradient(180deg,#1e2132f2,#10121cf2); border:1px solid var(--line); border-radius:12px; box-shadow:0 0 0 1.5px var(--ink),0 10px 26px #0008,inset 0 1px 0 #ffffff14; }
+.wh-btn { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:9px; font-family:inherit; font-size:16px; font-weight:800; line-height:1; letter-spacing:.01em; padding:13px 26px 14px; border-radius:12px; border:2px solid var(--ink);
+  background:linear-gradient(#b2f8c5,#71e493); color:var(--ink); cursor:pointer; box-shadow:0 4px 0 var(--ink),0 12px 24px #0007,inset 0 1.5px 0 #ffffff8c; transition:transform .12s var(--ease),filter .12s,box-shadow .12s; }
+.wh-btn:hover { transform:translateY(-2px); filter:brightness(1.06); box-shadow:0 6px 0 var(--ink),0 16px 28px #0008,inset 0 1.5px 0 #ffffff8c; }
+.wh-btn:active { transform:translateY(3px); box-shadow:0 1px 0 var(--ink),inset 0 1.5px 0 #ffffff8c; }
+.wh-btn.alt { background:linear-gradient(#30354e,#1c1f30); color:var(--text); box-shadow:0 4px 0 var(--ink),0 12px 24px #0007,inset 0 1.5px 0 #ffffff2e; }
+.wh-btn .wh-ic { font-size:18px; }
 
-.wh-seat { position:absolute; top:0; bottom:0; overflow:hidden; --acc:var(--brand); }
-.wh-fx, .wh-fx i, .wh-hurt { position:absolute; inset:0; pointer-events:none; }
+.wh-seat { position:absolute; top:0; bottom:0; overflow:hidden; container:seat / size; --acc:var(--brand); }
+.wh-fx, .wh-fx i, .wh-hurt, .wh-flash { position:absolute; inset:0; pointer-events:none; }
 .wh-fx .t-drops { background:conic-gradient(from var(--spin,0deg),#ff7ab8,#ffd76a,#8df0a8,#6aa5ff,#c68bff,#ff7ab8); mix-blend-mode:soft-light; opacity:calc(var(--drops,0)*.6); ${mask('radial-gradient(ellipse at center,#0000 30%,#000 95%)')} }
 .wh-fx .t-leaf { background:radial-gradient(ellipse at 50% 58%,#0000 42%,#173f2ce6 115%); opacity:calc(var(--leaf,0)*.85); }
 .wh-fx .t-brew { background:radial-gradient(ellipse at center,#0000 46%,#5c3608e6 118%); opacity:calc(var(--brew,0)*.8); }
 .wh-fx .t-turbo { background:repeating-conic-gradient(from 0deg,#ffffff33 0 .5deg,#0000 .5deg 5deg); opacity:calc(var(--turbo,0)*.55); ${mask('radial-gradient(ellipse at center,#0000 52%,#000 100%)')} }
-.wh-hurt { background:radial-gradient(ellipse at center,#0000 45%,#e5484dcc 120%); opacity:0; transition:opacity .3s; }
-.wh-cross { position:absolute; left:50%; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px; box-sizing:border-box; border-radius:50%; border:1.5px solid #ffffffd9; box-shadow:0 0 0 1px #0e101899,inset 0 0 0 1px #0e101899; }
-.wh-cross::after { content:''; position:absolute; left:50%; top:50%; width:3px; height:3px; margin:-1.5px; border-radius:50%; background:#fff; box-shadow:0 0 0 1px var(--ink); }
-.wh-left { position:absolute; left:16px; top:14px; width:248px; display:flex; flex-direction:column; gap:8px; }
-.wh-plate { display:flex; gap:10px; align-items:center; padding:9px 12px 10px 10px; border-left:3px solid var(--acc); }
-.wh-mono { flex:none; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; background:var(--acc); color:var(--ink); font-size:18px; font-weight:800; font-style:normal; box-shadow:0 0 0 2px var(--ink),0 0 0 3px var(--line); }
+.wh-hurt { background:radial-gradient(ellipse at center,#0000 42%,#e5484dd9 118%); opacity:0; transition:opacity .35s; }
+.wh-flash { opacity:0; mix-blend-mode:screen; }
+
+.wh-cross { position:absolute; left:50%; top:50%; width:64px; height:64px; margin:-32px 0 0 -32px; pointer-events:none; color:#fff; filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1.5px #000b); transition:color .2s,opacity .2s; }
+.wh-cross svg { display:block; width:100%; height:100%; overflow:visible; }
+.wh-cross .r * { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.wh-cross .r .d { fill:currentColor; stroke:none; }
+.wh-cross .hm { opacity:0; fill:none; stroke:#fff; stroke-width:2.5; stroke-linecap:round; }
+.wh-cross .hm.kill { stroke:#ff5568; stroke-width:3.2; }
+.wh-cross .kr { opacity:0; fill:none; stroke:#ff5568; stroke-width:2.2; }
+.wh-seat.dry .wh-cross { color:var(--gold); opacity:.55; }
+
+.wh-compass { position:absolute; left:50%; top:12px; --side:284px; width:min(440px,calc(100% - 2*var(--side))); height:48px; transform:translateX(-50%); display:none; pointer-events:none; }
+.has-compass .wh-compass { display:block; }
+.wh-compass .strip { position:absolute; inset:0 0 auto 0; height:25px; overflow:hidden; background:linear-gradient(#10121ccc,#0b0d14b3); border-top:1px solid #ffffff2b; ${mask('linear-gradient(90deg,#0000,#000 16%,#000 84%,#0000)')} }
+.wh-compass .tape { position:absolute; left:0; top:0; height:100%; width:600%; will-change:transform; }
+.wh-compass .tape i { position:absolute; bottom:4px; width:1.5px; height:5px; margin-left:-.75px; border-radius:1px; background:#ffffff70; }
+.wh-compass .tape b { position:absolute; top:5px; transform:translateX(-50%); font-size:11px; font-weight:700; line-height:1; letter-spacing:.06em; color:#ffffffa6; text-shadow:0 1px 2px #000; }
+.wh-compass .tape b.c { top:4px; font-size:13px; font-weight:900; color:var(--text); } .wh-compass .tape b.n { color:var(--acc); }
+.wh-compass .needle { position:absolute; left:50%; top:-4px; margin-left:-6px; border:6px solid #0000; border-top:7px solid var(--acc); filter:drop-shadow(0 1.5px 0 var(--ink)); }
+.wh-compass .mk { position:absolute; top:2.5px; width:20px; height:20px; margin-left:-10px; display:grid; place-items:center; border-radius:7px; background:var(--gold); color:var(--ink); font-size:14px; font-style:normal; box-shadow:0 0 0 1.5px var(--ink),0 2px 6px #0009; transition:transform .15s var(--ease),opacity .15s; }
+.wh-compass .mk.off { opacity:.6; transform:scale(.78); } .wh-compass .mk.near { transform:scale(1.14); }
+.wh-compass .capn { position:absolute; left:50%; top:29px; transform:translateX(-50%); white-space:nowrap; padding:1px 9px 2px; border-radius:999px; background:#0b0d14d1; box-shadow:0 0 0 1px #ffffff1f; font-size:11px; font-weight:700; opacity:0; transition:opacity .15s; }
+.wh-compass .capn.on { opacity:1; } .wh-compass .capn span { margin-left:6px; color:var(--dim); font:600 10.5px/1 ${MONO}; }
+
+.wh-left { position:absolute; left:16px; top:14px; width:256px; display:flex; flex-direction:column; gap:8px; }
+.wh-plate { position:relative; display:flex; gap:11px; align-items:center; padding:9px 12px 10px 13px; overflow:hidden; }
+.wh-plate::before { content:''; position:absolute; inset:0 auto 0 0; width:4px; background:var(--acc); }
+.wh-face { flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; overflow:hidden; font-size:36px; font-style:normal; font-weight:800; color:var(--ink);
+  background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--acc) 62%,#fff),var(--acc) 62%); box-shadow:0 0 0 2px var(--ink),0 0 0 3.5px color-mix(in srgb,var(--acc) 50%,#0000); }
+.wh-face .wh-ic { margin-top:6px; } .wh-face span { font-size:20px; }
 .wh-who { flex:1; min-width:0; }
-.wh-name { font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.wh-stat { display:flex; align-items:center; gap:6px; margin-top:4px; }
-.wh-stat svg { flex:none; width:12px; height:12px; }
-.wh-stat span { width:24px; text-align:right; font:600 11px/1 ${MONO}; color:var(--dim); }
-.wh-bar { flex:1; height:6px; border-radius:3px; background:#ffffff21; overflow:hidden; }
-.wh-bar i { display:block; height:100%; border-radius:3px; transition:width .25s ease-out; }
-.wh-bar .hp { background:var(--warn); } .wh-bar .en { background:var(--gold); }
-.wh-low .hp { animation:wh-pulse .7s ease-in-out infinite alternate; }
-.wh-job { padding:9px 12px 10px; }
-.wh-lbl { font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--acc); }
-.wh-mission { margin-top:2px; font-size:12px; color:var(--dim); }
-.wh-mission b { display:block; font-size:14px; color:var(--text); } .wh-mission br { display:none; }
-.wh-prog { height:3px; border-radius:2px; background:#ffffff21; margin-top:8px; overflow:hidden; }
-.wh-prog i { display:block; height:100%; background:var(--acc); transition:width .3s; }
+.wh-nrow { display:flex; align-items:center; gap:7px; }
+.wh-name { font-size:15px; font-weight:800; letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.wh-pn { display:none; padding:2px 5px; border-radius:4px; background:var(--acc); color:var(--ink); font:800 9.5px/1 ${MONO}; letter-spacing:.05em; }
+.half .wh-pn { display:block; }
+.wh-stat { display:flex; align-items:center; gap:7px; margin-top:5px; }
+.wh-stat .wh-ic { font-size:13px; } .wh-stat.h .wh-ic { color:var(--warn); } .wh-stat.e .wh-ic { color:var(--gold); }
+.wh-stat span { width:24px; text-align:right; font:700 11px/1 ${MONO}; color:var(--dim); }
+.wh-bar { position:relative; flex:1; height:9px; border-radius:5px; background:#00000080; box-shadow:inset 0 0 0 1px #ffffff1f; overflow:hidden; }
+.wh-stat.e .wh-bar { height:6px; }
+.wh-bar i { position:absolute; inset:0 auto 0 0; border-radius:inherit; }
+.wh-bar .hp { background:linear-gradient(#ff97a3,#f0465d); transition:width .18s ease-out; }
+.wh-bar .ghost { background:#fff; opacity:.9; transition:width .7s .25s var(--ease); }
+.wh-bar .en { background:linear-gradient(#ffe996,#f3b534); transition:width .22s linear; }
+.wh-stat.h .wh-bar::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg,#0000 0 calc(10% - 1.5px),#0b0d14a6 calc(10% - 1.5px) 10%); }
+.wh-low .hp { animation:wh-pulse .55s ease-in-out infinite alternate; } .wh-low .wh-stat.h .wh-ic { animation:wh-beat .55s ease-in-out infinite alternate; }
+.dry .wh-stat.e .wh-ic, .dry .wh-slot .cost { animation:wh-pulse .4s ease-in-out infinite alternate; }
+.wh-job { padding:9px 12px 11px; }
+.wh-job.new { animation:wh-note .9s var(--ease); }
+.wh-jh { display:flex; align-items:center; gap:6px; }
+.wh-jh .wh-ic { font-size:12px; color:var(--acc); }
+.wh-lbl { flex:1; font-size:10px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--acc); }
+.wh-cnt { padding:3px 6px; border-radius:5px; background:#ffffff17; font:800 10.5px/1 ${MONO}; }
+.wh-mission { margin-top:4px; font-size:12.5px; line-height:1.36; color:var(--dim); }
+.wh-mission b { display:block; margin-bottom:1px; font-size:14px; font-weight:800; line-height:1.25; color:var(--text); } .wh-mission br { display:none; }
+.wh-prog { display:flex; gap:3px; margin-top:9px; }
+.wh-prog i { flex:1; height:4px; border-radius:2px; background:#ffffff24; transition:background .3s,flex-grow .3s; }
+.wh-prog i.on { background:var(--acc); box-shadow:0 0 7px color-mix(in srgb,var(--acc) 55%,#0000); }
 .wh-effects { display:flex; flex-wrap:wrap; gap:6px; }
-.wh-chip { position:relative; display:flex; align-items:center; gap:6px; padding:3px 10px 4px 8px; border-radius:999px; background:var(--panel); border:1px solid var(--line); font-size:12px; font-weight:600; overflow:hidden; }
-.wh-chip::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--c); }
-.wh-chip::after { content:''; position:absolute; left:0; bottom:0; height:2px; width:var(--p); background:var(--c); }
-.wh-chip span { color:var(--dim); font-variant-numeric:tabular-nums; }
-.wh-kit { position:absolute; right:16px; bottom:14px; width:252px; display:flex; flex-direction:column; gap:6px; }
-.wh-slot { display:flex; align-items:center; gap:9px; padding:7px 10px; }
-.wh-slot svg { flex:none; width:28px; height:28px; padding:4px; box-sizing:border-box; border-radius:7px; background:#ffffff14; color:var(--c,var(--acc)); }
+.wh-chip { position:relative; display:flex; align-items:center; gap:6px; padding:4px 10px 5px 7px; border-radius:999px; background:#12141ff0; border:1px solid var(--line); box-shadow:0 0 0 1.5px var(--ink); font-size:12px; font-weight:700; overflow:hidden; animation:wh-pop .28s var(--spring); }
+.wh-chip .wh-ic { font-size:15px; color:var(--c); --glow:var(--c); }
+.wh-chip::after { content:''; position:absolute; left:0; bottom:0; height:2.5px; width:var(--p); background:var(--c); transition:width 1s linear; }
+.wh-chip span { color:var(--dim); font:600 11px/1 ${MONO}; }
+
+.wh-kit { position:absolute; right:16px; bottom:14px; width:268px; display:flex; flex-direction:column; gap:7px; }
+.wh-slot { position:relative; display:flex; align-items:center; gap:10px; min-height:56px; padding:7px 10px 7px 8px; }
+.wh-slot .ico { flex:none; width:42px; height:42px; display:grid; place-items:center; border-radius:10px; font-size:32px; color:var(--text); --glow:var(--c,var(--acc)); background:radial-gradient(circle at 50% 25%,#ffffff24,#ffffff0a); box-shadow:inset 0 0 0 1px #ffffff1c; }
 .wh-slot .t { flex:1; min-width:0; }
-.wh-slot small { display:block; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); }
-.wh-slot b { display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.wh-slot .n { font:700 14px/1 ${MONO}; } .wh-slot .k { display:flex; gap:3px; }
-.wh-slot.none b, .wh-slot.none .n { color:var(--dim); }
-.wh-slot.dial { border-color:color-mix(in srgb,var(--acc) 55%,transparent); }
-.wh-slot.dial svg g { transform-origin:12px 12px; }
+.wh-slot small { display:block; font-size:9.5px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+.wh-slot b { display:block; font-size:13.5px; font-weight:800; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.wh-slot .meta { display:flex; align-items:center; gap:3px; margin-top:2px; font:700 10.5px/1 ${MONO}; color:var(--dim); white-space:nowrap; }
+.wh-slot .meta .wh-ic { font-size:11px; color:var(--gold); }
+.wh-slot .n { font:800 17px/1 ${MONO}; letter-spacing:-.02em; }
+.wh-slot .k { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:24px; }
+.wh-slot .k em { font-style:normal; font-size:8.5px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); }
+.wh-slot .k .two { display:flex; gap:4px; }
+.wh-slot.item { min-height:46px; } .wh-slot.item .ico { width:32px; height:32px; margin:0 5px; border-radius:8px; font-size:24px; }
+.wh-slot.none b, .wh-slot.none .n { color:var(--mute); } .wh-slot.none .ico { opacity:.45; }
+.wh-slot.dest { border-color:color-mix(in srgb,var(--c) 60%,#0000); } .wh-slot.dest .ico { color:var(--c); }
+.wh-slot.dest small { color:var(--c); }
 .wh-kit .raw { padding:8px 12px; text-align:right; font-weight:600; }
-.wh-mid { position:absolute; left:50%; bottom:max(25%,184px); transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:10px; width:min(92%,460px); pointer-events:none; }
-.wh-toast { padding:8px 14px; border-left:3px solid var(--acc); text-align:center; font-size:14px; font-weight:600; opacity:0; transform:translateY(6px); transition:opacity .25s,transform .25s; }
+
+/* Notices sit up under the compass and prompts down above the subtitle: the middle of the view belongs to the hero and the crosshair. */
+.wh-mid, .wh-foot { position:absolute; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:9px; width:min(92%,500px); pointer-events:none; }
+.wh-mid { top:70px; } .wh-foot { bottom:150px; }
+.wh-toast { display:flex; align-items:center; gap:10px; max-width:100%; background:linear-gradient(180deg,#1e2132,#10121c); padding:8px 16px 8px 9px; font-size:14px; font-weight:700; line-height:1.3; opacity:0; transform:translateY(10px) scale(.96); transition:opacity .2s var(--ease),transform .26s var(--spring); }
 .wh-toast.on { opacity:1; transform:none; }
-.wh-prompt { padding:6px 14px; border-radius:999px; font-weight:600; text-align:center; }
-.wh-help { position:absolute; left:16px; bottom:14px; max-width:min(540px,44vw); padding:8px 12px; font-size:12px; line-height:2; color:var(--dim); }
-.wh-split { position:absolute; top:0; bottom:0; left:50%; width:2px; margin-left:-1px; background:var(--ink); box-shadow:0 0 0 1px #ffffff1f; display:none; }
+.wh-toast:not(.on) { position:absolute; top:0; }
+.wh-toast .ti { flex:none; width:28px; height:28px; display:grid; place-items:center; border-radius:8px; background:var(--acc); color:var(--ink); --glow:var(--ink); font-size:20px; }
+.wh-prompt { display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:4px 7px; padding:6px 15px 6px 9px; border-radius:999px; font-size:13.5px; font-weight:700; animation:wh-pop .22s var(--spring); }
+.wh-prompt s { text-decoration:none; color:var(--mute); }
+.wh-prompt { transition:opacity .6s; } .wh-prompt.seen { opacity:0; }
+.wh-sub { position:absolute; left:50%; bottom:92px; transform:translate(-50%,8px); max-width:min(720px,calc(100% - 584px)); padding:9px 18px 10px; border-radius:12px; background:#0b0d14e6; box-shadow:0 0 0 1px #ffffff1f,0 8px 22px #0008; font-size:16px; line-height:1.38; text-align:center; opacity:0; transition:opacity .2s,transform .24s var(--ease); pointer-events:none; }
+.wh-sub.on { opacity:1; transform:translate(-50%,0); }
+.wh-sub b { display:inline-block; margin-right:9px; padding:2px 7px; border-radius:5px; background:var(--who,var(--acc)); color:var(--ink); font-size:10.5px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; vertical-align:2px; }
+.wh-pins { position:absolute; inset:0; pointer-events:none; }
+.wh-pin { position:absolute; transform:translate(-50%,-100%); margin-top:-11px; display:flex; align-items:center; gap:6px; padding:4px 11px 4px 6px; border-radius:999px; background:#0e1019ee; border:1px solid var(--line); box-shadow:0 0 0 1.5px var(--ink),0 6px 14px #0007; font-size:12px; font-weight:700; white-space:nowrap; animation:wh-pop .2s var(--spring); }
+.wh-pin::after { content:''; position:absolute; left:50%; top:100%; margin:1px 0 0 -5px; border:5px solid #0000; border-top:6px solid #0e1019; filter:drop-shadow(0 1.5px 0 var(--ink)); }
+.wh-pin.under { visibility:hidden; }
+.wh-pin > .wh-ic { font-size:15px; color:var(--acc); --glow:var(--acc); } .wh-pin.bare { padding-left:11px; }
+
+.wh-wheel { position:absolute; inset:0; display:grid; place-items:center; visibility:hidden; pointer-events:none; --d:min(86vw,80vh,560px); transition:visibility 0s .17s; }
+@supports (width:1cqw) { .wh-wheel { --d:min(88cqw,80cqh,560px); } }
+.wh-wheel.on { visibility:visible; transition-delay:0s; }
+.wh-wheel .veil { position:absolute; inset:0; background:radial-gradient(circle at center,#090b12c7 0,#090b1285 60%,#090b1247 100%); -webkit-backdrop-filter:blur(5px) saturate(.8); backdrop-filter:blur(5px) saturate(.8); opacity:0; transition:opacity .16s; }
+.wh-wheel.on .veil { opacity:1; }
+.wh-wheel .stage { position:relative; width:var(--d); height:var(--d); font-size:calc(var(--d)*.025); opacity:0; transform:scale(.88) rotate(-7deg); transition:opacity .13s,transform .22s var(--spring); }
+.wh-wheel.on .stage { opacity:1; transform:none; }
+.wh-wheel svg.ring { position:absolute; inset:0; width:100%; height:100%; overflow:visible; filter:drop-shadow(0 14px 22px #0009); }
+.wh-wheel .w { color:#dedbd1; --glow:var(--c); transition:transform .15s var(--spring); }
+.wh-wheel .w .bg { fill:#191c2c; stroke:var(--ink); stroke-width:3; stroke-linejoin:round; transition:fill .12s; }
+.wh-wheel .w .rim { fill:var(--c); opacity:.38; transition:opacity .12s; }
+.wh-wheel .w .ic { transition:transform .16s var(--spring); }
+.wh-wheel .w .lb { fill:#b9bccb; font-weight:700; text-anchor:middle; transition:fill .12s; }
+.wh-wheel .w .pl circle { fill:var(--ink); stroke:#ffffff38; stroke-width:1; } .wh-wheel .w .pl { color:#c4c7d4; }
+.wh-wheel .w.sel { transform:translate(var(--lx),var(--ly)); color:#fff; }
+.wh-wheel .w.sel .bg { fill:color-mix(in srgb,var(--c) 40%,#1c2032); }
+.wh-wheel .w.sel .rim { opacity:1; } .wh-wheel .w.sel .lb { fill:#fff; } .wh-wheel .w.sel .ic { transform:scale(1.14); }
+.wh-wheel .w.lock { color:#666b80; --glow:#666b80; --c:#8f94a8; }
+.wh-wheel .w.lock .bg { fill:#10121b; } .wh-wheel .w.lock .lb { fill:#666b80; } .wh-wheel .w.lock .rim { opacity:.14; }
+.wh-wheel .w.lock.sel .bg { fill:#262a3a; } .wh-wheel .w.lock.sel .rim { opacity:.5; }
+.wh-wheel .ptr { fill:var(--text); stroke:var(--ink); stroke-width:2; stroke-linejoin:round; transition:transform .16s var(--ease),opacity .12s; }
+.wh-wheel .hub { position:absolute; left:50%; top:50%; width:36.8%; height:36.8%; transform:translate(-50%,-50%); border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0 1.5em; text-align:center;
+  background:radial-gradient(circle at 50% 24%,#272b40,#10121c 78%); box-shadow:0 0 0 .22em var(--ink),0 0 0 .3em #ffffff2b,inset 0 .1em 0 #ffffff1f; }
+.wh-wheel .hub .kk { font-size:.72em; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--c,var(--acc)); }
+.wh-wheel .hub .hi { margin:.1em 0 .04em; font-size:2.5em; color:var(--text); --glow:var(--c,var(--acc)); }
+.wh-wheel .hub b { font-size:1.26em; font-weight:800; line-height:1.12; }
+.wh-wheel .hub .bl { margin-top:.28em; font-size:.86em; line-height:1.26; color:var(--dim); }
+.wh-wheel .hub .st { display:flex; gap:.75em; margin-top:.5em; font:700 .8em/1 ${MONO}; }
+.wh-wheel .hub .st span { display:inline-flex; align-items:center; gap:.28em; } .wh-wheel .hub .st .wh-ic { color:var(--gold); }
+.wh-wheel .ttl, .wh-wheel .hint { position:absolute; left:50%; transform:translateX(-50%); white-space:nowrap; opacity:0; transition:opacity .16s; }
+.wh-wheel.on .ttl, .wh-wheel.on .hint { opacity:1; }
+.wh-wheel .ttl { bottom:calc(50% + var(--d)/2 + 2px); display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; color:var(--text); text-shadow:0 1px 3px #000; }
+.wh-wheel .ttl .wh-ic { font-size:17px; color:var(--acc); --glow:var(--acc); }
+.wh-wheel .hint { top:calc(50% + var(--d)/2 + 4px); display:flex; align-items:center; gap:7px; padding:4px 13px 4px 9px; border-radius:999px; background:#0b0d14d9; box-shadow:0 0 0 1px #ffffff1f; font-size:12px; font-weight:600; color:var(--dim); }
+.wh-wheel .hint b { color:var(--text); font-weight:700; }
+
+.wh-seat.right .wh-left { left:auto; right:16px; }
+.wh-seat.right .wh-kit { right:auto; left:16px; }
+.half .wh-compass { --side:98px; }
+.half .wh-left { width:240px; }
+.half .wh-kit { width:248px; }
+/* Half a screen: the notice takes the free corner beside the name plate, the prompt the strip above the subtitle, both clear of the hero. */
+.half .wh-mid { left:268px; right:92px; top:66px; width:auto; transform:none; align-items:flex-end; } .half.right .wh-mid { left:92px; right:268px; align-items:flex-start; }
+.half .wh-toast { font-size:13px; padding:7px 13px 7px 8px; }
+.half .wh-foot { left:16px; right:280px; bottom:128px; width:auto; transform:none; align-items:flex-start; } .half.right .wh-foot { left:280px; right:16px; align-items:flex-end; }
+.half .wh-prompt { justify-content:flex-start; font-size:12.5px; }
+.half .wh-sub, .half.right .wh-sub { left:16px; right:280px; bottom:16px; max-width:none; transform:translateY(8px); font-size:15px; text-align:left; }
+.half.right .wh-sub { left:280px; right:16px; }
+.half .wh-sub.on { transform:none; }
+@container seat (max-width:1040px) { .wh-compass { --side:208px; } .has-compass .wh-left { top:58px; } }
+/* A narrow solo window has no room between the tips and the kit: the line goes up between the name plate and the map. */
+@container seat (max-width:900px) { .wh-seat:not(.half) .wh-mid { top:158px; } .wh-seat:not(.half) .wh-sub { left:286px; right:206px; top:68px; bottom:auto; max-width:none; transform:translateY(-8px); font-size:14.5px; } .wh-seat:not(.half) .wh-sub.on { transform:none; } }
+/* A small half: keep the panels clear of the crosshair. */
+@container seat (max-width:590px) { .half .wh-left { width:204px; } .half .wh-kit { width:236px; } .half .wh-sub, .half.right .wh-sub { right:264px; } .half.right .wh-sub { left:264px; right:16px; } }
+
+/* While the tips card is up (the first minute) the subtitle keeps to the gap between it and the kit. */
+.has-tips .wh-seat:not(.half) .wh-sub { max-width:min(720px,calc(100% - 740px)); }
+.wh-split { position:absolute; top:0; bottom:0; left:50%; width:4px; margin-left:-2px; background:var(--ink); box-shadow:0 0 0 1px #ffffff24; display:none; }
+.wh-tips { position:absolute; left:16px; bottom:14px; width:330px; padding:10px 13px 11px; pointer-events:none; animation:wh-rise .3s var(--ease); }
+.wh-tips header { display:flex; align-items:center; gap:7px; font-size:10px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--brand); }
+.wh-tips header .wh-ic { font-size:14px; } .wh-tips header span { flex:1; }
+.wh-tips header i { width:14px; height:4px; border-radius:2px; background:#ffffff2e; transition:background .3s; } .wh-tips header i.on { background:var(--brand); }
+.wh-tip { display:flex; gap:11px; align-items:center; margin-top:8px; min-height:50px; }
+.wh-tip.swap { animation:wh-tip .35s var(--ease); }
+.wh-tip .ti { flex:none; width:40px; height:40px; display:grid; place-items:center; border-radius:10px; background:#ffffff14; box-shadow:inset 0 0 0 1px #ffffff1c; font-size:26px; --glow:var(--brand); }
+.wh-tip b { display:block; font-size:14px; font-weight:800; line-height:1.5; } .wh-tip span { display:block; margin-top:1px; font-size:12px; line-height:1.35; color:var(--dim); }
+.wh-quick { margin-top:9px; padding-top:8px; border-top:1px solid #ffffff1a; font-size:11.5px; line-height:2.15; color:var(--dim); }
+.wh-quick b, .wh-keysline b { display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 5px; margin-right:2px; border-radius:5px; font:800 11px/1 ${MONO}; white-space:nowrap; vertical-align:middle; ${CAP} }
 
 .wh-start, .wh-pause { position:absolute; inset:0; z-index:5; pointer-events:auto; display:flex; overflow:auto; }
-.wh-start { cursor:pointer; background:linear-gradient(#141233 0%,#2c2157 38%,#7a3f6d 68%,#e58a5e 88%,#f6c27a 100%); }
+.wh-start { background:linear-gradient(#141233 0%,#2c2157 38%,#7a3f6d 68%,#e58a5e 88%,#f6c27a 100%); }
 .wh-sky { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
 .wh-stars { position:absolute; inset:0 0 40% 0; animation:wh-twinkle 5s ease-in-out infinite alternate;
   background:radial-gradient(1.5px 1.5px at 8% 22%,#fff,#0000),radial-gradient(1px 1px at 17% 61%,#fff,#0000),radial-gradient(2px 2px at 29% 14%,#ffe9c4,#0000),radial-gradient(1px 1px at 38% 43%,#fff,#0000),radial-gradient(1.5px 1.5px at 52% 9%,#fff,#0000),radial-gradient(1px 1px at 61% 52%,#cfe0ff,#0000),radial-gradient(2px 2px at 74% 27%,#fff,#0000),radial-gradient(1px 1px at 86% 12%,#fff,#0000),radial-gradient(1.5px 1.5px at 93% 47%,#ffe9c4,#0000),radial-gradient(1px 1px at 45% 72%,#fff,#0000); }
@@ -75,96 +224,272 @@ const css = `
 .wh-saucer { position:absolute; left:0; top:26%; width:74px; animation:wh-drift 38s linear infinite; }
 .wh-town { position:absolute; left:0; bottom:0; width:100%; height:min(34vh,250px); }
 .wh-town .far { fill:#3a2a5e; } .wh-town .near { fill:#15122b; } .wh-town .lit { fill:#ffd76a; }
-.wh-title { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; padding:16px 20px; max-width:780px; margin:auto; }
+.wh-title { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; padding:14px 20px 16px; width:min(860px,100%); margin:auto; }
+.wh-title > * { animation:wh-rise .5s var(--ease) backwards; }
+.wh-title > :nth-child(2) { animation-delay:.05s; } .wh-title > :nth-child(3) { animation-delay:.1s; } .wh-title > :nth-child(4) { animation-delay:.15s; } .wh-title > :nth-child(5) { animation-delay:.2s; } .wh-title > :nth-child(6) { animation-delay:.25s; }
 .wh-kick { font-size:12px; font-weight:700; letter-spacing:.34em; text-transform:uppercase; color:#ffe9c4; }
-.wh-logo { margin:8px 0 0; font-weight:900; font-stretch:condensed; font-size:clamp(40px,min(9.5vw,15vh),116px); line-height:.92; letter-spacing:-.02em; text-transform:uppercase; white-space:nowrap; color:#f6f1dc;
+.wh-logo { margin:8px 0 0; font-weight:900; font-stretch:condensed; font-size:clamp(40px,min(8.6vw,13.5vh),108px); line-height:.92; letter-spacing:-.02em; text-transform:uppercase; white-space:nowrap; color:#f6f1dc;
   -webkit-text-stroke:.06em var(--ink); paint-order:stroke fill; text-shadow:0 .06em 0 var(--ink); }
-.wh-logo i { display:inline-block; width:.74em; height:.74em; margin:0 .03em; vertical-align:-.03em; border-radius:50%; border:.045em solid var(--ink); box-sizing:border-box; box-shadow:0 .05em 0 var(--ink); background:${RIFT}; animation:wh-spin 9s linear infinite; }
+.wh-logo i { display:inline-block; width:.74em; height:.74em; margin:0 .03em; vertical-align:-.03em; border-radius:50%; border:.045em solid var(--ink); box-shadow:0 .05em 0 var(--ink); background:${RIFT}; animation:wh-spin 9s linear infinite; }
 .wh-logo em { display:block; width:max-content; margin:.18em auto 0; padding:.22em .5em .22em .95em; font-style:normal; font-size:.3em; font-weight:800; letter-spacing:.45em; line-height:1; color:var(--ink); background:var(--brand); border:.09em solid var(--ink); border-radius:.3em; box-shadow:0 .14em 0 var(--ink); -webkit-text-stroke:0; text-shadow:none; transform:rotate(-1.5deg); }
-.wh-tag { margin:20px 0 0; font-size:17px; font-weight:500; color:#fff; text-shadow:0 1px 3px #000c; }
+.wh-tag { margin:16px 0 0; font-size:17px; font-weight:500; color:#fff; text-shadow:0 1px 3px #000c; }
 .wh-tag small { display:block; margin-top:3px; font-size:13px; color:#efe6f3; }
-.wh-title .wh-btn { margin-top:20px; font-size:18px; padding:14px 46px; }
-.wh-card { margin-top:22px; padding:11px 16px; display:grid; grid-template-columns:repeat(5,auto); gap:7px 18px; text-align:left; font-size:12px; color:var(--dim); }
-.wh-card span { white-space:nowrap; }
-.wh-co { margin:12px 0 0; padding:4px 12px; border-radius:999px; background:#0e101899; font-size:12.5px; color:#fff; }
+.wh-go { display:flex; gap:14px; margin-top:18px; }
+.wh-go .wh-btn { flex-direction:column; gap:5px; min-width:204px; padding:12px 26px 13px; font-size:20px; }
+.wh-go .wh-btn span { display:flex; align-items:center; gap:9px; } .wh-go .wh-btn .wh-ic { font-size:20px; }
+.wh-go .wh-btn small { font-size:11.5px; font-weight:700; letter-spacing:.02em; opacity:.72; }
+.wh-title .wh-pl { margin-top:16px; width:min(660px,100%); text-align:left; }
+.wh-keysline { margin:12px 0 0; padding:7px 16px 6px; border-radius:12px; background:#0e1018b3; max-width:100%; font-size:11.5px; line-height:2.2; color:#e8e6f0; }
 
-.wh-pause { background:#080910c2; backdrop-filter:blur(6px) saturate(.7); -webkit-backdrop-filter:blur(6px) saturate(.7); }
-.wh-sheet { width:min(880px,calc(100% - 32px)); max-height:calc(100% - 24px); overflow:auto; margin:auto; padding:18px 22px 20px; box-sizing:border-box; border-radius:14px; }
-.wh-sheet header { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 14px; padding-bottom:12px; border-bottom:1px solid var(--line); }
-.wh-sheet h2 { margin:0; font-size:26px; font-weight:800; letter-spacing:-.01em; }
-.wh-sheet header span { color:var(--dim); font-size:12.5px; }
-.wh-cols { display:grid; grid-template-columns:minmax(230px,280px) 1fr; gap:22px; margin-top:16px; }
-.wh-set { display:flex; flex-direction:column; gap:8px; }
-.wh-set .wh-btn { margin-bottom:4px; }
-.wh-row { display:flex; align-items:center; gap:10px; min-height:40px; padding:0 12px; box-sizing:border-box; border-radius:9px; border:1px solid var(--line); background:#ffffff0d; color:var(--text); font-family:inherit; font-size:13px; font-weight:600; text-align:left; cursor:pointer; transition:background .15s,border-color .15s; }
-.wh-row:hover { background:#ffffff1c; border-color:#ffffff59; }
+.wh-pl { padding:11px 13px 12px; container-type:inline-size; }
+.wh-h { display:flex; align-items:center; gap:7px; margin:0 0 9px; font-size:10px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--dim); }
+.wh-h .wh-ic { font-size:15px; color:var(--brand); --glow:var(--text); }
+.wh-pl .two { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.wh-pl .pc { position:relative; display:flex; align-items:center; gap:10px; min-width:0; padding:8px 10px 9px 12px; border-radius:10px; background:#ffffff0d; box-shadow:inset 0 0 0 1px #ffffff1a; overflow:hidden; }
+.wh-pl .pc::before { content:''; position:absolute; inset:0 auto 0 0; width:3px; background:var(--acc); }
+.wh-pl .pc .wh-face { width:36px; height:36px; font-size:28px; } .wh-pl .pc .wh-face .wh-ic { margin-top:5px; }
+.wh-pl .pc div { min-width:0; }
+.wh-pl .pc small { display:block; font-size:9.5px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:var(--acc); }
+.wh-pl .pc b { display:flex; align-items:center; gap:6px; margin-top:2px; font-size:13px; font-weight:800; line-height:1.25; }
+.wh-pl .pc b .wh-ic { font-size:17px; color:var(--dim); --glow:var(--dim); }
+.wh-pl .pc span { display:block; margin-top:1px; font-size:11.5px; line-height:1.3; color:var(--dim); }
+.wh-pl .pc.idle { background:#ffffff06; } .wh-pl .pc.idle .wh-face { filter:grayscale(.7) brightness(.8); } .wh-pl .pc.idle b { color:var(--dim); }
+.wh-pl .found { display:flex; align-items:center; flex-wrap:wrap; gap:5px 8px; margin-top:9px; font-size:12px; color:var(--dim); }
+.wh-pl .found > .wh-ic { font-size:16px; }
+.wh-pl .found b { padding:2px 8px 3px; border-radius:999px; background:color-mix(in srgb,var(--brand) 18%,#0000); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 55%,#0000); color:var(--text); font-size:11.5px; font-weight:700; }
+.wh-pl .found em { font-style:normal; color:var(--gold); font-weight:600; }
+.wh-pl ul { margin:10px 0 0; padding:9px 0 0; border-top:1px solid #ffffff1a; list-style:none; display:grid; gap:5px; font-size:12px; line-height:1.4; color:var(--dim); }
+.wh-pl li { position:relative; padding-left:15px; } .wh-pl li::before { content:''; position:absolute; left:2px; top:.5em; width:6px; height:6px; border-radius:2px; background:var(--brand); transform:rotate(45deg); }
+.wh-pl li b { color:var(--text); font-weight:700; } .wh-pl .nw { white-space:nowrap; }
+.wh-pl p { margin:9px 0 0; font-size:12px; line-height:1.45; color:var(--dim); } .wh-pl p b { color:var(--text); }
+
+.wh-pause { padding:12px; background:#080910cc; -webkit-backdrop-filter:blur(8px) saturate(.7); backdrop-filter:blur(8px) saturate(.7); }
+.wh-sheet { width:min(1220px,100%); max-height:100%; overflow:auto; margin:auto; padding:16px 20px 18px; border-radius:16px; animation:wh-rise .24s var(--ease); }
+.wh-sheet > header { display:flex; align-items:center; gap:14px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.wh-sheet h2 { margin:0; font-size:28px; font-weight:900; font-stretch:condensed; line-height:1; letter-spacing:.01em; text-transform:uppercase; }
+.wh-sheet > header > i { width:34px; height:34px; display:grid; place-items:center; border-radius:10px; background:var(--brand); color:var(--ink); font-size:20px; box-shadow:0 0 0 2px var(--ink); }
+.wh-sheet > header p { flex:1; margin:0; color:var(--dim); font-size:12.5px; }
+.wh-sheet .padnav { display:none; white-space:nowrap; color:var(--dim); font-size:12.5px; } .wh-ui.has-pad .wh-sheet .padnav { display:block; } .wh-sheet .padnav s { margin:0 4px; text-decoration:none; color:var(--mute); }
+.wh-cols { display:grid; grid-template-columns:232px minmax(290px,.8fr) minmax(500px,1.42fr); gap:18px; margin-top:14px; align-items:start; }
+.wh-set { display:flex; flex-direction:column; gap:7px; }
+.wh-set .wh-btn { margin-bottom:5px; }
+.wh-row { display:flex; align-items:center; gap:10px; min-height:40px; padding:0 12px; border-radius:10px; border:1px solid #ffffff21; background:#ffffff0d; color:var(--text); font-family:inherit; font-size:13px; font-weight:700; text-align:left; cursor:pointer; transition:background .15s,border-color .15s,transform .12s var(--ease); }
+.wh-row:hover { background:#ffffff1c; border-color:#ffffff59; transform:translateX(2px); }
+.wh-row > .wh-ic { font-size:17px; color:var(--dim); --glow:var(--dim); }
 .wh-row > span { flex:1; } .wh-row em { font-style:normal; color:var(--dim); text-transform:capitalize; } .wh-row.on em { color:var(--brand); }
-.wh-row .sw { width:30px; height:16px; border-radius:8px; background:#ffffff2e; position:relative; transition:background .15s; }
-.wh-row .sw::after { content:''; position:absolute; left:2px; top:2px; width:12px; height:12px; border-radius:50%; background:#fff; transition:transform .15s; }
+.wh-row > b { color:var(--mute); font-size:16px; }
+.wh-row .sw { width:32px; height:18px; border-radius:9px; background:#ffffff2e; position:relative; transition:background .15s; }
+.wh-row .sw::after { content:''; position:absolute; left:2px; top:2px; width:14px; height:14px; border-radius:50%; background:#fff; transition:transform .18s var(--spring); }
 .wh-row.on .sw { background:var(--brand); } .wh-row.on .sw::after { transform:translateX(14px); background:var(--ink); }
-.wh-row input { flex:1.6; min-width:0; accent-color:var(--brand); cursor:pointer; } .wh-row output { width:28px; text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; }
-.wh-row.danger { margin-top:6px; color:#ffb3bb; border-color:#ff6b7d66; }
+.wh-row input { flex:1.5; min-width:0; accent-color:var(--brand); cursor:pointer; } .wh-row output { width:26px; text-align:right; color:var(--dim); font:700 11.5px/1 ${MONO}; }
+.wh-row.danger { margin-top:6px; color:#ffb3bb; border-color:#ff6b7d66; } .wh-row.danger .wh-ic { color:#ffb3bb; }
+.wh-mid2 .wh-pl { background:#ffffff08; border-radius:12px; box-shadow:inset 0 0 0 1px #ffffff17; }
 .wh-keys table { width:100%; border-collapse:collapse; font-size:12.5px; }
-.wh-keys th { text-align:left; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); font-weight:700; padding:0 8px 5px 0; }
-.wh-keys td { padding:2.5px 8px 2.5px 0; border-top:1px solid #ffffff14; white-space:nowrap; } .wh-keys td:first-child { color:var(--dim); white-space:normal; }
-.wh-keys p { margin:9px 0 0; font-size:12px; line-height:1.9; color:var(--dim); } .wh-keys p b { color:var(--text); }
-@media (max-width:700px) { .wh-cols { grid-template-columns:1fr; } .wh-card { grid-template-columns:repeat(2,auto); } }
+.wh-keys th { padding:0 8px 6px 0; text-align:left; font-size:9.5px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); white-space:nowrap; }
+.wh-keys th .wh-ic { display:inline-block; margin-right:4px; font-size:14px; vertical-align:-3px; }
+.wh-keys td { height:25.5px; padding:1px 10px 0 0; border-top:1px solid #ffffff14; white-space:nowrap; color:var(--text); }
+.wh-keys td:first-child { color:var(--dim); }
+.wh-keys td:last-child { padding-right:0; }
+.wh-keys td em, .wh-pl p em { font-style:normal; font-size:11.5px; color:var(--dim); } .wh-keys td s { margin:0 5px; text-decoration:none; color:var(--mute); }
+.wh-keys td kbd + kbd, .wh-pl p kbd + kbd { margin-left:3px; }
+.wh-keys tr.hot td { background:linear-gradient(90deg,color-mix(in srgb,var(--brand) 15%,#0000),#0000); } .wh-keys tr.hot td:first-child { color:var(--text); font-weight:700; padding-left:6px; box-shadow:inset 2px 0 0 var(--brand); }
+.wh-keys .legend { margin:9px 0 0; font-size:11.5px; line-height:1.5; color:var(--mute); }
+/* In the pause menu's narrow column the two players sit one above the other. */
+@container (max-width:470px) { .wh-pl .two { grid-template-columns:1fr; } }
+@media (max-height:640px) { .wh-quick { display:none; } }
+@media (max-width:1100px) { .wh-cols { grid-template-columns:244px 1fr; } .wh-keys { grid-column:1 / -1; } }
+@media (max-width:700px) { .wh-cols { grid-template-columns:1fr; } .wh-pl .two { grid-template-columns:1fr; } .wh-go { flex-direction:column; } .wh-tips { display:none; } }
 @keyframes wh-spin { to { transform:rotate(360deg); } }
 @keyframes wh-twinkle { from { opacity:.45; } to { opacity:.9; } }
 @keyframes wh-drift { from { transform:translate(-90px,0); } 50% { transform:translate(50vw,-5vh); } to { transform:translate(calc(100vw + 90px),2vh); } }
-@keyframes wh-pulse { to { opacity:.45; } }
+@keyframes wh-pulse { to { opacity:.4; } }
+@keyframes wh-beat { to { transform:scale(1.25); } }
+@keyframes wh-pop { from { opacity:0; transform:scale(.8); } }
+@keyframes wh-rise { from { opacity:0; transform:translateY(12px); } }
+@keyframes wh-tip { from { opacity:0; transform:translateX(10px); } }
+@keyframes wh-note { 0%,60% { border-color:var(--acc); box-shadow:0 0 0 1.5px var(--ink),0 0 0 4px color-mix(in srgb,var(--acc) 45%,#0000),0 10px 26px #0008; } }
 @media (prefers-reduced-motion:reduce) { .wh-ui *, .wh-ui *::before, .wh-ui *::after { animation:none !important; transition:none !important; } }
 `;
 
-const line = (d: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
-const ICON = {
-  heart: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ff6b7d" d="M12 21C5 16 3 12.5 3 9.2A4.7 4.7 0 0 1 12 7a4.7 4.7 0 0 1 9 2.2C21 12.5 19 16 12 21z"/></svg>`,
-  bolt: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffd76a" d="M13 2 5 13h6l-1 9 9-12h-6z"/></svg>`,
-  flask: line('M9 3h6M10 3v7L5 18a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8'),
-  gun: line('M3 8h14l4 2v3h-9l-2 3H8l-1 4H3l1-7H3zM16 8V6'),
-  dial: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><g><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 12V6"/></g><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>`,
-};
+function ensureStyle(): void {
+  if (document.getElementById('wh-style')) return;
+  const style = document.createElement('style');
+  style.id = 'wh-style';
+  style.textContent = css;
+  document.head.append(style);
+}
 
-const esc = (s: string): string => s.replace(/[&<>]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'));
-const hex = (n: number): string => '#' + n.toString(16).padStart(6, '0');
+const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'));
+const hex = (n: number): string => '#' + (n & 0xffffff).toString(16).padStart(6, '0');
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Key caps shown on the item and weapon slots; pass other ones for a second player. */
-export interface KeyHints { use: string; item: string; weapon: string; dial: string }
-const KEYS: KeyHints = { use: 'Q', item: 'R', weapon: 'X', dial: 'Z' };
+// --- Keys and buttons as pictures -----------------------------------------------------------------------------------
+
+const KEY_WORD = /^([A-Z0-9]|[.,;'/\\[\]=-]|F\d{1,2}|Space|Shift|Tab|Esc|Enter|Backspace|Ctrl|Alt|Arrows|[←→↑↓])$/;
+const MOUSE: Record<string, string> = { Mouse: 'mouse', Click: 'mouse:left', 'Right-click': 'mouse:right', Scroll: 'mouse:wheel' };
+/** Gamepad buttons by the names the game uses for them (Xbox letters, or L1 to R3), to the glyph and an optional caption. */
+const PAD_GLYPH: Record<string, [string, string?]> = {
+  A: ['south'], B: ['east'], X: ['west'], Y: ['north'], LB: ['l1'], RB: ['r1'], LT: ['l2'], RT: ['r2'], L1: ['l1'], R1: ['r1'], L2: ['l2'], R2: ['r2'], L3: ['l3'], R3: ['r3'],
+  'Left stick': ['ls'], 'Right stick': ['rs'], 'D-pad': ['dpad'], 'D-pad ↑': ['dpad-up'], 'D-pad ↓': ['dpad-down'], 'D-pad ← →': ['dpad-lr'], 'D-pad ↑ ↓': ['dpad-ud'],
+  Back: ['back', 'Back'], Start: ['start', 'Start'],
+};
+const glyph = (id: string, title = ''): string => `<i class="wh-glyph${/:[lr][12]$/.test(id) ? ' wide' : ''}"${title ? ` title="${esc(title)}"` : ''}>${icon(id)}</i>`;
+/** A full stop on a key cap is a speck: these get a bigger glyph and their name as a tooltip. */
+const PUNCT: Record<string, string> = { '.': 'Full stop', ',': 'Comma', ';': 'Semicolon', "'": 'Apostrophe' };
+/** One key, mouse button ("Click") or gamepad glyph ("pad:l1") as a cap. */
+const cap = (k: string): string => (k.startsWith('pad:') ? glyph(k) : MOUSE[k] ? `<i class="wh-mouse" title="${k}">${icon(MOUSE[k])}</i>` : `<kbd${/^[.,;']$/.test(k) ? ` class="p" title="${PUNCT[k]}"` : ''}>${esc(k)}</kbd>`);
+/** A keyboard cell: "Hold X", "Click / F", "I J K L". Keys become caps, mouse actions pictures, the rest stays words. */
+const keyCaps = (s: string): string => s.split(' / ').map((alt) => alt.split(' ').map((w) => (MOUSE[w] || KEY_WORD.test(w) ? cap(w) : `<em>${esc(w)}</em>`)).join(' ')).join('<s>/</s>');
+/** The d-pad however it is worded: "D-pad up", "D-pad ← →", "D-pad left / right". */
+function dpadGlyph(name: string): string | null {
+  const m = /^d-?pad\s*(.*)$/i.exec(name.trim());
+  if (!m) return null;
+  const w = m[1]!.toLowerCase(), up = /up|↑/.test(w), down = /down|↓/.test(w), left = /left|←/.test(w), right = /right|→/.test(w);
+  return left && right ? 'dpad-lr' : up && down ? 'dpad-ud' : up ? 'dpad-up' : down ? 'dpad-down' : left ? 'dpad-left' : right ? 'dpad-right' : 'dpad';
+}
+/** A gamepad cell: "Hold LB", "LT / L3", "D-pad up". */
+function padCaps(s: string): string {
+  const one = (alt: string): string => {
+    const m = /^(Hold|Tap) (.+)$/.exec(alt), name = m ? m[2]! : alt, d = dpadGlyph(name), g = d ? [d] : PAD_GLYPH[name];
+    return (m ? `<em>${m[1]}</em> ` : '') + (g ? glyph(`pad:${g[0]}`, name) + (g[1] ? ` <em>${g[1]}</em>` : '') : `<em>${esc(name)}</em>`);
+  };
+  // "Tap LB / D-pad down" is two ways to do it; "D-pad left / right" is one button.
+  const parts: string[] = [];
+  for (const alt of s.split(' / ')) {
+    const last = parts.length - 1;
+    if (last >= 0 && /d-?pad/i.test(parts[last]!) && /^(left|right|up|down)$/i.test(alt)) parts[last] += ` / ${alt}`; else parts.push(alt);
+  }
+  return parts.map(one).join('<s>/</s>');
+}
+
+/** Key caps shown on the item and weapon slots; pass other ones for a second player. A value like "pad:l1" shows a gamepad glyph. */
+export interface KeyHints { use: string; item: string; weapon: string; dial: string; /** The key in "E: ride" prompts. */ ride?: string }
+/** The key that turns two players on and off (game.ts reads Digit2 itself). */
+const COOP_KEY = '2';
+const KEYS: KeyHints = { use: KEYS_P1.use, item: KEYS_P1.item, weapon: KEYS_P1.weapon, dial: KEYS_P1.dest, ride: KEYS_P1.ride };
+const PAD_KEYS: KeyHints = { use: 'pad:dpad-up', item: 'pad:dpad-lr', weapon: 'pad:l1', dial: 'pad:r3', ride: 'pad:west' };
+/** Prompts are written with player one's keys; these stand in for them on a gamepad and on player two's half of the keyboard. */
+const PAD_FOR: Record<string, string> = { E: 'pad:west', Q: 'pad:dpad-up', R: 'pad:dpad-lr', X: 'pad:l1', Z: 'pad:r3', F: 'pad:r2', G: 'pad:r1', Tab: 'pad:north', Space: 'pad:south', C: 'pad:east', M: 'pad:back', P: 'pad:start', Esc: 'pad:start' };
+const P2_FOR: Record<string, string> = { E: KEYS_P2.ride, Q: KEYS_P2.use, R: KEYS_P2.item, X: KEYS_P2.weapon, Z: KEYS_P2.dest, F: KEYS_P2.fire, G: KEYS_P2.altFire, Space: KEYS_P2.jump, C: KEYS_P2.down };
 
 export interface SeatState {
   name: string; health: number; energy: number; mission: string; kit: string; prompt: string; effects: ActiveEffect[];
   /** CSS colour for this character's plate; defaults by name. */
   accent?: string;
   hints?: Partial<KeyHints>;
+  /** The weapon in hand (a WeaponId). Without it the weapon is read from the second line of `kit`. */
+  weaponId?: string;
+  /** The selected item (an ItemId) and how many are left. Without them the first line of `kit` is read. */
+  itemId?: string; itemCount?: number;
+  /** Where the portal gun leads right now: a wheel id ("pair", "home", "world:Candy Wasteland", "place:Diner") or a plain name. Shown while the portal gun is out. */
+  destination?: string;
+  /** This player holds a gamepad: show its buttons instead of key caps. */
+  pad?: boolean;
+  /**
+   * A compass strip along the top. `yaw` is the camera's yaw; each mark's `bearing` is atan2(dx, dz) from the player
+   * to the place, the same measure as yaw (so a mark is dead ahead when bearing equals yaw). `dist` is in metres.
+   */
+  compass?: { yaw: number; marks: { name: string; bearing: number; dist: number }[] };
 }
 
-/** Turns the kit text ("Item ×3<br>Weapon<br><small>dial: Place</small>") into slots; anything else is shown as it is. */
-function kitHtml(kit: string, keys: KeyHints): string {
-  const [itemLine = '', weapon = '', dialLine = ''] = kit.split(/<br\s*\/?>/i).map((l) => l.replace(/<[^>]+>/g, '').trim());
-  const item = /^(.*?)\s*×\s*(\d+)$/.exec(itemLine);
-  if (!item || !weapon) return `<div class="wh-box raw">${kit}</div>`;
-  const spec = Object.values(ITEMS).find((i) => i.name === item[1]);
-  const dial = /^dial:\s*(.+)$/i.exec(dialLine)?.[1];
-  // The needle has no real bearing to show, so each stop just gets its own steady angle.
-  let turn = 0;
-  if (dial && dial !== 'free aim') { for (const ch of dial) turn = (turn * 31 + ch.charCodeAt(0)) % 11; turn = (turn + 1) * 30; }
-  return `<div class="wh-box wh-slot${item[2] === '0' ? ' none' : ''}" style="--c:${spec ? hex(spec.color) : BRAND}">${ICON.flask}<span class="t"><small>Item</small><b>${esc(item[1]!)}</b></span><span class="n">×${item[2]}</span><span class="k"><kbd>${keys.use}</kbd><kbd>${keys.item}</kbd></span></div>
-    <div class="wh-box wh-slot">${ICON.gun}<span class="t"><small>Weapon</small><b>${esc(weapon)}</b></span><span class="k"><kbd>${keys.weapon}</kbd></span></div>
-    ${dial ? `<div class="wh-box wh-slot dial">${ICON.dial.replace('<g>', `<g style="transform:rotate(${turn}deg)">`)}<span class="t"><small>Portal dial</small><b>${esc(dial)}</b></span><span class="k"><kbd>${keys.dial}</kbd></span></div>` : ''}`;
+/** One entry on a radial wheel: a weapon (id is its WeaponId) or a portal destination ("pair", "home", "world:<name>", "place:<name>"). */
+export interface WheelEntry { id: string; name: string; blurb: string; color: number; owned: boolean }
+
+const ITEM_BY_NAME = new Map(Object.entries(ITEMS).map(([id, s]) => [s.name, id as ItemId]));
+const WEAPON_BY_NAME = new Map(Object.entries(WEAPONS).map(([id, s]) => [s.name, id as WeaponId]));
+const isWeapon = (id: string | undefined): id is WeaponId => !!id && Object.prototype.hasOwnProperty.call(WEAPONS, id);
+const isItem = (id: string | undefined): id is ItemId => !!id && Object.prototype.hasOwnProperty.call(ITEMS, id);
+
+/** What kind of place a portal destination is, with the colour its slot and wedge take. */
+function destKind(id: string): { label: string; color: string } {
+  const pic = iconName(id);
+  if (pic === 'pair') return { label: 'Free aim', color: 'var(--acc)' };
+  if (id === 'home' || /^home$/i.test(id)) return { label: 'Home', color: BRAND };
+  if (id.startsWith('world:') || ['candy', 'mall', 'moon', 'world'].includes(pic)) return { label: 'Other world', color: '#c9a6ff' };
+  return { label: pic === 'academy' ? 'Out of town' : 'In town', color: '#ffd76a' };
+}
+const destName = (id: string): string => (id === 'pair' || /^free aim$/i.test(id) ? 'Linked pair' : id === 'home' ? 'Home' : id.replace(/^(world|place):/, ''));
+/** What one shot does with this destination dialled in. */
+function doorLine(e: WheelEntry, fire = 'Click', alt = 'right-click'): string {
+  if (e.id === 'pair') return `${fire} places one door, ${alt} the other`;
+  if (e.id === 'home') return 'One shot opens a door home';
+  const the = e.id.startsWith('place:') && !/academy|heights|^the /i.test(e.name) ? 'the ' : '';
+  return `One shot opens a door to ${the}${e.name}`;
 }
 
-/** One player's slice of the screen: health, kit, effects, prompts, and the full-view trip overlay. */
+/** The picture beside a notice, read from how the game words it: "Found the Laser Pistol: …", "Portal gun: Candy Wasteland. …", "Stardust: 12". */
+function toastIcon(text: string): string {
+  const head = text.split(':')[0]!;
+  const named = /^(?:Found the|Picked up|No) (.+?)(?: left)?$/.exec(head)?.[1] ?? /^(.+) wore off$/.exec(head)?.[1] ?? head;
+  const thing = WEAPON_BY_NAME.get(named) ?? ITEM_BY_NAME.get(named);
+  if (thing) return thing;
+  const dial = /^Portal gun: (.+?)\./.exec(text)?.[1];
+  if (dial) return iconName(dial) === 'unknown' ? 'pin' : iconName(dial);
+  for (const [re, pic] of TOAST_ICONS) if (re.test(text)) return pic;
+  return iconName(head) !== 'unknown' ? iconName(head) : 'info';
+}
+const TOAST_ICONS: [RegExp, string][] = [
+  [/^Done/, 'check'], [/^Not found yet/, 'lock'], [/^Stardust/, 'star'], [/^(Door to|One end)/, 'door'], [/another world/, 'world'],
+  [/^(Now playing )?Mick\b/, 'face:mick'], [/^(Now playing )?Forty\b/, 'face:forty'], [/controller|unplugged|^Player (one|two)/i, 'pad'], [/^(Two players|Solo)/, 'users'], [/^Portal/, 'portal'],
+];
+/** Keys and buttons named in a notice ("Hold X for the wheel", "press Start on it") drawn as caps. A lone letter is a key unless this player holds a pad. */
+function keysIn(text: string, pad: boolean): string {
+  return esc(text).replace(/\b(hold|press|tap) (LB|RB|LT|RT|L3|R3|Start|Back|Tab|Space|Enter|Esc|[A-Z0-9.])(?=[\s,:]|\.?$|\. )/gi, (all, verb: string, k: string) => {
+    if (k.length === 1 && k !== k.toUpperCase()) return all; // "press a button"
+    const g = pad || k.length > 1 ? PAD_GLYPH[k] : undefined;
+    return `${verb} ${g ? glyph(`pad:${g[0]}`, k) + (g[1] ? ` ${g[1]}` : '') : cap(k)}`;
+  });
+}
+
+// --- Crosshairs: one small shape per way of shooting ------------------------------------------------------------------
+const DOT = '<circle class="d" r="1.7"/>';
+const RETICLE: Record<string, string> = {
+  none: DOT,
+  portal: `<circle r="7.5"/>${DOT}`,
+  wrench: `<path d="M-6.4 -5.6a8.5 8.5 0 0 0 0 11.2M6.4 -5.6a8.5 8.5 0 0 1 0 11.2"/>${DOT}`,
+  laser: `<path d="M0 -12v6.5M0 12v-6.5M-12 0h6.5M12 0h-6.5"/>${DOT}`,
+  arc: `<circle r="9" stroke-dasharray="3.2 3.87"/>${DOT}`,
+  scatter: `<circle r="13"/><path d="M0 -17v-3M0 17v3M-17 0h-3M17 0h3"/>${DOT}`,
+  lob: `<path d="M-12 0h6M12 0h-6M-4.5 8h9M-2.6 13.5h5.2"/>${DOT}`,
+  ray: `<path d="M0 -9.5 9.5 0 0 9.5-9.5 0z"/>${DOT}`,
+};
+const RETICLE_FOR: Record<string, string> = { portal: 'portal', wrench: 'wrench', laser: 'laser', arc: 'arc', scatter: 'scatter', goo: 'lob', rocket: 'lob', freeze: 'ray', shrinkray: 'ray' };
+
+// --- The radial wheel -----------------------------------------------------------------------------------------------
+const R0 = 110, R1 = 238, LIFT = 9;
+/** A wedge between two angles (radians, 0 up, clockwise) whose sides run parallel to its spokes, so the gaps keep one width. */
+function wedge(a0: number, a1: number, r0: number, r1: number, gap: number): string {
+  const pt = (r: number, a: number): string => `${(Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}`;
+  const i0 = Math.asin(gap / 2 / r0), i1 = Math.asin(gap / 2 / r1), big = a1 - a0 > Math.PI ? 1 : 0;
+  return `M${pt(r1, a0 + i1)}A${r1} ${r1} 0 ${big} 1 ${pt(r1, a1 - i1)}L${pt(r0, a1 - i0)}A${r0} ${r0} 0 ${big} 0 ${pt(r0, a0 + i0)}Z`;
+}
+/** A name on at most two lines that fit a wedge. */
+function twoLines(name: string, max: number): string[] {
+  if (name.length <= max || !name.includes(' ')) return [name];
+  const words = name.split(' ');
+  let best = 1, score = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const s = Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length);
+    if (s < score) { score = s; best = i; }
+  }
+  return [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+}
+
+/** One player's slice of the screen: health, kit, objective, compass, prompts, the wheels and the full-view trip overlay. */
 export class SeatHud {
   readonly el = document.createElement('div');
   private readonly fx: HTMLElement;
   private readonly name: HTMLElement;
-  private readonly mono: HTMLElement;
+  private readonly face: HTMLElement;
+  private readonly pn: HTMLElement;
   private readonly health: HTMLElement;
+  private readonly ghost: HTMLElement;
   private readonly energy: HTMLElement;
   private readonly hpText: HTMLElement;
   private readonly enText: HTMLElement;
+  private readonly job: HTMLElement;
+  private readonly count: HTMLElement;
   private readonly mission: HTMLElement;
   private readonly progress: HTMLElement;
   private readonly kit: HTMLElement;
@@ -172,55 +497,242 @@ export class SeatHud {
   private readonly prompt: HTMLElement;
   private readonly toast: HTMLElement;
   private readonly hurt: HTMLElement;
+  private readonly flashEl: HTMLElement;
+  private readonly sub: HTMLElement;
+  private readonly cross: HTMLElement;
+  private readonly pins: HTMLElement;
+  private readonly wheelEl: HTMLElement;
+  private readonly compass: HTMLElement;
+  private readonly tape: HTMLElement;
+  private readonly capn: HTMLElement;
   private toastTimer = 0;
-  private last = '';
+  private subTimer = 0;
+  private hurtTimer = 0;
   private lastTrip = '';
+  /** What each part of the HUD last showed, so a frame that changes nothing touches nothing. */
+  private seen: Record<string, string> = {};
+  private keys: KeyHints = KEYS;
+  private pad = false;
+  private promptTimer = 0;
+  /** This seat's size on screen in pixels, kept by a ResizeObserver so placing pins never asks the browser for layout. */
+  private w = 1280; private h = 720;
+  private swap: Record<string, string> | null = null;
+  private readonly chips = new Map<string, HTMLElement>();
+  private readonly tags = new Map<string, { el: HTMLElement; text: string; x: number; y: number; under: boolean }>();
+  private marks: { el: HTMLElement; name: string }[] = [];
+  private wheelKey = '';
+  private wheelSel = -2;
+  private wedges: SVGGElement[] = [];
+  private ptrTurn = 0;
 
   constructor(parent: HTMLElement) {
+    ensureStyle();
     this.el.className = 'wh-seat';
+    // The tape covers bearings from -180 to 540 degrees, so any 120 degree window around a heading of 0..360 is on it.
+    let tape = '';
+    for (let b = -180; b <= 540; b += 15) {
+      const at = `left:${(((b + 180) / 720) * 100).toFixed(3)}%`, wind = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(((b % 360) + 360) % 360) / 45];
+      tape += wind ? `<b class="${wind.length === 1 ? 'c' : ''}${wind === 'N' ? ' n' : ''}" style="${at}">${wind}</b>` : `<i style="${at}"></i>`;
+    }
     this.el.innerHTML = `
-      <div class="wh-fx"><i class="t-drops"></i><i class="t-leaf"></i><i class="t-brew"></i><i class="t-turbo"></i></div><div class="wh-hurt"></div><div class="wh-cross"></div>
+      <div class="wh-fx"><i class="t-drops"></i><i class="t-leaf"></i><i class="t-brew"></i><i class="t-turbo"></i></div><div class="wh-hurt"></div><div class="wh-flash"></div>
+      <div class="wh-cross"><svg viewBox="-32 -32 64 64" aria-hidden="true"><g class="r">${RETICLE.portal}</g><circle class="kr" r="11"/><path class="hm" d="M7.5 -7.5l6 -6M7.5 7.5l6 6M-7.5 7.5l-6 6M-7.5 -7.5l-6 -6"/></svg></div>
+      <div class="wh-pins"></div>
+      <div class="wh-compass" aria-hidden="true"><div class="strip"><div class="tape">${tape}</div></div><i class="needle"></i><div class="capn"></div></div>
       <div class="wh-left">
-        <div class="wh-box wh-plate"><i class="wh-mono" aria-hidden="true"></i><div class="wh-who"><div class="wh-name" data-testid="active-name"></div>
-          <div class="wh-stat" title="Health">${ICON.heart}<div class="wh-bar"><i class="hp"></i></div><span class="hpn"></span></div>
-          <div class="wh-stat" title="Energy">${ICON.bolt}<div class="wh-bar"><i class="en"></i></div><span class="enn"></span></div></div></div>
-        <div class="wh-box wh-job"><div class="wh-lbl">Current job</div><div class="wh-mission" data-testid="mission"></div><div class="wh-prog"><i></i></div></div>
+        <div class="wh-box wh-plate"><i class="wh-face" aria-hidden="true"></i><div class="wh-who"><div class="wh-nrow"><div class="wh-name" data-testid="active-name"></div><i class="wh-pn"></i></div>
+          <div class="wh-stat h" title="Health">${icon('heart')}<div class="wh-bar"><i class="ghost"></i><i class="hp"></i></div><span class="hpn"></span></div>
+          <div class="wh-stat e" title="Energy">${icon('bolt')}<div class="wh-bar"><i class="en"></i></div><span class="enn"></span></div></div></div>
+        <div class="wh-box wh-job"><div class="wh-jh">${icon('flag')}<div class="wh-lbl">Objective</div><div class="wh-cnt" style="display:none"></div></div><div class="wh-mission" data-testid="mission"></div><div class="wh-prog" style="display:none"></div></div>
         <div class="wh-effects" data-testid="effects"></div>
       </div>
       <div class="wh-kit" data-testid="kit"></div>
-      <div class="wh-mid"><div class="wh-box wh-toast" role="status" aria-live="polite"></div><div class="wh-box wh-prompt" style="display:none"></div></div>`;
+      <div class="wh-sub" role="status"></div>
+      <div class="wh-mid"><div class="wh-box wh-toast" role="status" aria-live="polite"></div></div>
+      <div class="wh-foot"><div class="wh-box wh-prompt" style="display:none"></div></div>
+      <div class="wh-wheel" aria-hidden="true"></div>`;
     parent.append(this.el);
     const q = (s: string): HTMLElement => this.el.querySelector(s)!;
-    this.fx = q('.wh-fx'); this.name = q('.wh-name'); this.mono = q('.wh-mono'); this.health = q('.hp'); this.energy = q('.en'); this.hpText = q('.hpn'); this.enText = q('.enn');
-    this.mission = q('.wh-mission'); this.progress = q('.wh-prog'); this.kit = q('.wh-kit'); this.effects = q('.wh-effects'); this.prompt = q('.wh-prompt'); this.toast = q('.wh-toast'); this.hurt = q('.wh-hurt');
+    this.fx = q('.wh-fx'); this.name = q('.wh-name'); this.face = q('.wh-face'); this.pn = q('.wh-pn'); this.health = q('.hp'); this.ghost = q('.ghost'); this.energy = q('.en'); this.hpText = q('.hpn'); this.enText = q('.enn');
+    this.job = q('.wh-job'); this.count = q('.wh-cnt'); this.mission = q('.wh-mission'); this.progress = q('.wh-prog'); this.kit = q('.wh-kit'); this.effects = q('.wh-effects'); this.prompt = q('.wh-prompt'); this.toast = q('.wh-toast');
+    this.hurt = q('.wh-hurt'); this.flashEl = q('.wh-flash'); this.sub = q('.wh-sub'); this.cross = q('.wh-cross'); this.pins = q('.wh-pins'); this.wheelEl = q('.wh-wheel');
+    this.compass = q('.wh-compass'); this.tape = q('.tape'); this.capn = q('.capn');
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { this.w = this.el.clientWidth || this.w; this.h = this.el.clientHeight || this.h; }).observe(this.el);
   }
 
+  /** Where this seat sits on the screen, as fractions of its width. A seat that starts past the left edge is player two's and mirrors its panels. */
   layout(left: number, width: number, visible: boolean): void {
     this.el.style.display = visible ? '' : 'none';
     this.el.style.left = `${left * 100}%`;
     this.el.style.width = `${width * 100}%`;
+    this.el.classList.toggle('half', width < 0.99);
+    this.el.classList.toggle('right', left > 0.01);
+    this.pn.textContent = left > 0.01 ? 'P2' : 'P1';
+  }
+
+  /** True when `value` differs from what part `k` showed last time. */
+  private changed(k: string, value: string): boolean {
+    if (this.seen[k] === value) return false;
+    this.seen[k] = value;
+    return true;
+  }
+
+  /** A key from a prompt, as this player would press it. */
+  private key(k: string): string {
+    return cap(this.swap?.[k] ?? k);
+  }
+
+  /** "E: ride the saucer · Space up": the keys before a colon become caps. */
+  private keyed(text: string): string {
+    return esc(text).replace(/(^| · )([A-Za-z0-9]+): /g, (_m, pre: string, k: string) => `${pre}${this.key(k)} `).replace(/ · /g, ' <s>·</s> ');
   }
 
   update(s: SeatState): void {
-    const hp = Math.max(0, Math.min(100, s.health)), en = Math.max(0, Math.min(100, s.energy));
-    const key = [s.name, s.accent, Math.ceil(hp), Math.ceil(en), s.mission, s.kit, s.prompt, s.hints && Object.values(s.hints).join(), s.effects.map((e) => e.id + Math.ceil(e.left)).join()].join('|');
-    if (key === this.last) return;
-    this.last = key;
-    if (this.name.textContent !== s.name) { this.name.textContent = s.name; this.mono.textContent = s.name.replace(/^Doc\s+/, '').charAt(0); }
-    this.el.style.setProperty('--acc', s.accent ?? ACCENTS[s.name] ?? BRAND);
-    this.health.style.width = `${hp}%`;
-    this.energy.style.width = `${en}%`;
-    this.hpText.textContent = String(Math.ceil(hp));
-    this.enText.textContent = String(Math.ceil(en));
-    this.el.classList.toggle('wh-low', hp < 30);
-    this.mission.innerHTML = s.mission;
-    const step = /\((\d+)\/(\d+)\)/.exec(s.mission);
-    this.progress.style.display = step ? '' : 'none';
-    if (step) (this.progress.firstElementChild as HTMLElement).style.width = `${Math.min(100, (Number(step[1]) / Math.max(1, Number(step[2]))) * 100)}%`;
-    this.kit.innerHTML = kitHtml(s.kit, { ...KEYS, ...s.hints });
-    this.prompt.style.display = s.prompt ? '' : 'none';
-    this.prompt.innerHTML = esc(s.prompt).replace(/(^| · )(\w+): /g, '$1<kbd>$2</kbd> ');
-    this.effects.innerHTML = s.effects.map((e) => `<div class="wh-chip" data-effect="${e.id}" style="--c:${hex(ITEMS[e.id].color)};--p:${Math.max(0, Math.min(100, (e.left / ITEMS[e.id].seconds) * 100)).toFixed(0)}%">${ITEMS[e.id].name} <span>${Math.ceil(e.left)}s</span></div>`).join('');
+    const hp = clamp(s.health, 0, 100), en = clamp(s.energy, 0, 100);
+    const accent = s.accent ?? ACCENTS[s.name] ?? BRAND;
+    if (this.changed('who', `${s.name}|${accent}`)) {
+      this.name.textContent = s.name;
+      this.face.innerHTML = FACES[s.name] ? icon(FACES[s.name]!) : `<span>${esc(s.name.charAt(0))}</span>`;
+      this.el.style.setProperty('--acc', accent);
+    }
+    const pad = !!s.pad;
+    if (this.changed('keys', `${pad}|${s.hints ? Object.values(s.hints).join() : ''}`)) {
+      this.pad = pad;
+      this.keys = { ...(pad ? PAD_KEYS : KEYS), ...s.hints };
+      // Player two on the shared keyboard is recognised by their own "use" key.
+      this.swap = pad ? PAD_FOR : s.hints?.use === KEYS_P2.use ? P2_FOR : s.hints?.ride ? { E: s.hints.ride } : null;
+      this.seen = { who: this.seen.who!, keys: this.seen.keys! };
+    }
+    if (this.changed('hp', String(Math.ceil(hp)))) {
+      this.health.style.width = this.ghost.style.width = `${hp}%`;
+      this.hpText.textContent = String(Math.ceil(hp));
+      this.el.classList.toggle('wh-low', hp < 30);
+    }
+    if (this.changed('en', String(Math.ceil(en)))) {
+      this.energy.style.width = `${en}%`;
+      this.enText.textContent = String(Math.ceil(en));
+    }
+
+    if (this.changed('job', s.mission)) {
+      const step = /\s*\((\d+)\/(\d+)\)/.exec(s.mission);
+      const first = this.mission.innerHTML === '';
+      this.mission.innerHTML = step ? s.mission.replace(step[0], '') : s.mission;
+      this.count.style.display = this.progress.style.display = step ? '' : 'none';
+      if (step) {
+        const done = Number(step[1]), all = Math.max(1, Number(step[2]));
+        this.count.textContent = `${done} / ${all}`;
+        this.progress.innerHTML = all <= 12
+          ? Array.from({ length: all }, (_, i) => `<i${i < done ? ' class="on"' : ''}></i>`).join('')
+          : `<i class="on" style="flex:${Math.min(done, all)}"></i><i style="flex:${Math.max(0, all - done)}"></i>`;
+      }
+      // A new objective, not a tick of its counter, gets the nudge.
+      if (!first && this.changed('jobText', this.mission.textContent ?? '') && !calm) { this.job.classList.remove('new'); void this.job.offsetWidth; this.job.classList.add('new'); }
+      else this.seen.jobText = this.mission.textContent ?? '';
+    }
+
+    const wid = isWeapon(s.weaponId) ? s.weaponId : undefined;
+    if (this.changed('kit', `${s.kit}|${s.weaponId}|${s.itemId}|${s.itemCount}|${s.destination}`)) this.kit.innerHTML = this.kitHtml(s);
+    const held = wid ?? WEAPON_BY_NAME.get(this.seen.weaponName ?? '');
+    const shape = (held && RETICLE_FOR[held]) || (s.weaponId || this.seen.weaponName ? 'none' : 'portal');
+    if (this.changed('reticle', shape)) this.cross.querySelector('.r')!.innerHTML = RETICLE[shape]!;
+    const dry = !!held && WEAPONS[held].cost > en;
+    if (this.changed('dry', String(dry))) this.el.classList.toggle('dry', dry);
+
+    if (this.changed('prompt', s.prompt)) {
+      this.prompt.style.display = s.prompt ? '' : 'none';
+      this.prompt.innerHTML = this.keyed(s.prompt);
+      // How to steer a ride is worth a few seconds, not the whole flight: the same keys are in the pause menu.
+      this.prompt.classList.remove('seen');
+      clearTimeout(this.promptTimer);
+      if (/get off/.test(s.prompt)) this.promptTimer = window.setTimeout(() => this.prompt.classList.add('seen'), 5000);
+    }
+    if (this.changed('fx', s.effects.map((e) => `${e.id}${Math.ceil(e.left)}`).join())) this.chipsUpdate(s.effects);
+    this.compassUpdate(s.compass);
+  }
+
+  private chipsUpdate(effects: ActiveEffect[]): void {
+    for (const [id, el] of this.chips) if (!effects.some((e) => e.id === id)) { el.remove(); this.chips.delete(id); }
+    for (const e of effects) {
+      const spec = ITEMS[e.id];
+      let el = this.chips.get(e.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'wh-chip';
+        el.dataset.effect = e.id;
+        el.style.setProperty('--c', hex(spec.color));
+        el.innerHTML = `${icon(e.id)}${esc(spec.name)} <span></span>`;
+        this.effects.append(el);
+        this.chips.set(e.id, el);
+      }
+      el.lastElementChild!.textContent = `${Math.ceil(e.left)}s`;
+      el.style.setProperty('--p', `${clamp((e.left / spec.seconds) * 100, 0, 100).toFixed(0)}%`);
+    }
+  }
+
+  /** Destination, weapon and item slots, from the ids when given and else from the kit text ("Item ×3<br>Weapon<br><small>dial: Place</small>"). */
+  private kitHtml(s: SeatState): string {
+    const k = this.keys;
+    const lines = s.kit.split(/<br\s*\/?>/i).map((l) => l.replace(/<[^>]+>/g, '').trim());
+    const im = /^(.*?)\s*×\s*(\d+)$/.exec(lines[0] ?? '');
+    const itemId = isItem(s.itemId) ? s.itemId : im ? ITEM_BY_NAME.get(im[1]!) : undefined;
+    const itemName = itemId ? ITEMS[itemId].name : im?.[1];
+    const count = s.itemCount ?? (im ? Number(im[2]) : 0);
+    const wid = isWeapon(s.weaponId) ? s.weaponId : WEAPON_BY_NAME.get(lines[1] ?? '');
+    const weaponName = wid ? WEAPONS[wid].name : lines[1];
+    this.seen.weaponName = weaponName ?? '';
+    if (!weaponName || !itemName) return `<div class="wh-box raw">${s.kit}</div>`;
+    const dest = wid === 'portal' || !wid ? s.destination ?? /^dial:\s*(.+)$/i.exec(lines[2] ?? '')?.[1] : undefined;
+    const spec = wid ? WEAPONS[wid] : undefined;
+    const two = (a: string, b: string): string => `<span class="two">${cap(a)}${cap(b)}</span>`;
+    let out = '';
+    if (dest) {
+      const kind = destKind(dest);
+      out += `<div class="wh-box wh-slot dest" style="--c:${kind.color}"><span class="ico">${icon(dest)}</span><span class="t"><small>Portal leads to</small><b>${esc(destName(dest))}</b><span class="meta">${kind.label}</span></span><span class="k">${cap(k.dial)}<em>hold</em></span></div>`;
+    }
+    out += `<div class="wh-box wh-slot weapon"${spec ? ` style="--c:${hex(spec.color)}"` : ''}><span class="ico">${icon(wid ?? 'target')}</span><span class="t"><small>Weapon</small><b>${esc(weaponName)}</b>${spec ? `<span class="meta cost">${icon('bolt')}${spec.cost > 0 ? `${spec.cost} a shot` : 'no energy needed'}</span>` : ''}</span><span class="k">${cap(k.weapon)}<em>hold</em></span></div>`;
+    out += `<div class="wh-box wh-slot item${count ? '' : ' none'}"${itemId ? ` style="--c:${hex(ITEMS[itemId].color)}"` : ''}><span class="ico">${icon(itemId ?? 'unknown')}</span><span class="t"><small>Item</small><b>${esc(itemName)}</b></span><span class="n">×${count}</span><span class="k">${two(k.use, k.item)}</span></div>`;
+    return out;
+  }
+
+  private compassUpdate(c: SeatState['compass']): void {
+    if (this.changed('compassOn', c ? '1' : '')) this.el.classList.toggle('has-compass', !!c);
+    if (!c) return;
+    // Heading in compass degrees: north is the camera looking along -z, and turning right counts up.
+    const heading = ((((180 - (c.yaw * 180) / Math.PI) % 360) + 360) % 360);
+    if (this.changed('heading', heading.toFixed(1))) this.tape.style.transform = `translateX(${(((120 / 1440) - (heading + 180) / 720) * 100).toFixed(3)}%)`;
+    // A door's name may carry how far its other end is ("Door: Lake pier · 35 m"): the strip shows the walk to the door itself.
+    const names = c.marks.map((m) => m.name.replace(/ · [\d.]+ k?m$/, ''));
+    if (this.changed('markNames', names.join('|'))) {
+      for (const m of this.marks) m.el.remove();
+      this.marks = names.map((name) => {
+        const el = document.createElement('i');
+        el.className = 'mk';
+        el.innerHTML = icon(`place:${name}`);
+        this.compass.append(el);
+        return { el, name };
+      });
+    }
+    let near = -1, nearOff = 9;
+    const offs = c.marks.map((m, i) => {
+      // Positive is to the right of where the camera looks, in degrees.
+      const off = ((((c.yaw - m.bearing) * 180) / Math.PI + 540) % 360 + 360) % 360 - 180;
+      if (Math.abs(off) < nearOff) { nearOff = Math.abs(off); near = i; }
+      return off;
+    });
+    c.marks.forEach((_m, i) => {
+      const el = this.marks[i]!.el, off = offs[i]!, x = clamp(50 + (off / 120) * 100, 4, 96);
+      const state = `${x.toFixed(1)}|${Math.abs(off) > 55 ? 'off' : i === near ? 'near' : ''}`;
+      if (el.dataset.s === state) return;
+      el.dataset.s = state;
+      el.style.left = `${x.toFixed(1)}%`;
+      el.className = `mk ${state.slice(state.indexOf('|') + 1)}`;
+    });
+    const m = c.marks[near];
+    const text = m ? `${names[near]}|${m.dist < 1000 ? `${Math.round(m.dist / 5) * 5} m` : `${(m.dist / 1000).toFixed(1)} km`}` : '';
+    if (this.changed('capn', text)) {
+      this.capn.classList.toggle('on', !!m);
+      if (m) this.capn.innerHTML = `${esc(names[near]!)}<span>${text.slice(text.indexOf('|') + 1)}</span>`;
+    }
   }
 
   /** The look of each trip, layered over this player's view only. `k` maps effect to strength 0..1. */
@@ -246,82 +758,172 @@ export class SeatHud {
     st.setProperty('--spin', `${spin}deg`);
   }
 
-  private extra: { sub: HTMLElement; flashEl: HTMLElement; wheelEl: HTMLElement; subTimer: number; wheelKey: string } | null = null;
-  private more(): NonNullable<SeatHud['extra']> {
-    if (this.extra) return this.extra;
-    if (!document.getElementById('wh-style2')) { const st = document.createElement('style'); st.id = 'wh-style2'; st.textContent = css2; document.head.append(st); }
-    const mk = (cls: string): HTMLElement => { const d = document.createElement('div'); d.className = cls; this.el.append(d); return d; };
-    return (this.extra = { flashEl: mk('wh-flash'), sub: mk('wh-sub'), wheelEl: mk('wh-wheel'), subTimer: 0, wheelKey: '' });
-  }
-
   /** A line of dialogue under the action. */
   subtitle(who: string, text: string, seconds: number): void {
-    const x = this.more();
-    x.sub.innerHTML = `<b>${esc(who)}</b>${esc(text)}`;
-    x.sub.classList.add('on');
-    clearTimeout(x.subTimer);
-    x.subTimer = window.setTimeout(() => x.sub.classList.remove('on'), seconds * 1000);
+    this.sub.style.setProperty('--who', ACCENTS[who] ?? 'var(--acc)');
+    this.sub.innerHTML = `<b>${esc(who)}</b>${esc(text)}`;
+    this.sub.classList.add('on');
+    clearTimeout(this.subTimer);
+    this.subTimer = window.setTimeout(() => this.sub.classList.remove('on'), seconds * 1000);
   }
 
   /** A burst of colour over this view, for going through a portal. */
   flash(color: number): void {
-    const el = this.more().flashEl;
-    el.style.transition = 'none';
-    el.style.background = `radial-gradient(circle,#fff 0 12%,${hex(color)} 45%,#0000 85%)`;
-    el.style.opacity = '0.95';
-    void el.offsetWidth;
-    el.style.transition = '';
-    el.style.opacity = '0';
+    const el = this.flashEl;
+    el.style.background = `radial-gradient(circle,#fff 0 10%,${hex(color)} 42%,#0000 78%)`;
+    if (typeof el.animate !== 'function') return;
+    el.getAnimations().forEach((a) => a.cancel());
+    el.animate(calm ? [{ opacity: 0.7 }, { opacity: 0 }] : [{ opacity: 0.95, transform: 'scale(.55)' }, { opacity: 0, transform: 'scale(1.9)' }], { duration: 520, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }
 
-  /** Shows the weapon wheel with `selected` lit, or hides it when `entries` is null. */
-  wheel(entries: WheelEntry[] | null, selected = -1): void {
-    const x = this.more();
-    const key = entries ? `${selected}|${entries.map((e) => (e.owned ? 1 : 0)).join('')}` : '';
-    if (key === x.wheelKey) return;
-    x.wheelKey = key;
-    x.wheelEl.classList.toggle('on', !!entries);
-    if (!entries) return;
-    const n = entries.length;
-    const sel = entries[selected];
-    x.wheelEl.innerHTML = entries.map((e, i) => {
-      const a = (i / n) * Math.PI * 2;
-      return `<div class="it${e.owned ? '' : ' lock'}${i === selected ? ' sel' : ''}" style="left:${(Math.sin(a) * 138).toFixed(0)}px;top:${(-Math.cos(a) * 138).toFixed(0)}px;--c:${hex(e.color)}"><i></i>${e.owned ? esc(e.name) : 'Not found yet'}</div>`;
-    }).join('') + `<div class="mid"><b>${sel ? esc(sel.owned ? sel.name : '???') : 'Weapons'}</b><small>${sel ? esc(sel.owned ? sel.blurb : 'Out there somewhere') : 'Move the mouse, let go to pick'}</small></div>`;
+  /** A tick on the crosshair when a shot lands; a kill gets a bigger red one and a ring that pops. */
+  hit(kill: boolean): void {
+    const hm = this.cross.querySelector<SVGElement>('.hm')!, ring = this.cross.querySelector<SVGElement>('.kr')!;
+    hm.classList.toggle('kill', kill);
+    if (typeof hm.animate !== 'function') return;
+    hm.getAnimations().forEach((a) => a.cancel());
+    hm.animate(calm
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : [{ opacity: 1, transform: `scale(${kill ? 1.7 : 1.35})` }, { opacity: 1, transform: 'scale(1)', offset: 0.4 }, { opacity: 0, transform: 'scale(.92)' }], { duration: kill ? 460 : 230, easing: 'ease-out' });
+    if (!kill || calm) return;
+    ring.getAnimations().forEach((a) => a.cancel());
+    ring.animate([{ opacity: 0.95, transform: 'scale(.5)' }, { opacity: 0, transform: 'scale(2.5)' }], { duration: 400, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+
+  /**
+   * A floating tag pinned at (x, y), each 0..1 across this seat's view: a portal's destination, "E ride broom".
+   * A leading key ("E ride", "E: ride") is drawn as a cap. Pass null to take the tag away. Cheap to call every frame.
+   */
+  label(id: string, text: string | null, x = 0.5, y = 0.5): void {
+    let t = this.tags.get(id);
+    if (text === null) { if (t) { t.el.remove(); this.tags.delete(id); } return; }
+    if (!t) {
+      t = { el: document.createElement('div'), text: '', x: -1, y: -1, under: false };
+      this.pins.append(t.el);
+      this.tags.set(id, t);
+    }
+    if (t.text !== text) {
+      t.text = text;
+      const m = /^([B-HJ-Z0-9]|Space|Tab|Click)(?:: | (?=[a-z]))(.+)$/.exec(text);
+      // "Back to Main Street", "Home · 35 m", "Not linked yet: fire again": the picture goes by the place named, if one is.
+      const pic = m ? '' : iconName(text.split(/[:·]/)[0]!.replace(/^Back to /, '').trim());
+      t.el.className = `wh-pin${m || pic !== 'unknown' ? '' : ' bare'}`;
+      t.el.innerHTML = m ? `${this.key(m[1]!)}${esc(m[2]!)}` : `${pic !== 'unknown' ? icon(pic) : ''}${esc(text)}`;
+    }
+    const px = clamp(x, 0.06, 0.94);
+    let py = clamp(y, 0.1, 0.94);
+    // Two doors in a line would stack their signs: this one steps up clear of any placed before it.
+    const wide = 170 / this.w, tall = 32 / this.h;
+    for (let pass = 0; pass < 4; pass++) {
+      let hit = false;
+      for (const o of this.tags.values()) { if (o === t) break; if (!o.under && Math.abs(o.x - px) < wide && Math.abs(o.y - py) < tall) { py = o.y - tall; hit = true; } }
+      if (!hit) break;
+    }
+    py = Math.max(0.06, py);
+    // A sign that would lie on the name plate, the objective or the kit is left out: those panels are not see-through.
+    const right = this.el.classList.contains('right'), fromLeft = px * this.w, fromRight = (1 - px) * this.w;
+    const under = ((right ? fromRight : fromLeft) < 350 && py * this.h < 250) || ((right ? fromLeft : fromRight) < 362 && (1 - py) * this.h < 190);
+    if (under !== t.under) { t.under = under; t.el.classList.toggle('under', under); }
+    if (Math.abs(px - t.x) < 0.0008 && Math.abs(py - t.y) < 0.0008) return;
+    t.x = px; t.y = py;
+    t.el.style.left = `${(px * 100).toFixed(2)}%`;
+    t.el.style.top = `${(py * 100).toFixed(2)}%`;
+  }
+
+  /**
+   * Shows a radial wheel with `selected` lit, or hides it when `entries` is null. Entry 0 is at the top and they run
+   * clockwise. "weapon" draws each weapon's own icon and its numbers; "portal" draws destinations and says what one shot will do.
+   */
+  wheel(entries: WheelEntry[] | null, selected = -1, kind: 'weapon' | 'portal' = 'weapon'): void {
+    if (!entries) {
+      if (this.wheelKey) { this.wheelKey = ''; this.wheelEl.classList.remove('on'); }
+      return;
+    }
+    let key = `${kind}|${this.seen.keys}`;
+    for (const e of entries) key += `|${e.id ?? e.name}${e.owned ? 1 : 0}${e.name}`;
+    if (key !== this.wheelKey) {
+      this.wheelKey = key;
+      this.wheelSel = -2;
+      this.buildWheel(entries, kind);
+    }
+    if (selected !== this.wheelSel) {
+      this.wedges[this.wheelSel]?.classList.remove('sel');
+      this.wheelSel = selected;
+      this.wedges[selected]?.classList.add('sel');
+      this.hub(entries, selected, kind);
+    }
+    this.wheelEl.classList.add('on');
+  }
+
+  private buildWheel(entries: WheelEntry[], kind: 'weapon' | 'portal'): void {
+    const n = entries.length, step = (Math.PI * 2) / Math.max(1, n);
+    // Past sixteen wedges a name no longer fits one: the icons grow into the room and the plate in the middle does the naming.
+    const labels = n <= 16, size = n <= 10 ? 46 : labels ? 34 : n <= 22 ? 38 : 28, text = n <= 10 ? 12.5 : n <= 12 ? 10.8 : 10.2;
+    const rc = (R0 + R1) / 2 + (labels ? 2 : 0);
+    const wedges = entries.map((e, i) => {
+      const id = e.id ?? WEAPON_BY_NAME.get(e.name) ?? e.name;
+      const a = i * step, sx = Math.sin(a), sy = -Math.cos(a), cx = sx * rc, cy = sy * rc;
+      const lines = labels ? twoLines(e.owned ? e.name : kind === 'weapon' ? 'Not found yet' : e.name, n <= 10 ? 11 : 9) : [];
+      // Icon over name, the pair centred on the wedge's middle.
+      const block = size + (lines.length ? 5 + lines.length * text * 1.12 : 0), top = cy - block / 2;
+      const label = lines.map((l, j) => `<tspan x="${cx.toFixed(1)}" y="${(top + size + 5 + text * 0.86 + j * text * 1.12).toFixed(1)}">${esc(l)}</tspan>`).join('');
+      const lock = e.owned ? '' : `<g class="pl" transform="translate(${(cx + size * 0.36).toFixed(1)} ${(top + size * 0.74).toFixed(1)})"><circle r="${(size * 0.25).toFixed(1)}"/><g transform="scale(${(size / 56).toFixed(3)}) translate(-12 -12.6)">${iconPaths('lock')}</g></g>`;
+      return `<g class="w${e.owned ? '' : ' lock'}" style="--c:${hex(e.color)};--lx:${(sx * LIFT).toFixed(1)}px;--ly:${(sy * LIFT).toFixed(1)}px">
+        <path class="bg" d="${wedge(a - step / 2, a + step / 2, R0, R1, 7)}"/><path class="rim" d="${wedge(a - step / 2, a + step / 2, R1 - 9, R1 - 2, 11)}"/>
+        <g transform="translate(${cx.toFixed(1)} ${(top + size / 2).toFixed(1)})"><g class="ic"><g transform="scale(${(size / 24).toFixed(3)}) translate(-12 -12)"${e.owned ? '' : ' opacity=".5"'}>${iconPaths(id)}</g></g></g>
+        ${label ? `<text class="lb" font-size="${text}">${label}</text>` : ''}${lock}</g>`;
+    }).join('');
+    const k = this.keys, button = cap(kind === 'weapon' ? k.weapon : k.dial);
+    this.wheelEl.innerHTML = `<div class="veil"></div><div class="stage">
+      <svg class="ring" viewBox="-262 -262 524 524">${wedges}<path class="ptr" d="M0 -${R0 - 2}L-9 -${R0 - 15}H9Z"/></svg><div class="hub"></div>
+      <div class="ttl">${icon(kind === 'weapon' ? 'wheel' : 'portal')}${kind === 'weapon' ? 'Weapons' : 'Portal gun · where to?'}</div>
+      <div class="hint">${button}<span>${this.swap === P2_FOR ? '<b>U</b> / <b>O</b> to step round' : `<b>${this.pad ? 'Right stick' : 'Look'}</b> to choose`} · let go${this.swap === P2_FOR ? ` of ${kind === 'weapon' ? k.weapon : k.dial}` : ''} to ${kind === 'weapon' ? 'equip' : 'set it'}</span></div></div>`;
+    this.wedges = Array.from(this.wheelEl.querySelectorAll<SVGGElement>('.w'));
+    this.ptrTurn = 0;
+  }
+
+  /** The plate in the middle of the wheel: what the lit wedge is and what it will do. */
+  private hub(entries: WheelEntry[], selected: number, kind: 'weapon' | 'portal'): void {
+    const hub = this.wheelEl.querySelector<HTMLElement>('.hub')!, ptr = this.wheelEl.querySelector<SVGElement>('.ptr')!;
+    const e = entries[selected];
+    ptr.style.opacity = e ? '1' : '0';
+    if (!e) {
+      hub.style.removeProperty('--c');
+      hub.innerHTML = `<span class="kk">${kind === 'weapon' ? 'Weapons' : 'Portal gun'}</span><b>${kind === 'weapon' ? 'Pick a weapon' : 'Pick a destination'}</b><span class="bl">${this.swap === P2_FOR ? 'Tap U or O to step round, then let go' : `${this.pad ? 'Push the right stick' : 'Move the mouse'} towards one, then let go`}</span>`;
+      return;
+    }
+    // Turn the pointer the short way round.
+    const want = (selected / entries.length) * 360;
+    this.ptrTurn += ((want - this.ptrTurn) % 360 + 540) % 360 - 180;
+    ptr.style.transform = `rotate(${this.ptrTurn.toFixed(1)}deg)`;
+    const id = e.id ?? WEAPON_BY_NAME.get(e.name) ?? e.name;
+    hub.style.setProperty('--c', e.owned ? hex(e.color) : '#9a9fb3');
+    if (!e.owned) {
+      hub.innerHTML = `<span class="kk">Locked</span><i class="hi">${icon('lock')}</i><b>${kind === 'weapon' ? 'Not found yet' : esc(e.name)}</b><span class="bl">${kind === 'weapon' ? 'It is out there somewhere. Look around town and in the other worlds.' : esc(e.blurb || 'Go there on foot once to dial it')}</span>`;
+    } else if (kind === 'portal') {
+      hub.innerHTML = `<span class="kk">${destKind(id).label}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(doorLine({ ...e, id }, ...(this.pad ? ['RT', 'RB'] : this.swap === P2_FOR ? [KEYS_P2.fire, KEYS_P2.altFire] : [])))}</span>`;
+    } else {
+      const w = isWeapon(id) ? WEAPONS[id] : undefined;
+      const stats = w ? `<div class="st"><span title="Energy a shot">${icon('bolt')}${w.cost > 0 ? w.cost : 'free'}</span>${w.damage > 0 ? `<span title="Damage">${icon('burst')}${w.damage}${w.pellets ? `×${w.pellets}` : ''}</span>` : ''}<span title="Range">${icon('range')}${w.range < 4 ? 'melee' : `${w.range} m`}</span></div>` : '';
+      hub.innerHTML = `<span class="kk">Weapon ${selected + 1} / ${entries.length}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(e.blurb)}</span>${stats}`;
+    }
   }
 
   flashHurt(): void {
-    this.hurt.style.opacity = '0.85';
-    window.setTimeout(() => (this.hurt.style.opacity = '0'), 160);
+    this.hurt.style.opacity = '0.9';
+    clearTimeout(this.hurtTimer);
+    this.hurtTimer = window.setTimeout(() => (this.hurt.style.opacity = '0'), 160);
   }
 
+  /** A short notice in the middle of the view. A line about a weapon, an item or a place gets its picture, and "Hold X" its key cap. */
   say(text: string, seconds = 2.8): void {
-    this.toast.textContent = text;
+    if (this.changed('toast', text)) this.toast.innerHTML = `<i class="ti">${icon(toastIcon(text))}</i><span>${keysIn(text, this.pad)}</span>`;
+    if (this.toast.classList.contains('on') && !calm) this.toast.animate?.([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
     this.toast.classList.add('on');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => this.toast.classList.remove('on'), seconds * 1000);
   }
 }
-
-const css2 = `
-.wh-sub { position:absolute; left:50%; bottom:118px; transform:translateX(-50%); max-width:min(78%,720px); padding:9px 16px; border-radius:10px; background:#0b0d15e0; border:1px solid var(--line); font-size:16px; line-height:1.35; text-align:center; opacity:0; transition:opacity .2s; pointer-events:none; }
-.wh-sub.on { opacity:1; }
-.wh-sub b { color:var(--acc); margin-right:8px; text-transform:uppercase; font-size:11px; letter-spacing:.12em; vertical-align:2px; }
-.wh-flash { position:absolute; inset:0; opacity:0; pointer-events:none; mix-blend-mode:screen; transition:opacity .45s ease-out; }
-.wh-wheel { position:absolute; left:50%; top:50%; width:0; height:0; display:none; pointer-events:none; }
-.wh-wheel.on { display:block; }
-.wh-wheel::before { content:''; position:absolute; left:-190px; top:-190px; width:380px; height:380px; border-radius:50%; background:radial-gradient(circle,#0b0d15f2 0 34%,#0b0d15b8 35% 100%); border:1px solid var(--line); box-shadow:0 0 0 2000px #05060c66; }
-.wh-wheel .it { position:absolute; width:84px; margin:-30px 0 0 -42px; text-align:center; font-size:11px; font-weight:600; line-height:1.2; color:var(--dim); transition:transform .08s; }
-.wh-wheel .it i { display:block; width:34px; height:34px; margin:0 auto 4px; border-radius:50%; background:var(--c); border:2px solid #0e1018; box-shadow:0 0 0 1px var(--line); }
-.wh-wheel .it.lock { opacity:.38; } .wh-wheel .it.lock i { background:#3a3f4c; }
-.wh-wheel .it.sel { color:var(--text); transform:scale(1.18); } .wh-wheel .it.sel i { box-shadow:0 0 0 3px var(--text),0 0 18px var(--c); }
-.wh-wheel .mid { position:absolute; left:-62px; top:-34px; width:124px; text-align:center; }
-.wh-wheel .mid b { display:block; font-size:15px; } .wh-wheel .mid small { color:var(--dim); font-size:11px; }
-@media (prefers-reduced-motion:reduce) { .wh-flash { transition:none; } }
-`;
-
-/** One entry on the weapon wheel. */
-export interface WheelEntry { name: string; blurb: string; color: number; owned: boolean }
 
 export interface PauseHooks {
   onResume: () => void;
@@ -335,17 +937,33 @@ export interface PauseHooks {
   onPause?: () => void;
 }
 
-export const HELP = `<b>WASD</b> move · <b>Mouse</b> look (or drag) · <b>Space</b> jump ×2 · <b>Shift</b> run · <b>Tab</b> switch · <b>E</b> ride / get off · <b>Q</b> use item · <b>R</b> next item · <b>Hold X</b> weapon wheel (tap or scroll: next) · <b>Click / F</b> fire · <b>Right-click / G</b> second portal · <b>Z</b> portal dial · <b>M</b> map · <b>Esc / P</b> pause, co-op, settings`;
+/** Who holds what, in words: "Keyboard and mouse", "DualSense controller", "Keyboard: I J K L". `p2` is empty while playing solo. */
+export interface PlayersInfo { coop: boolean; p1: string; p2: string; /** Every connected controller. */ pads: string[] }
 
-/** Action, keyboard, gamepad: the pause menu's reference table. */
-export const CONTROLS: [string, string, string][] = [
-  ['Move', 'W A S D', 'Left stick'], ['Look', 'Mouse / Arrows', 'Right stick'], ['Jump, twice in the air', 'Space', 'A'], ['Run', 'Shift', 'LT / L3'],
-  ['Fire', 'Click / F', 'RT'], ['Second portal', 'Right-click / G', 'RB'], ['Ride, get off', 'E', 'X'], ['Use item', 'Q', 'LB'],
-  ['Next item', 'R', 'D-pad ← →'], ['Weapon wheel', 'Hold X', '–'], ['Next weapon', 'X / Scroll', 'D-pad ↑ ↓'], ['Portal dial', 'Z', 'R3'], ['Switch character', 'Tab', 'Y'],
-  ['Saucer up / down', 'Space / C', 'A / B'], ['Map', 'M', 'Back'], ['Pause', 'Esc / P', 'Start'], ['Two players on / off', '2', 'Pause menu'],
+/** The short version, shown on the title screen and with the first tips. Text in <b> is drawn as a key. */
+export const HELP = `<b>${KEYS_P1.move}</b> move · <b>Mouse</b> look · <b>${KEYS_P1.jump}</b> jump · <b>${KEYS_P1.run}</b> run · <b>Click</b> fire · <b>${KEYS_P1.ride}</b> ride · <b>${KEYS_P1.use}</b> use item · <b>Hold ${KEYS_P1.weapon}</b> weapon wheel · <b>Hold ${KEYS_P1.dest}</b> portal destinations (tap: next) · <b>${KEYS_P1.swap}</b> switch hero · <b>${KEYS_P1.map}</b> map · <b>${COOP_KEY}</b> two players · <b>Esc</b> pause`;
+
+/** input.ts words player two's look keys as a sentence ("U O turn, 8 and , up and down"); a table cell wants "U O turn / 8 , tilt". */
+const P2_LOOK = KEYS_P2.look.replace(/^(\S+ \S+) turn, (\S+) and (\S+) up and down$/, '$1 turn / $2 $3 tilt');
+
+/** Action, player one's keys, gamepad, and player two's keys on a shared keyboard ('' where there is none): the pause menu's reference table. */
+export const CONTROLS: [string, string, string, string?][] = [
+  ['Move', KEYS_P1.move, KEYS_PAD.move, KEYS_P2.move], ['Look', `${KEYS_P1.look} / Arrows`, KEYS_PAD.look, P2_LOOK],
+  ['Jump, double jump', KEYS_P1.jump, KEYS_PAD.jump, KEYS_P2.jump], ['Run', KEYS_P1.run, KEYS_PAD.run, KEYS_P2.run],
+  ['Fire', KEYS_P1.fire, KEYS_PAD.fire, KEYS_P2.fire], ['Portal: second door', KEYS_P1.altFire, KEYS_PAD.altFire, KEYS_P2.altFire],
+  ['Ride, get off', KEYS_P1.ride, KEYS_PAD.ride, KEYS_P2.ride], ['Use item', KEYS_P1.use, KEYS_PAD.use, KEYS_P2.use], ['Next item', KEYS_P1.item, KEYS_PAD.item, KEYS_P2.item],
+  ['Weapon wheel', `Hold ${KEYS_P1.weapon}`, `Hold ${KEYS_PAD.weapon}`, `Hold ${KEYS_P2.weapon}`], ['Next weapon', `Tap ${KEYS_P1.weapon} / Scroll`, `Tap ${KEYS_PAD.weapon} / D-pad ↓`, `Tap ${KEYS_P2.weapon}`],
+  ['Destination wheel', `Hold ${KEYS_P1.dest}`, `Hold ${KEYS_PAD.dest}`, `Hold ${KEYS_P2.dest}`], ['Next destination', `Tap ${KEYS_P1.dest}`, `Tap ${KEYS_PAD.dest}`, `Tap ${KEYS_P2.dest}`],
+  ['Fly up / down', `${KEYS_P1.jump} / ${KEYS_P1.down}`, `${KEYS_PAD.jump} / ${KEYS_PAD.down}`, `${KEYS_P2.jump} / ${KEYS_P2.down}`],
+  ['Switch hero (solo)', KEYS_P1.swap, KEYS_PAD.swap, KEYS_P2.swap], ['Map', KEYS_P1.map, KEYS_PAD.map, KEYS_P2.map], ['Pause', KEYS_P1.pause, KEYS_PAD.pause, KEYS_P2.pause], ['Two players on / off', COOP_KEY, 'In this menu', COOP_KEY],
 ];
 
-const caps = (s: string): string => s.split(' / ').map((k) => `<kbd>${k}</kbd>`).join(' ');
+/** The three things first-time players miss, shown in turn for the first minute. */
+const TIPS: [string, string, string][] = [
+  ['wheel', `Hold ${cap(KEYS_P1.weapon)} for the weapon wheel`, 'Look at a weapon and let go to take it. A quick tap steps to the next one.'],
+  ['world', `Hold ${cap(KEYS_P1.dest)} to choose where portals lead`, 'Other worlds and places in town are on the portal gun. Pick one: the next shot opens the door.'],
+  ['users', `Press ${cap(COOP_KEY)} for two players`, 'Split-screen, any time. Player two takes a gamepad, or shares the keyboard on I J K L.'],
+];
 
 /** Dusk over the cul-de-sac: two rows of rooftops, a water tower and a dome on the hill. */
 function skyline(): string {
@@ -366,49 +984,87 @@ function skyline(): string {
 
 const SAUCER = `<svg class="wh-saucer" viewBox="0 0 74 34" aria-hidden="true"><path d="M22 14a15 12 0 0 1 30 0z" fill="#bfe9ff" stroke="#0e1018" stroke-width="2"/><ellipse cx="37" cy="18" rx="34" ry="8" fill="#b7b9c6" stroke="#0e1018" stroke-width="2"/><ellipse cx="37" cy="23" rx="12" ry="3" fill="#8df0a8" stroke="#0e1018" stroke-width="1.5"/></svg>`;
 
-/** Title screen, pause menu, help line and the split-screen divider. */
+/** The "who plays with what" card: both players' devices, the controllers found, and how joining works. */
+function playersHtml(p: PlayersInfo, full: boolean): string {
+  const device = (text: string): string => `${icon(/keyboard/i.test(text) ? 'keyboard' : 'pad')}${esc(text)}`;
+  // What player two would get if they joined right now.
+  const would = p.pads.length ? p.pads[Math.min(1, p.pads.length - 1)]! : 'the keyboard, on I J K L';
+  const one = `<div class="pc" style="--acc:${ACCENTS.Mick}"><i class="wh-face">${icon('face:mick')}</i><div><small>Player 1 · ${p.coop ? 'Mick, left half' : 'Mick and Forty'}</small><b>${device(p.p1)}</b><span>${p.coop ? 'The mouse is always player one’s' : `${KEYS_P1.swap} swaps between the two heroes`}</span></div></div>`;
+  const two = p.coop
+    ? `<div class="pc" style="--acc:${ACCENTS.Forty}"><i class="wh-face">${icon('face:forty')}</i><div><small>Player 2 · Forty, right half</small><b>${device(p.p2 || 'Keyboard: I J K L')}</b><span>${/keyboard/i.test(p.p2 || 'keyboard') ? 'I J K L move · U O turn · Enter fires' : 'Left stick moves, right stick looks'}</span></div></div>`
+    : `<div class="pc idle" style="--acc:${ACCENTS.Forty}"><i class="wh-face">${icon('face:forty')}</i><div><small>Player 2 · not playing yet</small><b>Press ${cap(COOP_KEY)} to join</b><span>Would play on ${esc(would)}</span></div></div>`;
+  const found = p.pads.length
+    ? `${icon('pad')}<span>Controllers found:</span>${p.pads.map((n) => `<b>${esc(n)}</b>`).join('')}`
+    : `${icon('pad')}<em>No controller found yet.</em><span>Plug one in or pair it, then press any button on it.</span>`;
+  const how = full
+    ? `<ul><li><b>Any standard gamepad works</b>, PlayStation and Xbox pads included, over USB or Bluetooth. Press a button on it once so the browser can see it.</li>
+        <li><b>One gamepad:</b> player one keeps keyboard and mouse, player two takes the pad.</li>
+        <li><b>No gamepad:</b> player two shares the keyboard: <span class="nw">${keyCaps(KEYS_P2.move)} move</span>, <span class="nw">${keyCaps('U O')} turn</span>.</li>
+        <li><b>Two gamepads:</b> one each. The mouse only ever controls player one.</li></ul>`
+    : `<p><b>No gamepad needed:</b> player two can share the keyboard (<span class="nw">${keyCaps(KEYS_P2.move)}</span>). Any PlayStation or Xbox pad works too, over USB or Bluetooth: press a button on it once. The mouse only ever controls player one.</p>`;
+  return `<div class="wh-h">${icon('users')}Who plays with what</div><div class="two">${one}${two}</div><div class="found">${found}</div>${how}`;
+}
+
+/** Title screen, pause menu, first tips and the split-screen divider. */
 export class Shell {
   readonly seats: HTMLElement;
+  private readonly root: HTMLElement;
   private readonly pause: HTMLElement;
   private readonly split: HTMLElement;
   private readonly start: HTMLElement;
-  private readonly help: HTMLElement;
+  private readonly tips: HTMLElement;
   private paused = false;
+  private coop = false;
+  /** The menu buttons a controller held down last frame, as bits, so one push is one step. */
+  private padWas = 0;
+  private padLoop = false;
+  private tip = 0;
+  private tipTimer = 0;
+  /** Set once the game has told us who holds what; until then the card works it out from the browser's own list of pads. */
+  private told: PlayersInfo | null = null;
 
-  constructor(parent: HTMLElement, onStart: () => void, hooks: PauseHooks, volume: number, initial: { outfit?: string; paint?: string } = {}) {
-    if (!document.getElementById('wh-style')) { const style = document.createElement('style'); style.id = 'wh-style'; style.textContent = css; document.head.append(style); }
+  constructor(parent: HTMLElement, onStart: (coop: boolean) => void, hooks: PauseHooks, volume: number, initial: { outfit?: string; paint?: string } = {}) {
+    ensureStyle();
+    this.root = parent;
     parent.classList.add('wh-ui');
     const vol = Math.round(volume * 100);
-    const card = [['WASD', 'move'], ['Mouse', 'look'], ['Space', 'jump'], ['Shift', 'run'], ['Click', 'fire'], ['E', 'ride'], ['Q', 'use item'], ['Tab', 'switch'], ['M', 'map'], ['Esc', 'pause']];
+    const hot = /wheel|Two players/;
     parent.innerHTML = `
+      <div class="wh-box wh-tips" style="display:none"><header>${icon('tip')}<span>Good to know</span>${TIPS.map(() => '<i></i>').join('')}</header><div class="wh-tip"></div><div class="wh-quick">${HELP.split(' · ').slice(0, 6).join(' · ')}</div></div>
       <div class="wh-seats"></div><div class="wh-split"></div>
-      <div class="wh-box wh-help">${HELP}</div>
       <div class="wh-pause" style="display:none" data-testid="pause"><div class="wh-box wh-sheet" role="dialog" aria-modal="true" aria-label="Paused">
-        <header><h2>Paused</h2><span>The town will wait. <kbd>Esc</kbd> or <kbd>P</kbd> opens and closes this menu.</span></header>
+        <header><i>${icon('pause')}</i><h2>Paused</h2><p>The town will wait. ${keyCaps('Esc / P')} opens and closes this menu.</p><span class="padnav">${glyph('pad:dpad-ud')} move <s>·</s> ${glyph('pad:south')} choose <s>·</s> ${glyph('pad:start')} close</span></header>
         <div class="wh-cols"><div class="wh-set">
-          <button class="wh-btn" data-a="resume">Resume</button>
-          <button class="wh-row" data-a="coop" data-testid="coop" aria-pressed="false"><span>Two players</span><em>off</em><i class="sw"></i></button>
-          <label class="wh-row"><span>Volume</span><input type="range" min="0" max="100" value="${vol}" data-a="volume" aria-label="Volume"><output>${vol}</output></label>
-          <button class="wh-row on" data-a="music" aria-pressed="true"><span>Music</span><em>on</em><i class="sw"></i></button>
-          <button class="wh-row" data-a="outfit" title="Next outfit"><span>Outfit</span><em>${esc(initial.outfit ?? 'default')}</em><b aria-hidden="true">›</b></button>
-          <button class="wh-row" data-a="paint" title="Next paint job"><span>Saucer paint</span><em>${esc(initial.paint ?? 'default')}</em><b aria-hidden="true">›</b></button>
-          <button class="wh-row danger" data-a="reset"><span>Start over</span></button>
-        </div><div class="wh-keys">
-          <table><thead><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr></thead><tbody>${CONTROLS.map(([a, k, p]) => `<tr><td>${a}</td><td>${caps(k)}</td><td>${p}</td></tr>`).join('')}</tbody></table>
-          <p><b>Player two on the keyboard:</b> <kbd>I J K L</kbd> move · <kbd>U</kbd> <kbd>O</kbd> turn · <kbd>N</kbd> jump · <kbd>Y</kbd> ride · <kbd>H</kbd> use item · <kbd>B</kbd> fire · <kbd>V</kbd> second portal · <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd> item, weapon, dial. In the saucer, hold fire for the beam.</p>
+          <button class="wh-btn" data-a="resume">${icon('play')}Resume</button>
+          <button class="wh-row" data-a="coop" data-testid="coop" aria-pressed="false">${icon('users')}<span>Two players</span><em>off</em><i class="sw"></i></button>
+          <label class="wh-row">${icon('volume')}<span>Volume</span><input type="range" min="0" max="100" value="${vol}" data-a="volume" aria-label="Volume"><output>${vol}</output></label>
+          <button class="wh-row on" data-a="music" aria-pressed="true">${icon('music')}<span>Music</span><em>on</em><i class="sw"></i></button>
+          <button class="wh-row" data-a="outfit" title="Next outfit">${icon('user')}<span>Outfit</span><em>${esc(initial.outfit ?? 'default')}</em><b aria-hidden="true">›</b></button>
+          <button class="wh-row" data-a="paint" title="Next paint job">${icon('saucer')}<span>Saucer paint</span><em>${esc(initial.paint ?? 'default')}</em><b aria-hidden="true">›</b></button>
+          <button class="wh-row danger" data-a="reset">${icon('cross')}<span>Start over</span></button>
+        </div><div class="wh-mid2"><div class="wh-pl" data-testid="players"></div></div>
+        <div class="wh-keys"><div class="wh-h">${icon('keyboard')}Controls</div>
+          <table><thead><tr><th>Action</th><th>${icon('keyboard')}Player 1</th><th>${icon('pad')}Gamepad</th><th>${icon('keyboard')}Player 2</th></tr></thead>
+          <tbody>${CONTROLS.map(([a, k, p, k2]) => `<tr${hot.test(a) ? ' class="hot"' : ''}><td>${a}</td><td>${keyCaps(k)}</td><td>${padCaps(p)}</td><td>${k2 ? keyCaps(k2) : '<em>–</em>'}</td></tr>`).join('')}</tbody></table>
+          <p class="legend">Gamepad buttons are drawn by where they sit: the bottom one is A on an Xbox pad, Cross on a PlayStation pad. L1 and R1 are the bumpers, L2 and R2 the triggers.</p>
         </div></div></div></div>
-      <div class="wh-start" data-testid="start">
+      <div class="wh-start">
         <div class="wh-sky"><div class="wh-stars"></div><div class="wh-rift"></div>${SAUCER}${skyline()}</div>
         <div class="wh-title"><div class="wh-kick">Now leasing · a planned community</div>
           <h1 class="wh-logo" aria-label="Wormhole Heights"><span aria-hidden="true">W<i></i>rmhole<em>Heights</em></span></h1>
           <p class="wh-tag">Quiet streets. Good schools. A manageable number of rifts.<small>Homeowners' association fees do not cover damage from other dimensions.</small></p>
-          <button class="wh-btn" type="button">Start</button>
-          <div class="wh-box wh-card">${card.map(([k, v]) => `<span><kbd>${k}</kbd> ${v}</span>`).join('')}</div>
-          <p class="wh-co">Two players on one screen: press <kbd>2</kbd> any time, with a second gamepad or a shared keyboard.</p></div>
+          <div class="wh-go"><button class="wh-btn" type="button" data-testid="start"><span>${icon('play')}Start</span><small>One player, two heroes</small></button>
+            <button class="wh-btn alt" type="button" data-testid="start-coop"><span>${icon('users')}2 players</span><small>Split-screen, one screen</small></button></div>
+          <div class="wh-box wh-pl" data-testid="players-title"></div>
+          <p class="wh-keysline">${HELP}</p></div>
       </div>`;
     const q = (s: string): HTMLElement => parent.querySelector(s)!;
-    this.seats = q('.wh-seats'); this.pause = q('.wh-pause'); this.split = q('.wh-split'); this.start = q('.wh-start'); this.help = q('.wh-help');
-    this.start.addEventListener('click', () => { this.start.style.display = 'none'; onStart(); });
+    this.seats = q('.wh-seats'); this.pause = q('.wh-pause'); this.split = q('.wh-split'); this.start = q('.wh-start'); this.tips = q('.wh-tips');
+    const go = (coop: boolean): void => { if (this.started) return; this.start.style.display = 'none'; onStart(coop); };
+    q('[data-testid="start"]').addEventListener('click', (e) => { e.stopPropagation(); go(false); });
+    q('[data-testid="start-coop"]').addEventListener('click', (e) => { e.stopPropagation(); go(true); });
+    // A click on the sky starts a solo game too; one on the cards is just someone reading them.
+    this.start.addEventListener('click', (e) => { if (!(e.target as Element).closest('.wh-pl, .wh-keysline')) go(false); });
     const btn = (a: string): HTMLElement => this.pause.querySelector(`[data-a="${a}"]`)!;
     const val = (a: string, text: string): void => { btn(a).querySelector('em')!.textContent = text; };
     btn('resume').onclick = hooks.onResume;
@@ -420,27 +1076,105 @@ export class Shell {
     let armed = 0;
     btn('reset').onclick = () => {
       if (armed) { hooks.onReset(); return; }
-      const label = btn('reset').firstElementChild!;
+      const label = btn('reset').querySelector('span')!;
       label.textContent = 'Erase all progress? Click again';
       armed = window.setTimeout(() => { armed = 0; label.textContent = 'Start over'; }, 3000);
     };
     const slider = btn('volume') as HTMLInputElement;
     slider.oninput = () => { slider.nextElementSibling!.textContent = slider.value; hooks.onVolume(Number(slider.value) / 100); };
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.started && !this.paused) hooks.onPause?.(); });
+    // The browser only lists a pad once a button on it has been pressed: redraw the card the moment one shows up.
+    window.addEventListener('gamepadconnected', () => this.players());
+    window.addEventListener('gamepaddisconnected', () => this.players());
+    this.players();
+    this.showTip(0, false);
   }
 
   get started(): boolean { return this.start.style.display === 'none'; }
-  setPaused(on: boolean): void { this.paused = on; this.pause.style.display = on ? '' : 'none'; }
-  /** The key reminder is for the first minute of solo play; after that it lives in the pause menu. */
+
+  setPaused(on: boolean): void {
+    this.paused = on;
+    this.pause.style.display = on ? '' : 'none';
+    if (!on) return;
+    this.players();
+    this.pause.querySelector<HTMLElement>('[data-a="resume"]')!.focus({ preventScroll: true });
+    // Whatever is held while the menu opens (jump, say) must be let go before it counts as a press.
+    this.padWas = ~0;
+    if (!this.padLoop) { this.padLoop = true; this.padMenu(); }
+  }
+
+  /** While paused a controller walks the settings: up and down move, A presses, left and right turn the volume. Start closes the menu (game.ts). */
+  private padMenu(): void {
+    if (!this.paused) { this.padLoop = false; return; }
+    requestAnimationFrame(() => this.padMenu());
+    let now = 0;
+    try {
+      for (const g of navigator.getGamepads?.() ?? []) {
+        if (!g?.connected || g.mapping !== 'standard') continue;
+        const b = (i: number): boolean => !!g.buttons[i]?.pressed, x = g.axes[0] ?? 0, y = g.axes[1] ?? 0;
+        now |= (b(12) || y < -0.6 ? 1 : 0) | (b(13) || y > 0.6 ? 2 : 0) | (b(14) || x < -0.6 ? 4 : 0) | (b(15) || x > 0.6 ? 8 : 0) | (b(0) ? 16 : 0);
+      }
+    } catch { return; /* blocked by the page's permissions */ }
+    const hit = now & ~this.padWas;
+    this.padWas = now;
+    if (!hit) return;
+    const items = Array.from(this.pause.querySelectorAll<HTMLElement>('.wh-set button, .wh-set input'));
+    const at = items.indexOf(document.activeElement as HTMLElement), el = items[at];
+    if (hit & 3) items[(Math.max(0, at) + (hit & 1 ? items.length - 1 : 1)) % items.length]!.focus({ preventScroll: false });
+    else if (hit & 12 && el instanceof HTMLInputElement) { el.value = String(Number(el.value) + (hit & 4 ? -5 : 5)); el.dispatchEvent(new Event('input')); }
+    else if (hit & 16) (el ?? items[0]!).click();
+  }
+
+  /** The tips are for the first minute of solo play; after that everything is in the pause menu. */
   setHelp(on: boolean): void {
     const want = on ? '' : 'none';
-    if (this.help.style.display !== want) this.help.style.display = want;
+    if (this.tips.style.display === want) return;
+    this.tips.style.display = want;
+    this.root.classList.toggle('has-tips', on);
+    clearInterval(this.tipTimer);
+    if (on) this.tipTimer = window.setInterval(() => this.showTip((this.tip + 1) % TIPS.length, true), 8000);
   }
+
+  private showTip(i: number, move: boolean): void {
+    this.tip = i;
+    const [pic, title, body] = TIPS[i]!;
+    const el = this.tips.querySelector<HTMLElement>('.wh-tip')!;
+    el.innerHTML = `<i class="ti">${icon(pic)}</i><div><b>${title}</b><span>${body}</span></div>`;
+    this.tips.querySelectorAll('header i').forEach((d, k) => d.classList.toggle('on', k === i));
+    if (move && !calm) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
+  }
+
   setSplit(on: boolean): void {
+    this.coop = on;
     this.split.style.display = on ? 'block' : 'none';
+    // The corner map moves to the seam and player two's panels mirror: see minimap.ts and .wh-seat.right.
+    this.root.classList.toggle('wh-coop', on);
     const b = this.pause.querySelector<HTMLElement>('[data-a="coop"]')!;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
     b.querySelector('em')!.textContent = on ? 'on' : 'off';
+    this.players();
+  }
+
+  /** Who holds what, for the card in the pause menu and under the title buttons. Call it whenever co-op or the set of controllers changes. */
+  setPlayers(info: PlayersInfo): void {
+    this.told = { ...info, pads: [...info.pads] };
+    this.players();
+  }
+
+  private players(): void {
+    let info = this.told;
+    if (!info) {
+      let names: string[] = [];
+      try { names = Array.from(navigator.getGamepads?.() ?? []).filter((g): g is Gamepad => !!g && g.connected && g.mapping === 'standard').map((g) => padName(g.id)); } catch { /* blocked by the page's permissions */ }
+      const a = assignPads(names, this.coop);
+      info = { coop: this.coop, p1: a.p1, p2: a.p2, pads: names };
+    }
+    const key = JSON.stringify(info);
+    if (key === this.root.dataset.players) return;
+    this.root.dataset.players = key;
+    this.root.classList.toggle('has-pad', info.pads.length > 0);
+    this.root.querySelector('[data-testid="players"]')!.innerHTML = playersHtml(info, true);
+    this.root.querySelector('[data-testid="players-title"]')!.innerHTML = playersHtml(info, false);
   }
 }

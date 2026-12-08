@@ -4,7 +4,8 @@ import { defineConfig } from '@playwright/test';
  * Browser flows (e2e/*.spec.ts) against the dev server, in the Chrome installed on this machine: nothing to
  * download. Run with `npm run e2e`. WebGL comes from Chrome's software renderer when there is no GPU (CI).
  */
-const PORT = 5191;
+/** E2E_PORT picks another port, so two checkouts can run their suites side by side. */
+const PORT = Number(process.env.E2E_PORT) || 5191;
 
 export default defineConfig({
   testDir: 'e2e',

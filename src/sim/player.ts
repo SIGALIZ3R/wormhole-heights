@@ -1,7 +1,7 @@
 import { moveBody, type Body, type GroundFn, type MoveResult } from './collide';
 import type { BlockIndex } from '../world/blocks';
 
-export type CharacterId = 'hank' | 'leo';
+export type CharacterId = 'mick' | 'forty';
 
 /** What a character wants to do this step, already in world space. */
 export interface Intent {
@@ -25,22 +25,38 @@ export interface Stats {
 }
 
 export const BASE_STATS: Record<CharacterId, Stats> = {
-  // Hank is short and stocky: a bit slower, same jump. Leo is lanky and quick.
-  hank: { speed: 5.6, jump: 8.2, gravity: 22, scale: 1, wobble: 0, smash: false, airJumps: 1 },
-  leo: { speed: 6.4, jump: 8.6, gravity: 22, scale: 1, wobble: 0, smash: false, airJumps: 1 },
+  // Mick covers ground on long legs; Forty is lighter on his feet and a touch quicker, and springs a little higher for his size.
+  mick: { speed: 6.0, jump: 8.2, gravity: 22, scale: 1, wobble: 0, smash: false, airJumps: 1 },
+  forty: { speed: 6.3, jump: 8.6, gravity: 22, scale: 1, wobble: 0, smash: false, airJumps: 1 },
 };
 
+/** Collision boxes: Mick is a tall thin professor, Forty a small kid (big head, so nearly as wide). */
 export const BODY_SIZE: Record<CharacterId, { r: number; h: number }> = {
-  hank: { r: 0.36, h: 1.45 },
-  leo: { r: 0.3, h: 1.8 },
+  mick: { r: 0.3, h: 1.95 },
+  forty: { r: 0.27, h: 1.25 },
 };
+
+/**
+ * Walk cycle length in metres (two steps): [standing start, gain per m/s walking, speed where the run begins,
+ * extra gain per m/s above it, longest]. Mick strides, Forty scurries.
+ */
+const STRIDE: Record<CharacterId, [number, number, number, number, number]> = {
+  mick: [0.8, 0.2, 3, 0.38, 4.2],
+  forty: [0.4, 0.14, 2.5, 0.26, 2.6],
+};
+
+/** Ground covered by one full walk cycle at `speed`: steps lengthen as the pace picks up, and more once running. The animation plants feet by it. */
+export function strideLength(id: CharacterId, speed: number): number {
+  const [base, gain, runAt, runGain, max] = STRIDE[id];
+  return Math.min(max, base + gain * speed + runGain * Math.max(0, speed - runAt));
+}
 
 export interface Player {
   id: CharacterId;
   body: Body;
   /** Facing angle around y, radians; 0 looks along +z. */
   facing: number;
-  /** Advances with distance walked: drives the leg swing. */
+  /** Advances by 2π per walk cycle (see strideLength): drives the leg swing. */
   walkPhase: number;
   airJumpsLeft: number;
   /** Seconds since last on the ground (coyote time). */
@@ -119,17 +135,20 @@ export function stepPlayer(p: Player, intent: Intent, stats: Stats, dt: number, 
     while (diff < -Math.PI) diff += Math.PI * 2;
     p.facing += diff * Math.min(1, 12 * dt);
   }
-  if (b.grounded) p.walkPhase += speed * dt * 1.9;
+  if (b.grounded) p.walkPhase += (speed * dt * Math.PI * 2) / strideLength(p.id, speed);
   return res;
 }
 
 /** The character you are not controlling tags along behind the one you are. */
-export function followIntent(me: Player, leader: Player, blocked: boolean): Intent {
-  const dx = leader.body.x - me.body.x;
-  const dz = leader.body.z - me.body.z;
+export function followIntent(me: Player, leader: Player, blocked: boolean, heel?: { x: number; z: number }): Intent {
+  // With a heel (a spot beside the leader, out of the camera's way) the follower walks to that spot and stops on it.
+  const tx = heel ? heel.x : leader.body.x, tz = heel ? heel.z : leader.body.z;
+  const dx = tx - me.body.x;
+  const dz = tz - me.body.z;
   const dist = Math.hypot(dx, dz);
-  if (dist < 2.2) return { mx: 0, mz: 0, jump: false, sprint: false };
-  const pace = Math.min(1, (dist - 1.6) / 2);
+  const stop = heel ? 0.7 : 2.2;
+  if (dist < stop) return { mx: 0, mz: 0, jump: false, sprint: false };
+  const pace = Math.min(1, heel ? 0.35 + dist / 2.5 : (dist - 1.6) / 2);
   return {
     mx: (dx / dist) * pace, mz: (dz / dist) * pace,
     jump: blocked || leader.body.y - me.body.y > 0.8,

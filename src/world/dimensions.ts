@@ -34,12 +34,40 @@ type Put = (x: number, y0: number, z: number, w: number, h: number, d: number, c
 type Spot = readonly [x: number, z: number, r: number];
 
 const so = (shape: Shape): Partial<Block> => ({ shape });
+/**
+ * Dressing that does not need to collide. The collider rule is applied where the block is placed (see putter): anything
+ * asked for as a ghost that is over 0.4 m in two dimensions and stands more than 0.3 m tall is made solid anyway, so a
+ * thing that looks solid never lets you through. Only flat decals and thin or tiny trim stay ghosts.
+ */
 const gh = (shape: Shape = 'box', glow = false): Partial<Block> => ({ shape, ghost: true, glow });
+/** Never collides, whatever its size: light, smoke, liquid, the hide of a mound whose solid core is built inside it, scenery beyond the edge. */
+const AIR = new WeakSet<object>();
+const air = (shape: Shape = 'box', glow = false): Partial<Block> => { const e = { shape, ghost: true, glow }; AIR.add(e); return e; };
 const ramp = (v: number, from: number, len: number): number => Math.min(1, Math.max(0, (v - from) / len));
 
 /** Places blocks by base centre, in coordinates local to a dimension's centre. */
 function putter(b: Block[], d: Dimension): Put {
-  return (x, y0, z, w, h, dd, color, extra) => { b.push(onFloor(d.x + x, y0, d.z + z, w, h, dd, color, extra)); };
+  return (x, y0, z, w, h, dd, color, extra) => {
+    let e = extra;
+    if (e?.ghost && !AIR.has(e) && h > 0.3 && (w > 0.4 ? 1 : 0) + (h > 0.4 ? 1 : 0) + (dd > 0.4 ? 1 : 0) >= 2) e = { ...e, ghost: false };
+    if (Math.max(w, h, dd) <= 1.2 && e?.detail === undefined) e = { ...e, detail: true }; // small clutter: drawn near, skipped far away
+    b.push(onFloor(d.x + x, y0, d.z + z, w, h, dd, color, e));
+  };
+}
+
+/**
+ * A dome you cannot walk into. Collision is boxes, and one box round a dome is a wall of air at its corners, so the
+ * smooth hide is a ghost and the solid is a stack of discs just inside it, close enough that nobody gets under the skin.
+ */
+function mound(put: Put, x: number, y0: number, z: number, w: number, h: number, d: number, color: number): void {
+  put(x, y0, z, w, h, d, color, air('dome'));
+  const n = Math.max(3, Math.ceil(w / (0.08 * w + 0.4)) + 1);
+  let t0 = 0;
+  for (let k = 0; k < n; k++) {
+    const r = 1 - (k + 0.5) / n, t1 = Math.sqrt(1 - r * r);
+    put(x, y0 + t0 * h, z, w * r, (t1 - t0) * h, d * r, color, so('cyl'));
+    t0 = t1;
+  }
 }
 
 /** The same, turned to face (fx, fz): x runs along the front, z is the distance out from it. */
@@ -73,6 +101,7 @@ function candyGround(x: number, z: number): number {
   const calm = Math.min(
     ramp(Math.abs(x - syrupX(z)), 9, 12), ramp(Math.hypot(x, z - 60), 13, 14), ramp(Math.hypot(x - 48, z + 46), 26, 12),
     ramp(Math.hypot(x - 20, z + 10), 16, 10), ramp(Math.hypot(x + 62, z - 30), 14, 8), x < 36 ? ramp(Math.abs(z + 40), 8, 8) : 1,
+    ramp(Math.hypot(x - 28, z - 58), 13, 8), ramp(Math.hypot(x + 48, z - 60), 10, 8), ramp(Math.hypot(x + 74, z + 34), 9, 8),
   );
   return 1.6 * calm * (0.5 + 0.5 * Math.sin(x * 0.09 + Math.sin(z * 0.06) * 2.2));
 }
@@ -139,7 +168,7 @@ function buildCandy(b: Block[], rng: Rng): void {
     keep.push([mx, mz, r * 1.5]);
     const n = rng.int(3, 5), a = rng.pick(sweets), a2 = rng.pick(sweets);
     let y = gy(mx, mz) - 0.5, ox = 0, oz = 0;
-    put(mx, y + 0.3, mz, r * 2.9, 0.9, r * 2.7, a, gh('dome'));
+    put(mx, -0.05, mz, r * 2.9, 0.2, r * 2.7, a, air('cyl')); // the puddle it stands in
     for (let k = 0; k < n; k++) {
       const w = r * 2 * (1 - k * 0.17), col = k % 2 ? a2 : a;
       put(mx + ox, y, mz + oz, w, 2, w, col, so('cyl'));
@@ -175,7 +204,7 @@ function buildCandy(b: Block[], rng: Rng): void {
   [7, 5, 3.2, 1.6].forEach((h, i) => { put(48.75 - i * 4.5, 0, -35, 4.5, h, 0.7, K.brick); });
   [9, 6.5, 4, 2, 1].forEach((h, i) => { put(33, 0, -54.8 + i * 4.4, 0.7, h, 4.4, K.brick); });
   put(56, 9, -46, 14.6, 4, 23, K.cocoa, gh('prismX'));
-  put(38.5, 0, -51, 10, 2.6, 9, K.cocoa, gh('prismX')); // the other half of the roof, where it landed
+  [[9, 0.9], [6, 0.9], [3, 0.8]].forEach(([d, h], i) => { put(38.5, i * 0.9, -51, 10, h!, d!, K.cocoa, so('round')); }); // the other half of the roof, where it landed
   for (let i = 0; i < 16; i++) {
     const s = rng.range(0.8, 2.2);
     put(rng.range(35, 50), 0, rng.range(-56, -37), s, s * 0.7, s, i % 3 ? K.brick : K.cocoa, s > 1.5 ? so('round') : gh('round'));
@@ -196,7 +225,7 @@ function buildCandy(b: Block[], rng: Rng): void {
     put(vx, 3.4, vz, 3.4, 0.1, 3.4, K.syrup, gh('cyl', true));
   }
   put(31, 2.2, -41, 6, 1.2, 1.2, K.steel, so('round'));
-  put(28.4, 0.1, -41, 0.5, 2.2, 0.5, K.syrup, gh('cyl', true));
+  put(28.4, 0.1, -41, 0.4, 2.2, 0.4, K.syrup, air('cyl', true));
   for (let i = 0; i < 44; i++) { // the stock, rolling out of the front door
     const t = rng.range(0.9, 2.3), dist = rng.range(1, 22), s = rng.range(0.5, 1.7);
     const x = 56 + Math.cos(t) * dist, z = -34 + Math.sin(t) * dist;
@@ -241,6 +270,8 @@ function buildCandy(b: Block[], rng: Rng): void {
     for (let k = 0; k < n; k++) put(-6 + i * 6 + rng.range(-0.15, 0.15), k * 2, -64 + j * 6 + rng.range(-0.15, 0.15), 2, 2, 2, k % 2 ? K.bone : K.cream, so('round'));
   }));
   put(-3, 8, -64, 8.4, 1.4, 2.2, K.cream, so('round'));
+
+  candyLife(put, gy, keep);
 
   // Jawbreaker boulders, some split to the rings; rock candy; candy canes giving up; gumdrop cactus.
   scatter(rng, 46, 84, keep, 3, (x, z, i) => {
@@ -418,6 +449,8 @@ function buildMall(b: Block[], rng: Rng): void {
   neon(rng, at, 9, 1.7, F + 9.3, 1.25, 1.2, 1, K.neonPink, 0.5);
   for (const u of [-4.5, 4.5]) at(u, F + 0.6, 0.45, 2.4, 4.2, 0.1, K.neonAmber, gh('box', true));
 
+  mallLife(put, keep, H, F);
+
   // What got left behind: benches, trolleys, wet-floor cones, ceiling tiles, and the mannequins.
   scatter(rng, 9, 54, keep, 3, (x, z, i) => {
     put(x, F, z, i % 2 ? 1 : 3, 0.55, i % 2 ? 3 : 1, K.wood, so('round'));
@@ -469,7 +502,7 @@ function buildMoon(b: Block[], rng: Rng): void {
   // The probe that did not slow down, at the bottom of the crater it made, and the groove it cut on the way.
   const px = 35, pz = 20, pg = gy(px, pz);
   put(px, pg - 1, pz, 5, 3.4, 5, K.foil, so('cyl'));
-  put(px, pg + 2.4, pz, 5.4, 0.3, 5.4, K.steelDark, gh('cyl'));
+  put(px, pg + 2.4, pz, 5.4, 0.24, 5.4, K.steelDark, gh('cyl'));
   put(px + 1, pg + 2.7, pz - 0.6, 6.4, 0.4, 6.4, K.hull, gh('cyl'));
   put(px + 1, pg + 3.1, pz - 0.6, 0.7, 1.6, 0.7, K.steel, gh('cone'));
   put(px - 5.5, pg + 1.6, pz, 7, 0.3, 0.3, K.steel, gh('round'));
@@ -480,14 +513,14 @@ function buildMoon(b: Block[], rng: Rng): void {
   put(px + 3, pg, pz + 2.6, 0.9, 0.9, 0.9, K.isotope, gh('sphere', true));
   put(px, pg + 2.7, pz + 1.6, 0.14, 1.9, 0.14, K.steel, gh('cyl'));
   put(px, pg + 4.6, pz + 1.6, 0.4, 0.4, 0.4, K.beacon, gh('sphere', true));
-  for (let k = 0; k < 9; k++) {
-    const x = px + 5 + k * 3.2, z = pz + 2.5 + k * 1.9;
-    put(x, gy(x, z) - 0.14, z, 4.6, 0.3, 3.4, K.rockDark, gh('cyl'));
-    keep.push([x, z, 2.5]);
+  for (let k = 0; k < 16; k++) {
+    const x = px + 5 + k * 1.6, z = pz + 2.5 + k * 0.95;
+    put(x, gy(x, z) - 0.15, z, 2.2, 0.17, 1.7, K.rockDark, gh('cyl'));
+    if (k % 2 === 0) keep.push([x, z, 2.5]);
   }
   for (let i = 0; i < 14; i++) {
     const x = px + rng.range(-12, 12), z = pz + rng.range(-12, 12), s = rng.range(0.3, 0.9);
-    put(x, gy(x, z) - 0.1, z, s, s * 0.6, s, rng.pick([K.foil, K.steel, K.hull]), gh('round'));
+    put(x, gy(x, z) - 0.1, z, s, s * 0.6, s, rng.pick([K.foil, K.steel, K.hull]), so('round'));
   }
 
   // Antenna farm: dishes flat on their backs (good to land on), lattice masts, radomes, and the hut that listens.
@@ -518,8 +551,7 @@ function buildMoon(b: Block[], rng: Rng): void {
   // Dome habitats: lit portholes, crawl tubes, an airlock with a doormat and a mailbox.
   const dome = (x: number, z: number, w: number, h: number, col: number): void => {
     const g = gy(x, z) - 0.2;
-    put(x, g, z, w, h, w, col, gh('dome'));
-    put(x, g, z, w * 0.68, h * 0.7, w * 0.68, col, so('cyl'));
+    mound(put, x, g, z, w, h, w, col);
     put(x, g, z, w + 0.6, 0.6, w + 0.6, K.steelDark, gh('cyl'));
     for (let k = 0; k < 6; k++) put(x + Math.cos(k * 1.047 + 0.5) * w * 0.46, g + h * 0.3 - 0.45, z + Math.sin(k * 1.047 + 0.5) * w * 0.46, 1.5, 0.9, 1.5, K.warm, gh('round', true));
   };
@@ -576,7 +608,7 @@ function buildMoon(b: Block[], rng: Rng): void {
     put(x + (k % 2 ? 0.2 : -0.2), gy(x, z), z, 0.26, 0.03, 0.5, K.rockDark, gh('cyl'));
   }
   const cx = lx - 5.5, cz = lz + 9;
-  put(cx, lg + 0.42, cz, 0.9, 0.1, 0.9, K.mint, gh('round'));
+  put(cx, lg + 0.42, cz, 0.9, 0.1, 0.9, K.mint, so('round'));
   put(cx, lg + 0.5, cz + 0.45, 0.9, 0.9, 0.1, K.mint, gh());
   for (const e of [-0.4, 0.4]) put(cx + e, lg, cz, 0.06, 0.45, 0.9, K.steel, gh());
   put(cx + 1.2, lg, cz, 0.9, 0.55, 0.6, K.cherry, gh('round'));
@@ -601,26 +633,289 @@ function buildMoon(b: Block[], rng: Rng): void {
   stakes(0, 60, -8, 18, 8);
   stakes(-6, 8, 58, -20, 12);
 
-  // Boulders and low mounds; loose rock thrown up round every crater; the hills at the edge; something large in the sky.
+  stakes(-10, 4, -5, -18, 5);
+  moonLife(put, gy, keep);
+
+  // Boulders and low mounds; loose rock thrown up round every crater; the hills beyond the edge; something large in the sky.
   scatter(rng, 110, 94, keep, 3.5, (x, z, i) => {
     const s = rng.range(1, 5.5), g = gy(x, z), col = rng.pick(greys);
     if (i % 3 === 0) put(x, g - s * 0.3, z, s * 1.4, s, s * 1.3, col, so('sphere'));
     else if (i % 3 === 1) put(x, g - s * 0.2, z, s * 1.3, s * 0.8, s, col, so('round'));
     else {
-      put(x, g - 0.2, z, s * 2.4, s * 0.6, s * 2, col, gh('dome'));
-      put(x + s * 0.6, g, z, s * 0.4, s * 0.4, s * 0.4, K.rockDark, gh('sphere'));
+      put(x, g - 0.2, z, s * 2.4, s * 0.6, s * 2, col, so('round'));
+      put(x + s * 0.6, g + s * 0.4 - 0.25, z, s * 0.4, s * 0.4, s * 0.4, K.rockDark, gh('sphere'));
     }
   });
   for (const [cx0, cz0, r] of CRATERS) for (let k = 0; k < 9; k++) {
     const t = k * 0.7 + r, x = cx0 + Math.cos(t) * r * 1.13, z = cz0 + Math.sin(t) * r * 1.13, s = rng.range(0.6, 1.8);
-    put(x, gy(x, z) - 0.3, z, s, s * 0.7, s, rng.pick(greys), gh(k % 2 ? 'sphere' : 'round'));
+    const col = rng.pick(greys);
+    if (Math.hypot(x, z - 60) > 8 && Math.hypot(x + 6, z - 66) > 4) put(x, gy(x, z) - 0.3, z, s, s * 0.7, s, col, gh(k % 2 ? 'sphere' : 'round')); // none where you arrive, none on the gate home
   }
   for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * Math.PI * 2, reach = 98 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-    const x = Math.cos(a) * reach, z = Math.sin(a) * reach, w = rng.range(14, 24), h = rng.range(7, 22);
-    if (Math.hypot(x - 89, z + 18) > 22) put(x, -2, z, w, h, w * rng.range(0.7, 1), i % 2 ? K.rockDark : K.rock, gh(i % 3 ? 'dome' : 'cone'));
+    const a = (i / 28) * Math.PI * 2, w = rng.range(14, 24), h = rng.range(7, 22), reach = (102 + w / 2) / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    put(Math.cos(a) * reach, -2, Math.sin(a) * reach, w, h, w * rng.range(0.7, 1), i % 2 ? K.rockDark : K.rock, air(i % 3 ? 'dome' : 'cone')); // past the edge: nobody gets there
   }
-  b.push(box(o.x - 60, 80, o.z - 150, 56, 56, 56, K.grape, gh('sphere')), box(o.x - 60, 80, o.z - 150, 100, 0.5, 100, K.wafer, gh('cyl', true)));
+  b.push(box(o.x - 60, 80, o.z - 150, 56, 56, 56, K.grape, air('sphere')), box(o.x - 60, 80, o.z - 150, 100, 0.5, 100, K.wafer, air('cyl', true)));
+}
+
+/** Walks a polyline, calling fn every `step` metres with the point and the unit direction there. */
+function along(points: readonly (readonly [number, number])[], step: number, fn: (x: number, z: number, dx: number, dz: number, i: number) => void): void {
+  let i = 0, carry = 0;
+  for (let k = 1; k < points.length; k++) {
+    const [x0, z0] = points[k - 1]!, [x1, z1] = points[k]!, len = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / len, dz = (z1 - z0) / len;
+    for (let t = carry; t < len; t += step) fn(x0 + dx * t, z0 + dz * t, dx, dz, i++);
+    carry = (carry + Math.ceil((len - carry) / step) * step) - len;
+  }
+}
+
+/** Candy Wasteland, the lived-in part: a wafer road from the arrival to the last lollipop, a gingerbread hamlet, a cake to climb, a dropped ice cream, and what stands on the horizon. */
+function candyLife(put: Put, gy: (x: number, z: number) => number, keep: Spot[]): void {
+  const rng = new Rng(7781);
+  const sweets = [K.rasp, K.mint, K.lemon, K.grape, K.orange, K.sky];
+  /** Candy-cane lamp: striped post, lit gumdrop. */
+  const lamp = (x: number, z: number, col: number): void => {
+    const g = gy(x, z) - 0.2;
+    put(x, g, z, 0.45, 3.4, 0.45, K.bone, so('cyl'));
+    for (let k = 0; k < 4; k++) put(x, g + 0.5 + k * 0.8, z, 0.47, 0.3, 0.47, K.cherry, air('cyl'));
+    put(x, g + 3.4, z, 0.9, 0.8, 0.9, col, { shape: 'dome', glow: true });
+    keep.push([x, z, 1.2]);
+  };
+  /** Candy-floss tree: a stick and a cloud well over head height. */
+  const floss = (x: number, z: number, s: number, col: number): void => {
+    const g = gy(x, z) - 0.3;
+    put(x, g, z, 0.5, 2.6 * s + 0.3, 0.5, K.bone, so('cyl'));
+    put(x, g + 2.5 * s, z, 2.6 * s, 2.2 * s, 2.6 * s, col, so('sphere'));
+    put(x + 0.8 * s, g + 3.6 * s, z + 0.4 * s, 1.6 * s, 1.5 * s, 1.6 * s, col, so('sphere'));
+    keep.push([x, z, 1.6]);
+  };
+
+  // The wafer road: under the arch, past the sign, round the mesa and up to the first shard of the climb.
+  const road = [[0, 55], [9, 47], [16, 32], [20, 14], [27, 4], [32, -5]] as const;
+  along(road, 2.2, (x, z, dx, dz, i) => {
+    put(x, gy(x, z) - 0.02, z, 1.9, 0.08, 1.9, i % 2 ? K.wafer : K.cream, air('round'));
+    if (i % 2 === 0) keep.push([x, z, 2.4]);
+    if (i % 5 === 2) for (const s of [-1, 1]) lamp(x - dz * 2.5 * s, z + dx * 2.5 * s, sweets[(i + (s > 0 ? 1 : 0)) % 6]!);
+    if (i % 5 === 4 && i > 4) floss(x - dz * 4.6, z + dx * 4.6, 1 + (i % 3) * 0.15, i % 2 ? K.rasp : K.sky);
+  });
+  for (const sx of [-3.4, 3.4]) {
+    put(sx, -0.2, 54.5, 0.8, 5.4, 0.8, K.bone, so('cyl'));
+    for (let k = 0; k < 5; k++) put(sx, 0.5 + k, 54.5, 0.83, 0.3, 0.83, K.cherry, air('cyl'));
+  }
+  put(0, 5.2, 54.5, 8.4, 0.9, 0.9, K.cherry, so('round'));
+  for (let k = -3; k <= 3; k++) put(k * 1.05, 4.5 + Math.abs(k) * 0.12, 54.5, 0.5, 0.6, 0.5, sweets[(k + 6) % 6]!, { shape: 'sphere', glow: k % 2 === 0, ghost: false });
+  keep.push([0, 54.5, 4.5]);
+
+  // The hamlet: four gingerbread houses round a chocolate fountain. Roofs are iced in layers you can stand on.
+  const house = (x: number, z: number, fx: number, fz: number, trim: number): void => {
+    const g = -0.4, at = facing(put, x, z, fx, fz);
+    at(0, g, 0, 4.4, 3.4, 3.6, K.caramel, so('round'));
+    [[4.2, K.cream], [2.8, trim], [1.4, K.cream]].forEach(([d, col], i) => { at(0, g + 3.4 + i * 0.75, 0, 4.9, 0.75, d!, col!, so('round')); });
+    at(-0.2, g + 0.4, 1.81, 1.1, 2, 0.08, K.cocoa); at(0.15, g + 1.3, 1.87, 0.12, 0.12, 0.06, K.lemon, air('sphere'));
+    for (const u of [-1.45, 1.35]) { at(u, g + 1.5, 1.81, 0.8, 0.8, 0.08, K.warm, { glow: true }); at(u, g + 1.38, 1.86, 1, 0.12, 0.1, K.cream, air()); }
+    for (const u of [-1.9, -0.95, 0, 0.95, 1.9]) at(u, g + 3.1, 1.86, 0.5, 0.3, 0.1, K.cream, air('sphere')); // icing along the eaves
+    for (let k = -1; k <= 1; k++) at(k * 1.5, g + 5.65, 0, 0.5, 0.45, 0.5, sweets[(k + 4 + trim) % 6]!, so('dome'));
+    at(1.5, g + 4.1, -0.9, 0.7, 2.2, 0.7, K.brick, so('round'));
+    for (let k = 0; k < 3; k++) at(1.5 + k * 0.35, g + 8.7 + k * 1.1, -0.9, 0.7 + k * 0.3, 0.6 + k * 0.2, 0.7 + k * 0.3, K.cream, air('sphere')); // smoke
+    at(0, g + 0.38, 2.5, 1.6, 0.06, 1.2, K.wafer, air('round'));
+    keep.push([x, z, 4.2]);
+  };
+  house(20, 62, 1, 0, K.rasp); house(22, 53, 0, 1, K.mint); house(31, 50.5, 0, 1, K.lemon); house(36, 59, -1, 0, K.grape);
+  put(28, -0.3, 58, 5.4, 0.9, 5.4, K.cocoa, so('cyl')); put(28, 0.6, 58, 4.8, 0.08, 4.8, K.syrup, air('cyl', true));
+  put(28, 0.6, 58, 1.2, 1.5, 1.2, K.cocoa, so('cyl')); put(28, 2.1, 58, 2.8, 0.4, 2.8, K.cocoa, so('cyl')); put(28, 2.5, 58, 2.4, 0.06, 2.4, K.syrup, air('cyl', true));
+  put(28, 2.5, 58, 0.6, 1.1, 0.6, K.cocoa, so('cyl')); put(28, 3.6, 58, 1.3, 0.3, 1.3, K.cocoa, so('cyl')); put(28, 3.9, 58, 0.7, 0.7, 0.7, K.cherry, { shape: 'sphere', glow: true });
+  keep.push([28, 58, 4.5]);
+  for (const [x, z, w, d] of [[24.2, 60.5, 0.8, 2.4], [29, 62.4, 2.4, 0.8], [31.8, 56, 0.8, 2.4]] as const) { put(x, -0.2, z, w, 0.75, d, K.wafer, so('round')); keep.push([x, z, 1.6]); }
+  lamp(24.5, 55.5, K.lemon); lamp(32.5, 61.5, K.mint); lamp(24.5, 65.5, K.rasp);
+  floss(16.5, 57, 1.2, K.rasp); floss(38, 53.5, 1.1, K.sky); floss(34, 65, 1.3, K.rasp); floss(26.5, 47.5, 1, K.sky);
+  for (let k = 0; k < 9; k++) put(22.6 + k * 1.05, 4.3 - Math.sin((k / 8) * Math.PI) * 0.7, 55.3 + k * 0.5, 0.3, 0.4, 0.06, sweets[k % 6]!, air('prismX')); // bunting, house to house
+  // Sign at the turning, and somebody's stall with nobody at it.
+  put(12.5, -0.2, 49.5, 0.3, 2.9, 0.3, K.cocoa, so('cyl')); put(13.3, 2.1, 49.5, 1.7, 0.5, 0.1, K.cream, so('round')); put(11.8, 1.5, 49.5, 1.5, 0.5, 0.1, K.wafer, so('round'));
+  put(5, -0.2, 40.5, 3, 1.2, 1.3, K.wafer, so('round')); put(5, 1.0, 40.5, 3.2, 0.1, 1.5, K.cream, air('round'));
+  for (const u of [-1.4, 1.4]) put(5 + u, 1, 40.5, 0.14, 1.9, 0.14, K.bone, air('cyl'));
+  put(5, 2.9, 40.5, 3.6, 0.5, 2, K.rasp, so('round'));
+  for (let k = 0; k < 5; k++) put(3.9 + k * 0.55, 1.1, 40.5, 0.36, 0.36, 0.36, sweets[k]!, air('sphere'));
+  keep.push([5, 40.5, 3]);
+
+  // The birthday nobody came to: three tiers, a ledge every metre, candles still lit.
+  const cx = -48, cz = 60;
+  [[15, 3.2, K.cream], [10.5, 3, K.rasp], [6.5, 2.6, K.cream]].forEach(([w, h, col], t) => {
+    const y = -0.4 + [0, 3.2, 6.2][t]!;
+    put(cx, y, cz, w!, h!, w!, col!, so('cyl'));
+    put(cx, y + h! - 0.5, cz, w! + 0.5, 0.5, w! + 0.5, t === 1 ? K.cream : K.rasp, so('cyl'));
+    for (let k = 0; k < 10; k++) { const a = k * 0.628 + t; put(cx + Math.cos(a) * (w! / 2 + 0.1), y + h! - 0.5 - 0.5 - (k % 3) * 0.4, cz + Math.sin(a) * (w! / 2 + 0.1), 0.5, 0.6 + (k % 3) * 0.4, 0.5, t === 1 ? K.cream : K.rasp, air('sphere')); }
+    for (let k = 0; k < 3; k++) { const a = 1.2 + t * 2.1 + k * 0.5, r = w! / 2 + 1.5; put(cx + Math.cos(a) * r, y + 0.5 + k * 0.95, cz + Math.sin(a) * r, 2.4, 0.4, 2.4, K.wafer, so('round')); }
+  });
+  for (let k = 0; k < 6; k++) { const a = k * 1.047; put(cx + Math.cos(a) * 2.3, 8.4, cz + Math.sin(a) * 2.3, 0.45, 1.5, 0.45, sweets[k]!, so('cyl')); put(cx + Math.cos(a) * 2.3, 9.9, cz + Math.sin(a) * 2.3, 0.3, 0.5, 0.3, K.warm, air('cone', true)); }
+  put(cx, 8.4, cz, 1.8, 1.8, 1.8, K.cherry, { shape: 'sphere', glow: true });
+  keep.push([cx, cz, 11]);
+  for (let k = 0; k < 6; k++) { const a = 2.2 + k * 0.5; floss(cx + Math.cos(a) * 12.5, cz + Math.sin(a) * 12.5, 0.9 + (k % 2) * 0.3, k % 2 ? K.sky : K.rasp); }
+
+  // Somebody dropped theirs: one scoop the size of a house, the cone standing on it, the cherry rolled off.
+  const ix = -74, iz = -34;
+  put(ix, -0.05, iz, 19, 0.16, 17, K.rasp, air('cyl'));
+  mound(put, ix, -0.5, iz, 13, 7.5, 13, K.rasp);
+  put(ix + 0.6, 6.6, iz - 0.4, 5.6, 9, 5.6, K.wafer, so('cone'));
+  for (let k = 0; k < 4; k++) put(ix + 0.6, 7.4 + k * 1.7, iz - 0.4, 4.9 - k * 1.05, 0.12, 4.9 - k * 1.05, K.caramel, air('cyl'));
+  for (let k = 0; k < 14; k++) { const a = k * 2.4, r = 3 + (k % 5) * 0.7, t = r / 6.5; put(ix + Math.cos(a) * r, -0.5 + Math.sqrt(1 - t * t) * 7.5 - 0.05, iz + Math.sin(a) * r, 0.5, 0.16, 0.18, sweets[k % 6]!, air('round')); }
+  put(ix + 9.5, -0.3, iz + 5, 2.2, 2.2, 2.2, K.cherry, { shape: 'sphere', glow: true }); put(ix + 9.9, 1.8, iz + 5, 0.12, 1.3, 0.12, K.cocoa, air('cyl'));
+  keep.push([ix, iz, 11], [ix + 9.5, iz + 5, 2.5]);
+
+  // On the horizon, past the edge where nobody walks: giant canes, sundae peaks.
+  for (let k = 0; k < 9; k++) {
+    const a = k * 0.698 + 0.3, reach = 104 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), x = Math.cos(a) * reach, z = Math.sin(a) * reach, n = rng.int(6, 9), lean = k % 2 ? 1 : -1;
+    for (let j = 0; j < n; j++) put(x, -2 + j * 4, z, 2.6, 4.05, 2.6, j % 2 ? K.cherry : K.bone, air('cyl'));
+    for (let j = 0; j < 3; j++) put(x + lean * (1.6 + j * 2.2), -2 + n * 4 - j * j * 1.1, z, 2.6, 2.6, 2.6, (n + j) % 2 ? K.cherry : K.bone, air('sphere'));
+  }
+  for (let k = 0; k < 7; k++) {
+    const a = k * 0.898 + 0.75, w = rng.range(26, 40), reach = (106 + w / 2) / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), x = Math.cos(a) * reach, z = Math.sin(a) * reach, h = rng.range(14, 26);
+    put(x, -3, z, w, h, w, [K.cream, K.rasp, K.wafer][k % 3]!, air('dome'));
+    put(x, -3 + h * 0.82, z, w * 0.42, h * 0.3, w * 0.42, k % 2 ? K.cocoa : K.cream, air('dome'));
+    put(x, -3 + h * 1.08, z, 2.4, 2.4, 2.4, K.cherry, air('sphere', true));
+  }
+}
+
+/** Upside-Down Mall, the part still switched on: arrows to the fountain, an arcade, vending machines, a staircase of parcels up to the shops, the clock. */
+function mallLife(put: Put, keep: Spot[], H: number, F: number): void {
+  const rng = new Rng(7782);
+  const lights = [K.neonPink, K.neonCyan, K.neonAmber, K.neonLime];
+  // From where you arrive to the fountain: lit chevrons in the floor, banners overhead, a directory.
+  for (let z = 44; z >= 9; z -= 3.5) for (const e of [-1, 1]) put(e * 0.42, F + 0.02, z + 0.2, 0.8, 0.02, 0.28, K.neonLime, air('box', true));
+  [38, 26, 14, -14, -26, -38].forEach((z, n) => {
+    put(0, H - 6.5, z, 9, 0.14, 0.14, K.steelDark, air('round'));
+    for (const e of [-1, 1]) { put(e * 3, H - 6.5, z, 0.06, 6.5, 0.06, K.steelDark, air('cyl')); put(e * 2.2, H - 12.5, z, 2.6, 6, 0.1, lights[(n + (e > 0 ? 1 : 0)) % 4]!, air('box', (n + (e > 0 ? 1 : 0)) % 2 === 0)); put(e * 2.2, H - 11.9, z, 1.6, 0.9, 0.12, K.cream, air('sphere')); }
+  });
+  put(-4.6, F, 42, 1.5, 3.2, 0.5, K.steelDark, so('round')); put(-4.6, F + 1, 42.28, 1.2, 1.9, 0.06, K.neonCyan, { glow: true }); put(-4.6, F + 3.2, 42, 1.9, 0.5, 0.7, K.neonAmber, { glow: true, shape: 'round' });
+  for (let k = 0; k < 5; k++) put(-5 + (k % 2) * 0.5, F + 1.3 + k * 0.3, 42.32, 0.3, 0.1, 0.02, K.ceiling, air());
+  keep.push([-4.6, 42, 2.2]);
+  // Vending machines along the wall behind you, lit and humming.
+  [-3.3, -1.1, 1.1, 3.3].forEach((x, i) => {
+    put(x, F, 60.9, 1.9, 3.4, 1.2, i % 2 ? K.cherry : K.steelDark, so('round'));
+    put(x - 0.25, F + 1.1, 60.28, 1.1, 2, 0.06, lights[i]!, { glow: true });
+    put(x + 0.65, F + 1.6, 60.28, 0.3, 0.9, 0.06, K.dead); put(x, F + 0.3, 60.28, 1.3, 0.4, 0.06, C.black);
+    for (let k = 0; k < 6; k++) put(x - 0.6 + (k % 3) * 0.35, F + 1.5 + Math.floor(k / 3) * 0.8, 60.24, 0.2, 0.4, 0.03, [K.neonAmber, K.cream, K.cherry][(k + i) % 3]!, air('round'));
+  });
+  // The arcade: two rows of cabinets back to back on their own carpet, a claw machine, air hockey, the sign.
+  put(50, F, -9, 15, 0.03, 22, K.mauve, air());
+  for (let k = 0; k < 24; k++) put(44 + (k % 4) * 4 + ((k >> 2) % 2) * 2, F + 0.03, -18.5 + (k >> 2) * 3.8, 1.1, 0.01, 1.1, lights[k % 4]!, air(k % 3 ? 'box' : 'cyl'));
+  for (let k = 0; k < 6; k++) for (const e of [-1, 1]) {
+    const x = 50 + e * 0.55, z = -15.5 + k * 2.6, col = lights[(k + (e > 0 ? 2 : 0)) % 4]!;
+    put(x, F, z, 1, 1.5, 1.1, K.licorice, so('round')); put(x - e * 0.1, F + 1.5, z, 0.8, 0.9, 1.1, K.licorice, so('round'));
+    put(x + e * 0.52, F + 1.05, z, 0.3, 0.12, 1, K.steelDark, air('round')); put(x + e * 0.3, F + 1.5, z, 0.06, 0.6, 0.8, col, air('box', true));
+    put(x - e * 0.1, F + 2.4, z, 0.84, 0.36, 1.14, col, { glow: true, shape: 'round' });
+    for (const s of [-0.2, 0.2]) put(x + e * 0.56, F + 1.17, z + s, 0.1, 0.1, 0.1, [K.cherry, K.lemon][s > 0 ? 1 : 0]!, air('sphere'));
+  }
+  put(45.5, F, -17, 1.5, 0.9, 1.5, K.cherry, so('round')); put(45.5, F + 0.9, -17, 1.4, 1.5, 1.4, K.glass); put(45.5, F + 2.4, -17, 1.5, 0.3, 1.5, K.cherry, so('round'));
+  for (let k = 0; k < 5; k++) put(45.1 + (k % 3) * 0.4, F + 0.9, -17.3 + (k % 2) * 0.5, 0.36, 0.36, 0.36, lights[k % 4]!, air('sphere'));
+  put(55, F, -3.5, 1.6, 0.95, 2.8, K.steelDark, so('round')); put(55, F + 0.95, -3.5, 1.4, 0.04, 2.6, K.neonCyan, air('box', true)); put(55, F + 0.99, -3.8, 0.24, 0.05, 0.24, K.cherry, air('cyl'));
+  for (const z of [-14, -8]) put(56, F, z, 0.9, 0.5, 0.9, K.cherry, so('cyl'));
+  neon(rng, facing(put, 50, 2.6, 0, 1), 6, 1.7, F + 4.4, 0, 1.3, 1.6, K.neonPink, 0.8);
+  for (const x of [44, 56]) put(x, F, 2.6, 0.3, 6.2, 0.3, K.steelDark, so('cyl'));
+  put(50, F + 4.1, 2.6, 12.3, 0.2, 0.2, K.steelDark, air('round'));
+  keep.push([50, -9, 12], [50, 2, 8]);
+  // Parcels, drifting like the slabs do: a second way up to the shop fronts, from by the anchor store.
+  for (let k = 0; k < 15; k++) {
+    const x = 11 - k * 2.3, z = -43.6 - k * 0.33, y = F + (k ? k * 1.14 - 0.5 : 0), col = [K.cherry, K.murk, K.lemon, K.mauve][k % 4]!;
+    put(x, y, z, 2.1, k ? 0.9 : 1, 2.1, col, so('round'));
+    put(x, y + (k ? 0.9 : 1), z, 0.3, 0.02, 2.14, K.cream, air()); put(x, y + (k ? 0.9 : 1), z, 2.14, 0.02, 0.3, K.cream, air());
+    if (k < 3) keep.push([x, z, 2.4]);
+  }
+  put(12.6, F, -41.4, 1.2, 0.7, 1.2, K.lemon, so('round')); put(9.2, F, -46.2, 0.9, 0.9, 0.9, K.murk, so('round'));
+  // The clock over the anchor store, which is right twice a day everywhere except here.
+  put(0, F + 12.2, -61.3, 7.4, 7.4, 0.3, K.steelDark, air('sphere')); put(0, F + 12.5, -61.2, 6.8, 6.8, 0.3, K.lamp, air('sphere', true));
+  put(0, F + 15.9, -61, 0.3, 2.6, 0.1, K.licorice, air()); put(1, F + 15.75, -61, 2, 0.3, 0.1, K.licorice, air());
+  for (let k = 0; k < 12; k++) put(Math.sin(k * 0.5236) * 3, F + 15.75 + Math.cos(k * 0.5236) * 3, -61, 0.3, 0.3, 0.1, K.licorice, air('sphere'));
+  // Balloons that outlived the sale, one bunch to a kiosk roof corner; the floor robots still doing their rounds.
+  ([[-34, -6], [30, -40], [-30, 42], [36, 34], [0, -36], [14, 30]] as const).forEach(([x, z], i) => {
+    for (let k = 0; k < 3; k++) { put(x + 2 + k * 0.35, F + 5.6 + k * 0.6, z - 2 + (k % 2) * 0.4, 0.7, 0.85, 0.7, lights[(i + k) % 4]!, air('sphere', k === 1)); put(x + 2 + k * 0.35, F + 3.65, z - 2 + (k % 2) * 0.4, 0.03, 1.95 + k * 0.6, 0.03, K.lamp, air('cyl')); }
+  });
+  for (const [x, z] of [[-10, 30], [12, 12], [-16, -12], [34, 10], [-44, 16], [20, -52], [-8, 54], [40, -26]] as const) { put(x, F, z, 0.7, 0.16, 0.7, K.steelDark, air('cyl')); put(x, F + 0.16, z + 0.2, 0.12, 0.04, 0.12, K.neonLime, air('cyl', true)); put(x, F + 0.005, z - 3, 0.5, 0.01, 5.4, K.tileDark, air()); }
+  // Planters round the pillars nearest the door, with whatever grows without light.
+  for (const [x, z] of [[-24, 30], [24, 30]] as const) for (let k = 0; k < 6; k++) {
+    const a = k * 1.047, px = x + Math.cos(a) * 2.1, pz = z + Math.sin(a) * 2.1;
+    put(px, F, pz, 0.9, 0.5, 0.9, K.terracotta, so('cyl')); put(px, F + 0.5, pz, 0.24, 0.5 + (k % 3) * 0.2, 0.24, K.bone, air('cyl')); put(px, F + 0.9 + (k % 3) * 0.2, pz, 0.4, 0.3, 0.4, [K.neonCyan, K.neonPink, K.neonLime][k % 3]!, air('dome', true));
+  }
+}
+
+/** Low-Gravity Moon, the part somebody is still working: a dish tower to climb, a drill and its ore line, standing stones in a crater, rocks that never came down, a lookout on the highest of them. */
+function moonLife(put: Put, gy: (x: number, z: number) => number, keep: Spot[]): void {
+  // The big ear: half-decks zigzag up inside four legs to the dish.
+  const tx = -56, tz = -50, tg = gy(tx, tz) - 0.3;
+  for (const sx of [-3.4, 3.4]) for (const sz of [-3.4, 3.4]) { put(tx + sx, tg, tz + sz, 0.7, 20.3, 0.7, K.steel, so('cyl')); put(tx + sx, tg, tz + sz, 1.6, 0.5, 1.6, K.steelDark, so('cyl')); }
+  for (let k = 0; k < 6; k++) {
+    put(tx + (k % 2 ? 1.75 : -1.75), tg + 3 + k * 3.1, tz, 3.6, 0.4, 7.4, k % 2 ? K.hull : K.steelDark, so('round'));
+    for (const sz of [-3.4, 3.4]) put(tx, tg + 4.4 + k * 3.1, tz + sz, 6.8, 0.12, 0.12, K.steel, air('round'));
+    for (const sx of [-3.4, 3.4]) put(tx + sx, tg + 4.4 + k * 3.1, tz, 0.12, 0.12, 6.8, K.steel, air('round'));
+  }
+  put(tx, tg + 20.3, tz, 9, 0.5, 9, K.steelDark, so('round'));
+  put(tx, tg + 20.8, tz, 1.4, 2.6, 1.4, K.steel, so('cyl'));
+  put(tx, tg + 23.4, tz, 15, 0.6, 15, K.hull, so('cyl')); put(tx, tg + 24, tz, 16, 0.18, 16, K.steel, air('cyl')); put(tx, tg + 24.02, tz, 13.6, 0.18, 13.6, K.rockPale, air('cyl'));
+  for (let k = 0; k < 3; k++) put(tx + Math.cos(k * 2.094) * 3.2, tg + 24, tz + Math.sin(k * 2.094) * 3.2, 0.16, 4.6, 0.16, K.steel, air('cyl'));
+  put(tx, tg + 28.4, tz, 1.3, 1, 1.3, K.steelDark, so('cyl')); put(tx, tg + 29.4, tz, 0.7, 0.7, 0.7, K.beacon, { shape: 'sphere', glow: true });
+  put(tx + 6, tg + 0.1, tz + 5, 3.2, 2.4, 2.4, K.hull, so('round')); put(tx + 6, tg + 1.2, tz + 6.22, 1.6, 0.7, 0.06, K.warm, air('box', true)); put(tx + 4.6, tg + 2.5, tz + 5, 0.1, 2.2, 0.1, K.steel, air('cyl'));
+  keep.push([tx, tz, 9], [tx + 6, tz + 5, 3.5]);
+
+  // The drill, its hopper, and the ore line down to the airlock.
+  const dx = 26, dz = -27, dg = gy(dx, dz) - 0.2;
+  for (const sx of [-2.2, 2.2]) for (const sz of [-2.2, 2.2]) put(dx + sx, dg, dz + sz, 0.5, 13, 0.5, K.steel, so('cyl'));
+  for (const y of [4, 8.4]) put(dx, dg + y, dz, 5.2, 0.4, 5.2, K.steelDark, so('round'));
+  put(dx, dg + 12.6, dz, 3.4, 1.8, 3.4, K.steelDark, so('round')); put(dx, dg + 14.4, dz, 0.5, 0.5, 0.5, K.beacon, gh('sphere', true));
+  put(dx, dg - 1, dz, 0.9, 13.6, 0.9, K.isotope, { shape: 'cyl', glow: true });
+  put(dx, dg, dz, 3, 0.5, 3, K.rockDark, so('cyl'));
+  for (let k = 0; k < 3; k++) put(dx - 3.4, dg + 0.9 + k * 1.05, dz - 1 + k * 0.9, 1.6, 0.3, 1.2, K.steel, so('round')); // the way up to the first deck
+  put(dx + 7, dg, dz + 1, 3.2, 2.6, 3.2, K.hull, so('round')); put(dx + 7, dg + 2.6, dz + 1, 2.6, 0.5, 2.6, K.isotope, { shape: 'dome', glow: true });
+  put(dx + 3.8, dg + 1.9, dz + 0.6, 4.4, 0.45, 1.3, K.steelDark, so('round'));
+  for (const [ox, oz, s] of [[-5, 4, 2.6], [-6.5, 1.2, 1.8], [-3.4, 6.2, 1.5], [9.5, 4.5, 2.2]] as const) { put(dx + ox, gy(dx + ox, dz + oz) - 0.3, dz + oz, s * 1.3, s * 0.7, s * 1.2, K.rockDark, so('round')); put(dx + ox + 0.2, gy(dx + ox, dz + oz) + s * 0.4 - 0.2, dz + oz, s * 0.45, s * 0.3, s * 0.45, K.isotope, air('round', true)); }
+  for (const [mx, mz] of [[dx - 6, dz - 5], [dx + 9, dz - 5]] as const) { put(mx, gy(mx, mz), mz, 0.3, 6, 0.3, K.steel, so('cyl')); put(mx, gy(mx, mz) + 6, mz + 0.3, 1.3, 0.5, 0.7, K.warm, gh('round', true)); }
+  const line = [[dx + 9, dz + 3], [44, -18], [57, -16]] as const;
+  along(line, 1.6, (x, z, ux, uz, i) => {
+    for (const e of [-0.5, 0.5]) put(x - uz * e, gy(x, z) + 0.02, z + ux * e, 0.14 + Math.abs(ux) * 1.5, 0.08, 0.14 + Math.abs(uz) * 1.5, K.steel, air());
+    if (i % 2 === 0) put(x, gy(x, z), z, 0.3 + Math.abs(uz) * 1.3, 0.06, 0.3 + Math.abs(ux) * 1.3, K.rockDark, air());
+    if (i === 4 || i === 9 || i === 15) { put(x, gy(x, z) + 0.2, z, 1.9, 0.9, 1.3, K.foil, so('round')); put(x, gy(x, z) + 1, z, 1.5, 0.45, 1, K.isotope, { shape: 'dome', glow: i === 9, ghost: false }); keep.push([x, z, 2]); }
+  });
+  keep.push([dx, dz, 6], [dx + 7, dz + 1, 3], [dx - 5, dz + 4, 3]);
+
+  // Standing stones at the bottom of the crater nobody made a map of. They were here first.
+  const sx0 = 50, sz0 = -55;
+  for (let k = 0; k < 7; k++) {
+    const a = k * 0.898 + 0.3, x = sx0 + Math.cos(a) * 7.5, z = sz0 + Math.sin(a) * 7.5, g = gy(x, z) - 0.5, h = 4.6 + (k % 3) * 1.1, wide = Math.abs(Math.cos(a)) < 0.7;
+    put(x, g, z, wide ? 1.9 : 1, h, wide ? 1 : 1.9, K.licorice, so('round'));
+    put(x - Math.cos(a) * 0.5, g + h * 0.45, z - Math.sin(a) * 0.5, wide ? 0.5 : 0.08, 1.3, wide ? 0.08 : 0.5, K.neonCyan, air('round', true));
+    if (k % 3 === 0) put(x, g + h, z, wide ? 2.6 : 1.3, 0.6, wide ? 1.3 : 2.6, K.licorice, so('round'));
+  }
+  const sg = gy(sx0, sz0);
+  put(sx0, sg - 0.2, sz0, 3.4, 0.7, 3.4, K.rockDark, so('cyl')); put(sx0, sg + 0.5, sz0, 2.6, 0.06, 2.6, K.neonCyan, air('cyl', true));
+  put(sx0, sg + 2.2, sz0, 1.5, 1.5, 1.5, K.isotope, { shape: 'sphere', glow: true });
+  keep.push([sx0, sz0, 10]);
+
+  // Rocks that never came down: a stair of them from near the arrival to the lookout.
+  const drift = [[9, 50, 2.2], [13.5, 47, 4.6], [18.5, 46, 7.2], [23, 48.5, 9.8], [27, 52, 12.4], [31.5, 54, 15], [36.5, 53, 17.6]] as const;
+  drift.forEach(([x, z, y], i) => {
+    put(x, y, z, 3.2 - (i % 2) * 0.5, 0.9, 3 - (i % 3) * 0.3, i % 2 ? K.rock : K.rockPale, so('round'));
+    put(x + 0.2, y - 0.7, z - 0.1, 1.9, 0.75, 1.7, K.rockDark, so('dome'));
+  });
+  put(43, 19.6, 50, 9, 1.5, 7.4, K.rockDark, so('round')); put(43, 18, 50, 6, 1.7, 5, K.rock, so('round')); put(43.4, 16.6, 50.2, 3, 1.5, 2.6, K.rockDark, so('round'));
+  put(45.6, 21.1, 51.6, 0.12, 1.3, 0.12, K.steel, air('cyl')); put(45.6, 22.3, 51.3, 0.5, 0.5, 1.9, K.hull, so('round')); put(45.6, 22.4, 50.3, 0.56, 0.3, 0.12, K.glass, air('cyl'));
+  put(41.4, 21.1, 48.2, 2.2, 0.5, 0.7, K.steelDark, so('round'));
+  put(46.6, 21.1, 47.4, 0.14, 3.4, 0.14, K.steel, air('cyl')); put(46.6, 24.5, 47.4, 0.5, 0.5, 0.5, K.beacon, air('sphere', true));
+  put(40, 21.1, 52.4, 0.9, 0.6, 0.7, K.cherry, so('round')); put(40, 21.7, 52.4, 0.94, 0.1, 0.74, K.hull, air('round'));
+  for (const [x, z, y, s] of [[-30, 70, 9, 4], [22, 78, 14, 5], [58, 66, 24, 3.5], [-58, 20, 20, 4.5], [8, -6, 26, 4], [80, 8, 16, 5], [-10, -64, 13, 4.2], [64, -66, 22, 3.6]] as const) {
+    put(x, y, z, s * 1.4, s * 0.7, s * 1.2, K.rock, so('round')); put(x + 0.3, y - s * 0.4, z, s * 0.8, s * 0.5, s * 0.7, K.rockDark, so('dome'));
+  }
+  keep.push([9, 50, 2.6], [13.5, 47, 2.2]);
+
+  // The scarecrow by the lawn chair (for the meteors), and the buggy's tracks home.
+  put(-22.5, gy(-22.5, 18), 18, 0.1, 1.5, 0.1, K.steel, air('cyl')); put(-22.5, gy(-22.5, 18) + 0.9, 18, 0.75, 0.8, 0.45, K.hull, so('round'));
+  put(-22.5, gy(-22.5, 18) + 1.7, 18, 0.6, 0.6, 0.6, K.glass, so('sphere')); put(-22.5, gy(-22.5, 18) + 1.3, 18, 1.9, 0.14, 0.14, K.hull, air('round'));
+  keep.push([-22.5, 18, 1.6]);
+  along([[55, -11], [30, -2], [4, 9], [-4, 14]], 1.3, (x, z, ux, uz) => {
+    for (const e of [-0.95, 0.95]) put(x - uz * e, gy(x - uz * e, z + ux * e) + 0.01, z + ux * e, 0.34 + Math.abs(ux) * 0.5, 0.03, 0.34 + Math.abs(uz) * 0.5, K.rockDark, air());
+  });
+  // Relay masts out on the plain past the edge, for the look of the horizon.
+  for (let k = 0; k < 8; k++) {
+    const a = k * 0.785 + 0.2, reach = 108 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), x = Math.cos(a) * reach, z = Math.sin(a) * reach, h = 26 + (k % 3) * 9;
+    put(x, -2, z, 0.8, h, 0.8, K.steel, air('cyl')); put(x, -2 + h, z, 1.6, 1.6, 1.6, K.beacon, air('sphere', true));
+    for (let j = 1; j < 4; j++) put(x, -2 + (h * j) / 4, z, 5 - j, 0.3, 0.3, K.steel, air('round'));
+  }
 }
 
 export function buildDimensions(): Block[] {

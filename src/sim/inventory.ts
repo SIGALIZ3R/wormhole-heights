@@ -97,3 +97,67 @@ export function grantWeapon(inv: Inventory, id: WeaponId): boolean {
   inv.weapons.sort((a, b) => WEAPON_IDS.indexOf(a) - WEAPON_IDS.indexOf(b));
   return true;
 }
+
+// --- Radial menus: the weapon wheel and the portal destination wheel share this ---------------
+
+/** A wheel held open. Entry 0 sits at the top and the rest follow clockwise. */
+export interface Wheel {
+  kind: 'weapon' | 'portal';
+  /** Number of entries. */
+  n: number;
+  /** Seconds open. */
+  t: number;
+  /** Where the pointer has drifted from the middle, inside the unit circle (x right, y down). */
+  x: number; y: number;
+  /** The lit entry, and the one that was lit when the wheel opened. */
+  sel: number; from: number;
+}
+
+export function openWheel(kind: Wheel['kind'], n: number, sel: number): Wheel {
+  return { kind, n, t: 0, x: 0, y: 0, sel, from: sel };
+}
+
+/** The entry a direction points at (x right, y down), for a wheel of n entries. */
+export function wheelSector(x: number, y: number, n: number): number {
+  const turn = (Math.atan2(x, -y) + Math.PI * 2) % (Math.PI * 2);
+  return Math.round((turn / (Math.PI * 2)) * n) % n;
+}
+
+/**
+ * One step with the wheel open. A thumbstick (`stickX`, `stickY`, each -1..1) points straight at an entry and the
+ * choice stays when the stick springs back; relative motion (`lookX`, `lookY`: mouse, turn keys) drifts a pointer
+ * that picks once it has left the middle; `nudge` (-1 or 1: scroll wheel, a key) steps round the ring.
+ */
+export function steerWheel(w: Wheel, dt: number, lookX: number, lookY: number, stickX = 0, stickY = 0, nudge = 0): void {
+  w.t += dt;
+  if (Math.hypot(stickX, stickY) > 0.5) {
+    w.x = stickX; w.y = stickY;
+    w.sel = wheelSector(stickX, stickY, w.n);
+  } else if (lookX || lookY) {
+    w.x += lookX * 4; w.y += lookY * 4;
+    const len = Math.hypot(w.x, w.y);
+    if (len > 1) { w.x /= len; w.y /= len; }
+    if (len > 0.3) w.sel = wheelSector(w.x, w.y, w.n);
+  }
+  if (nudge) { w.sel = (((w.sel + Math.sign(nudge)) % w.n) + w.n) % w.n; w.x = w.y = 0; }
+}
+
+// --- Aiming ----------------------------------------------------------------------------------
+
+/**
+ * Unit direction to launch a shot of `speed` under `gravity` from the origin so that it passes through
+ * (dx, dy, dz). Straight at the target when there is no gravity or the target is out of reach
+ * (then it will fall short, as a lob should).
+ */
+export function launchDirection(dx: number, dy: number, dz: number, speed: number, gravity: number): { x: number; y: number; z: number } {
+  const flat = Math.hypot(dx, dz), len = Math.hypot(flat, dy) || 1;
+  const direct = { x: dx / len, y: dy / len, z: dz / len };
+  if (gravity <= 0 || flat < 0.5) return direct;
+  const v2 = speed * speed;
+  const root = v2 * v2 - gravity * (gravity * flat * flat + 2 * dy * v2);
+  if (root < 0) return direct;
+  // The flatter of the two arcs that reach it.
+  const pitch = Math.atan2(v2 - Math.sqrt(root), gravity * flat);
+  const c = Math.cos(pitch);
+  return { x: (dx / flat) * c, y: Math.sin(pitch), z: (dz / flat) * c };
+}

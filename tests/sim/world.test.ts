@@ -5,8 +5,14 @@ import { MISSIONS, advance, type MissionState } from '../../src/sim/missions';
 import { createNpc, stepNpc } from '../../src/sim/npc';
 import { createPair, place, tryTeleport } from '../../src/sim/portals';
 import { createVehicle, nearestVehicle, stepVehicle, type Drive } from '../../src/sim/vehicles';
-import { BlockIndex, box } from '../../src/world/blocks';
+import { BlockIndex, box, type Block } from '../../src/world/blocks';
+import { CASTLE } from '../../src/world/castle';
 import { DIMENSIONS, dimensionAt } from '../../src/world/dimensions';
+import { previewHomes } from '../../src/world/homes';
+import { STREETS } from '../../src/world/kit';
+import { downtown, previewShops } from '../../src/world/shops';
+import { streetLife } from '../../src/world/streetlife';
+import { BOUNDS, CRAG, HILL, TOWN_EXTENT } from '../../src/world/terrain';
 import { buildWorld, groundHeight } from '../../src/world/town';
 
 const flat = (): number => 0;
@@ -126,10 +132,94 @@ describe('world', () => {
   it('names the places missions send you to, on walkable ground', () => {
     const world = buildWorld();
     const names = world.places.map((p) => p.name);
-    for (const want of ['Diner', 'Observatory', 'Garage lab']) expect(names).toContain(want);
+    for (const want of ['Diner', 'Observatory', 'Garage lab', CASTLE.name]) expect(names).toContain(want);
+    expect(new Set(names).size).toBe(names.length);
     expect(world.blocks.length).toBeGreaterThan(1500);
     expect(groundHeight(150, -150)).toBeCloseTo(20);
     expect(groundHeight(0, 0)).toBe(0);
+    const inBounds = (x: number, z: number): boolean => x > BOUNDS.minX && x < BOUNDS.maxX && z > BOUNDS.minZ && z < BOUNDS.maxZ;
+    for (const p of world.places) {
+      expect(inBounds(p.x, p.z), p.name).toBe(true);
+      if (p.y !== undefined) expect(p.y, p.name).toBeGreaterThanOrEqual(groundHeight(p.x, p.z) - 0.01);
+    }
+    for (const h of world.hangouts) expect(inBounds(h.x, h.z), `hangout ${h.x},${h.z}`).toBe(true);
+  });
+  it('is the same town every time it is built', () => {
+    const flat = (list: Block[]): string => JSON.stringify(list);
+    const a = buildWorld(), b = buildWorld();
+    expect(b.blocks.length).toBe(a.blocks.length);
+    expect(flat(b.blocks)).toBe(flat(a.blocks));
+    expect(b.places).toEqual(a.places);
+    expect(b.hangouts).toEqual(a.hangouts);
+  });
+  it('comes with its bounds and the spots street life hands out', () => {
+    const world = buildWorld();
+    expect(world.extent).toBe(TOWN_EXTENT);
+    expect(world.bounds).toEqual(BOUNDS);
+    expect(BOUNDS.maxX).toBe(TOWN_EXTENT);
+    expect(BOUNDS.minZ).toBeLessThan(CRAG.z - CRAG.r); // the crag fits inside
+    for (const list of [world.seats, world.stalls, world.doors]) {
+      expect(Array.isArray(list)).toBe(true);
+      for (const s of list) expect(Number.isFinite(s.x + s.z + s.yaw)).toBe(true);
+    }
+    for (const b of world.blocks) expect(Number.isFinite(b.x + b.y + b.z + b.w + b.h + b.d)).toBe(true);
+  });
+  it('raises a flat-topped crag north of town, and the land ends past the bounds', () => {
+    expect(groundHeight(CRAG.x, CRAG.z)).toBe(CRAG.h);
+    for (const a of [0, 1, 2, 3, 4, 5]) expect(groundHeight(CRAG.x + Math.cos(a) * (CRAG.top - 0.5), CRAG.z + Math.sin(a) * (CRAG.top - 0.5))).toBe(CRAG.h); // flat summit
+    expect(groundHeight(CRAG.x, CRAG.z + CRAG.r + 0.5)).toBe(0);
+    expect(groundHeight(CRAG.x, -TOWN_EXTENT)).toBe(0); // the town itself stays as flat as it was
+    // A smooth shoulder: always downhill from the rim to the foot, never a step a walker could not follow.
+    let last = CRAG.h;
+    for (let d = CRAG.top; d <= CRAG.r; d += 0.5) {
+      const y = groundHeight(CRAG.x + d, CRAG.z);
+      expect(y).toBeLessThanOrEqual(last);
+      expect(last - y).toBeLessThan(0.55);
+      last = y;
+    }
+    expect(last).toBeCloseTo(0, 5);
+    // Hill and crag do not disturb each other.
+    expect(groundHeight(HILL.x, HILL.z)).toBe(HILL.h);
+    expect(Math.hypot(HILL.x - CRAG.x, HILL.z - CRAG.z)).toBeGreaterThan(HILL.r + CRAG.r);
+    // Inside the bounds there is ground everywhere; a little way past them there is none.
+    for (const [x, z] of [[BOUNDS.minX + 1, BOUNDS.minZ + 1], [BOUNDS.maxX - 1, BOUNDS.minZ + 1], [0, BOUNDS.minZ + 1], [BOUNDS.minX + 1, BOUNDS.maxZ - 1]]) expect(groundHeight(x, z)).toBeGreaterThan(-5);
+    expect(groundHeight(0, BOUNDS.minZ - 31)).toBeLessThan(-100);
+    expect(groundHeight(BOUNDS.minX - 31, CRAG.z)).toBeLessThan(-100);
+    expect(groundHeight(BOUNDS.maxX + 31, CRAG.z)).toBeLessThan(-100);
+    expect(groundHeight(0, BOUNDS.maxZ + 31)).toBeLessThan(-100);
+  });
+  it('lays the academy out on the crag', () => {
+    const onCrag = (x: number, z: number): boolean => Math.hypot(x - CRAG.x, z - CRAG.z) < CRAG.r;
+    expect(CASTLE.name.length).toBeGreaterThan(0);
+    expect(onCrag(CASTLE.arrive.x, CASTLE.arrive.z)).toBe(true);
+    expect(CASTLE.arrive.y).toBeGreaterThanOrEqual(groundHeight(CASTLE.arrive.x, CASTLE.arrive.z) - 0.01);
+    expect(CASTLE.walk.length).toBeGreaterThanOrEqual(3);
+    for (const [x, z] of CASTLE.walk) expect(onCrag(x, z)).toBe(true);
+    expect(CASTLE.flight.length).toBeGreaterThanOrEqual(1);
+    for (const loop of CASTLE.flight) {
+      expect(loop.length).toBeGreaterThanOrEqual(3);
+      for (const [x, y, z] of loop) expect(y).toBeGreaterThan(groundHeight(x, z) + 3); // clear of the ground all the way round
+    }
+    expect(CASTLE.brooms.length).toBeGreaterThanOrEqual(1);
+    for (const b of CASTLE.brooms) expect(b.y).toBeGreaterThanOrEqual(groundHeight(b.x, b.z) - 0.01);
+    expect(CASTLE.places.length).toBeGreaterThanOrEqual(1);
+  });
+  it('builds downtown, the homes and street life on their own', () => {
+    const dt = downtown(new Rng(4242));
+    expect(dt.blocks.length).toBeGreaterThan(500);
+    expect(dt.places.map((p) => p.name)).toEqual(expect.arrayContaining(['Diner', 'Arcade', 'Gas station']));
+    expect(dt.hangouts.length).toBeGreaterThan(0);
+    expect(previewShops().length).toBeGreaterThan(500);
+    expect(previewShops()).not.toBe(previewShops()); // fresh blocks each time: callers move and flag them
+    // Six homes in a row along x, centred on the origin.
+    const homes = previewHomes();
+    const minX = Math.min(...homes.map((b) => b.x - b.w / 2)), maxX = Math.max(...homes.map((b) => b.x + b.w / 2));
+    expect(maxX - minX).toBeGreaterThan(80);
+    expect(Math.abs(minX + maxX)).toBeLessThan(6);
+    const life = streetLife(new Rng(1));
+    expect(Array.isArray(life.blocks) && Array.isArray(life.seats) && Array.isArray(life.stalls)).toBe(true);
+    // The street grid stays inside the town square.
+    for (const s of STREETS) expect(Math.max(Math.abs(s.at), Math.abs(s.a), Math.abs(s.b))).toBeLessThan(TOWN_EXTENT);
   });
   it('keeps pocket dimensions apart from the town and from each other', () => {
     expect(dimensionAt(0, 0)).toBeNull();

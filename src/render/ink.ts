@@ -62,6 +62,11 @@ export class InkPass {
   private readonly buf = new THREE.Vector2();
   private readonly clear = new THREE.Color();
   private readonly hidden: THREE.Object3D[] = [];
+  /**
+   * Called with true just before the scene is drawn a second time for its outlines, and with false after: the owner may
+   * hide what is too small or too far for a line to show (and must put it back), which makes that pass cheaper.
+   */
+  trim: ((on: boolean) => void) | null = null;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, inkColor = 0x1b1a26) {
     this.color = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) });
@@ -109,6 +114,7 @@ export class InkPass {
     r.clear();
     r.render(scene, camera);
 
+    this.trim?.(true);
     scene.traverseVisible((o) => {
       if (o.userData.noInk || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) this.hidden.push(o);
     });
@@ -123,6 +129,7 @@ export class InkPass {
     scene.background = background;
     for (const o of this.hidden) o.visible = true;
     this.hidden.length = 0;
+    this.trim?.(false);
     r.setClearColor(this.clear, alpha);
 
     const u = this.mat.uniforms;

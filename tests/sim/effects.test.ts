@@ -35,18 +35,18 @@ describe('effects', () => {
       addEffect(list, id);
       tickEffects(list, 3); // past the fade-in
       expect(strength(list, id)).toBe(1);
-      return modify(BASE_STATS.hank, list);
+      return modify(BASE_STATS.mick, list);
     };
     expect(at('bulk').stats.scale).toBeCloseTo(3);
     expect(at('bulk').stats.smash).toBe(true);
     expect(at('shrink').stats.scale).toBeCloseTo(0.35);
-    expect(at('turbo').stats.speed).toBeCloseTo(BASE_STATS.hank.speed * 2);
+    expect(at('turbo').stats.speed).toBeCloseTo(BASE_STATS.mick.speed * 2);
     expect(at('turbo').stats.airJumps).toBe(2);
-    expect(at('leaf').stats.gravity).toBeLessThan(BASE_STATS.hank.gravity * 0.4);
+    expect(at('leaf').stats.gravity).toBeLessThan(BASE_STATS.mick.gravity * 0.4);
     expect(at('leaf').worldSpeed).toBeLessThan(0.5);
     expect(at('brew').stats.wobble).toBeGreaterThan(0.7);
     expect(at('brew').damage).toBe(1.5);
-    expect(modify(BASE_STATS.hank, []).stats).toEqual(BASE_STATS.hank);
+    expect(modify(BASE_STATS.mick, []).stats).toEqual(BASE_STATS.mick);
   });
 });
 

@@ -59,7 +59,8 @@ export function strike(shot: Shot, n: Npc): boolean {
     case 'shrinkray': n.scale = 0.4; n.shrunk = 10; break;
     default: break;
   }
-  return shot.damage > 0 ? hurtNpc(n, shot.damage) : false;
+  // The knock goes the way the shot was flying.
+  return shot.damage > 0 ? hurtNpc(n, shot.damage, shot.vx, shot.vz) : false;
 }
 
 /** Moves every shot one step and reports what each one hit. Spent shots are removed from the list. */
