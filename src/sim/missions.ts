@@ -38,7 +38,7 @@ export const MISSIONS: Mission[] = [
   { title: 'Stretch your legs', brief: 'Switch to the other character (Tab).', goal: 1, matches: (e) => e.type === 'swap', reward: { items: { turbo: 1 } } },
   { title: 'Breakfast run', brief: 'Walk or drive to the Diner on Main Street.', goal: 1, matches: (e) => e.type === 'place' && e.name === 'Diner', reward: { items: { brew: 2 } } },
   { title: 'Saddle up', brief: 'Ride the glorp grazing by the lake pier.', goal: 1, matches: (e) => e.type === 'ride' && e.kind === 'glorp', reward: { items: { leaf: 2 } } },
-  { title: 'Shortcut', brief: 'Fire both ends of the portal gun and step through.', goal: 1, matches: (e) => e.type === 'portal', reward: { items: { drops: 2 } } },
+  { title: 'Shortcut', brief: 'Fire both ends of the wormhole dialler and step through.', goal: 1, matches: (e) => e.type === 'portal', reward: { items: { drops: 2 } } },
   { title: 'Seeing things', brief: 'Take Kaleido Drops and collect 5 hidden stardust.', goal: 5, matches: (e) => e.type === 'star', reward: { weapon: 'goo', unlock: 'outfit:night' } },
   { title: 'Window shopping', brief: 'Step up to three different shops downtown.', goal: 3, matches: (e) => e.type === 'place' && !!e.shop, distinct: placeName, reward: { weapon: 'arc', items: { brew: 2 } } },
   { title: 'Scrap duty', brief: 'Defeat 4 rogue robots at the junkyard.', goal: 4, matches: (e) => e.type === 'defeat' && e.kind === 'robot', reward: { weapon: 'freeze', items: { bulk: 2 } } },

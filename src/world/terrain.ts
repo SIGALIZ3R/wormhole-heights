@@ -1,3 +1,4 @@
+import { bunkerAt } from './bunker/layout';
 import { dimensionGround } from './dimensions';
 
 /** The shape of the land: where it is flat, where it rises and where it stops. No blocks here, only heights. */
@@ -8,6 +9,11 @@ export const HILL = { x: 150, z: -150, r: 95, h: 20 };
 export const LAKE = { x: -150, z: -85, r: 46 };
 /** The crag north of town that carries the academy: centre, base radius, radius of the flat summit, summit height. */
 export const CRAG = { x: 0, z: -430, r: 175, top: 66, h: 68 };
+/**
+ * The level summit north of the centre, in the crag's own frame (x east, z south of the centre): the academy's upper wards
+ * stand on it. Beyond its edge the rock falls away to the natural flank within `bank` metres.
+ */
+export const SUMMIT = { x0: -96, x1: 96, z0: -156, z1: -24, bank: 18 };
 /** The whole playable rectangle: the town square plus the crag to the north. */
 export const BOUNDS = { minX: -250, maxX: 250, minZ: -620, maxZ: 250 };
 
@@ -122,9 +128,9 @@ function crag(u: number, v: number): number {
   const wander = d > 68 && d < 172 ? (6.5 * Math.sin(u * 0.048) * Math.sin(v * 0.037) + 3 * Math.sin(u * 0.113 + 1) * Math.sin(v * 0.094)) * ease((d - 68) / 16) * (1 - ease((d - 150) / 22)) : 0;
   let y = flank(d + wander);
 
-  // The summit runs on north, under the keep.
+  // The summit runs on north and spreads east and west, under the upper ward, the great keep and the two side terraces.
   if (v < 0 && y < CRAG.h) {
-    const w = pad(outside(u, v, -64, 64, -90, -24), 22);
+    const w = pad(outside(u, v, SUMMIT.x0, SUMMIT.x1, SUMMIT.z0, SUMMIT.z1), SUMMIT.bank);
     if (w > 0) y += (CRAG.h - y) * w;
   }
   // The ravine in front of the gate: sheer banks, a floor that falls away east and west, and no trace of it far out on the flanks.
@@ -173,7 +179,11 @@ function crag(u: number, v: number): number {
 
 /** Flat in town, rising to the observatory hill in the north-east, dipping into the lake in the north-west; north of town stands the crag. */
 export function groundHeight(x: number, z: number): number {
-  if (x < BOUNDS.minX - MARGIN || x > BOUNDS.maxX + MARGIN || z < BOUNDS.minZ - MARGIN || z > BOUNDS.maxZ + MARGIN) return dimensionGround(x, z);
+  if (x < BOUNDS.minX - MARGIN || x > BOUNDS.maxX + MARGIN || z < BOUNDS.minZ - MARGIN || z > BOUNDS.maxZ + MARGIN) {
+    // Far outside the town: a floor of the bunker (a sealed hall of its own out there), a pocket world, or nothing.
+    const floor = bunkerAt(x, z);
+    return floor ? floor.y : dimensionGround(x, z);
+  }
   if (z < -TOWN_EXTENT) {
     const u = x - CRAG.x, v = z - CRAG.z;
     return u > -CRAG.r && u < CRAG.r && v > -CRAG.r && v < CRAG.r ? crag(u, v) : 0;

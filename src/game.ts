@@ -4,13 +4,15 @@ import { createFixedLoop } from './core/loop';
 import { Rng } from './core/rng';
 import { KEYS_P1, KEYS_P2, KEYS_PAD, Keyboard, PAD, Pads, anyInput, assignPads, clearOneShots, emptyControls, lockPointer, merge, type Controls, type KeyNames } from './input/input';
 import { ChaseCam } from './render/camera';
-import { OUTFITS, animateCharacter, buildCharacter, type CharacterRig } from './render/characters';
+import { OUTFITS, animateCharacter, buildCharacter, rideDrop, type CharacterRig } from './render/characters';
 import { createFx } from './render/fx';
 import { buildShot, buildWeapon } from './render/weapons';
 import { DAY_LENGTH, applyTimeOfDay } from './render/daynight';
-import { NPC_VARIANTS, PAINTS, animateNpc, animateVehicle, buildNpc, buildVehicle, type NpcRig, type VehicleRig } from './render/props';
+import { NPC_VARIANTS, PAINTS, animateNpc, animateVehicle, buildNpc, buildTrafficCar, buildVehicle, type NpcRig, type VehicleRig } from './render/props';
 import { InkPass } from './render/ink';
 import { buildLampGlow } from './render/lampGlow';
+import { buildWindowGlow } from './render/windowGlow';
+import { buildFloorShade } from './render/floorShade';
 import { buildHealthPickup, buildItemPickup } from './render/pickups';
 import { makePortal, setPortalColor, updatePortals } from './render/portalFx';
 import { buildScene } from './render/scene';
@@ -28,10 +30,11 @@ import { CHAPTERS, STORY_REV, advanceStory, currentBeat, newStory, nextBeat, res
 import { onRoad } from './sim/life';
 import { createLife } from './systems/life';
 import type { GameCtx, System } from './systems/system';
-import { createTraffic } from './systems/traffic';
+import { createTraffic, type TrafficSystem } from './systems/traffic';
 import { createWizards } from './systems/wizards';
-import { VEHICLES, createVehicle, nearestVehicle, stepVehicle, type Drive, type Vehicle } from './sim/vehicles';
+import { ROAD_KINDS, VEHICLES, crashDamage, createVehicle, findParkedCars, lookLift, nearestVehicle, stepVehicle, type Drive, type HeavyKind, type ParkedCar, type Vehicle, type VehicleKind } from './sim/vehicles';
 import { BlockIndex, type Block } from './world/blocks';
+import { BUNKER, bunkerAt, bunkerContent, floorRect, liftAt, liftExit, liftStops, openLift, rideView, steerLift, stepRide, type LiftState } from './world/bunker';
 import { CASTLE } from './world/castle';
 import { DIMENSIONS, dimensionAt } from './world/dimensions';
 import { HOUSE_FLOOR, SPAWN } from './world/house';
@@ -44,7 +47,7 @@ import { clearSave, loadSave, storeSave } from './ui/storage';
 const DT = 1 / 60;
 /** Lamplight: what a lit room is washed in after dark. */
 const INDOOR_LIGHT = new THREE.Color(0xfff0d6), INDOOR_BOUNCE = new THREE.Color(0x9a8c7c);
-const NAMES = { mick: 'Mick', forty: 'Forty' } as const;
+const NAMES = { bram: 'Bram', pip: 'Pip' } as const;
 /** Each player's own portal colour, for a pair they place end by end. */
 const PORTAL_COLORS = [0xff8a3d, 0x9b6cff];
 /** A door to a dialled place opens no further than this from the gun, metres: on whatever the shot hits first, else on the ground there. */
@@ -56,7 +59,7 @@ const NPC_DRAW = 85;
 /** How each other world shows on the destination wheel and on its gate. */
 const WORLD_LOOK: Record<string, { color: number; blurb: string }> = {
   'Candy Wasteland': { color: 0xff6fb0, blurb: 'Sugar dunes and a river of syrup' },
-  'Upside-Down Mall': { color: 0xb6f25c, blurb: 'Closed for ever. Mind the staff' },
+  'Topsy-Turvy Mall': { color: 0xf2b84b, blurb: 'Closed for ever. Mind the staff' },
   'Low-Gravity Moon': { color: 0x9fc4ff, blurb: 'Big jumps, slow falls' },
 };
 /** The three standing gates on the home lot: a row down the east edge of the driveway, facing it, one per world. */
@@ -75,6 +78,8 @@ interface Actor {
   pairColor: number; exitYaw: number;
   hints: HintState;
   blocked: boolean; place: string; dim: string; wasGrounded: boolean;
+  /** Seconds a follower has been kept from its leader (a wall, a staircase, a locked-off room between them). */
+  lag: number;
   /** Arm pose: how long the gun stays up, the kick of the last shot, and the aim's elevation. */
   aimT: number; aim: number; recoil: number; aimPitch: number; swing: number;
   fireHeld: boolean; nextEnd: 'a' | 'b';
@@ -83,11 +88,13 @@ interface Actor {
   transit: Transit | null;
   /** The weapon wheel or the destination wheel, while its button is held. */
   wheel: Wheel | null;
+  /** In the bunker lift: its floor picker while that is open, then the ride it started. */
+  lift: LiftState | null;
 }
 
 interface Transit { t: number; sx: number; sy: number; sz: number; px: number; py: number; pz: number; color: number; out: boolean; via: 'pair' | 'dial' | 'gate'; arrive: () => number | null }
 const TRANSIT_IN = 0.34, TRANSIT_OUT = 0.3;
-const SPEAKERS = { mick: 'Mick', forty: 'Forty', radio: 'Radio' } as const;
+const SPEAKERS = { bram: 'Bram', pip: 'Pip', radio: 'Radio' } as const;
 
 interface Seat {
   cam: ChaseCam; hud: SeatHud; c: Controls | null;
@@ -118,13 +125,22 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
 
   const world = buildWorld();
   const index = new BlockIndex(world.blocks);
+  /** The bunker: where its lift stops (the garage, then B1 to B10) and what lives on its floors. */
+  const stops = liftStops();
+  const bunkerLife = bunkerContent();
   const kit = buildScene(world);
   const scene = kit.scene;
-  const worldMesh = new WorldMesh(world.blocks);
+  const worldMesh = new WorldMesh(world.blocks, lite);
   worldMesh.group.name = 'world';
   scene.add(worldMesh.group);
   const lampGlow = buildLampGlow(world.blocks, world.ground);
   scene.add(lampGlow.mesh);
+  /** Lit windows along the home streets after dark. */
+  const windowGlow = buildWindowGlow(world.blocks, index);
+  scene.add(windowGlow.mesh);
+  /** Grounding shade on the floor under indoor furniture. */
+  const floorShade = buildFloorShade(world.blocks, index);
+  scene.add(floorShade.mesh);
   /** How far each seat's view has eased over to indoor light, 0..1. */
   const indoorK = [0, 0];
   const rng = new Rng(99);
@@ -159,7 +175,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   );
 
   // --- The two heroes ----------------------------------------------------
-  const actors: Actor[] = (['mick', 'forty'] as const).map((id, i) => {
+  const actors: Actor[] = (['bram', 'pip'] as const).map((id, i) => {
     const p = createPlayer(id, SPAWN.x + i * 1.5, SPAWN.y, SPAWN.z - i);
     const rig = buildCharacter(id, outfit);
     rig.root.name = `hero:${id}`;
@@ -169,8 +185,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     return {
       p, rig, inv, effects: [], mod: modify(BASE_STATS[id], []), riding: -1, pair: createPair(), portalCd: 0,
       dest: findDestination(dests, save?.dests?.[i] ?? PAIR_ID).id, linked: PAIR_ID, pairColor: PORTAL_COLORS[i]!, exitYaw: 0, hints: createHints(),
-      blocked: false, place: 'Garage lab', dim: '', wasGrounded: true,
-      aimT: 0, aim: 0, recoil: 0, aimPitch: 0, swing: 0, fireHeld: false, nextEnd: 'a', held: null, heldId: null, transit: null, wheel: null,
+      blocked: false, place: 'Garage lab', dim: '', wasGrounded: true, lag: 0,
+      aimT: 0, aim: 0, recoil: 0, aimPitch: 0, swing: 0, fireHeld: false, nextEnd: 'a', held: null, heldId: null, transit: null, wheel: null, lift: null,
     };
   });
   let active = 0;
@@ -193,9 +209,25 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     // A broomstick left on the lawn by the garage, so flying is found on day one; the academy's wait where the castle says they do.
     createVehicle('broom', 9.4, 0, 10.8, 0.5),
     ...CASTLE.brooms.map((b) => createVehicle('broom', b.x, Math.max(b.y, world.ground(b.x, b.z)), b.z, b.yaw)),
+    ...bunkerLife.rides.map((r) => createVehicle(r.kind, r.x, r.y, r.z, r.yaw ?? 0)),
   ];
-  let vehicleRigs: VehicleRig[] = vehicles.map((v) => buildVehicle(v.kind, paint));
-  vehicleRigs.forEach((r, i) => { r.root.name = `ride:${vehicles[i]!.kind}`; scene.add(r.root); });
+  /** A ride's model: a car off the street wears its traffic model in its own paint, the rest are one of a kind. */
+  const rigFor = (v: Vehicle): VehicleRig => {
+    if (v.blocks) {
+      // Driven as it stood: the same blocks, drawn about the vehicle's own middle and turned back to face +z.
+      const own = v.blocks, mesh = new WorldMesh(own.list.map((k) => ({ ...k, x: k.x - own.x, y: k.y - own.y, z: k.z - own.z, inside: false, detail: false, tag: undefined })), lite, false);
+      const root = new THREE.Group();
+      mesh.group.rotation.y = -own.yaw;
+      root.add(mesh.group);
+      root.rotation.order = 'YXZ'; root.name = `ride:${v.kind}`;
+      return { root, spin: [], legs: [] };
+    }
+    const road = VEHICLES[v.kind].road, r = road === undefined ? buildVehicle(v.kind as Exclude<VehicleKind, HeavyKind>, paint) : buildTrafficCar(road, v.color);
+    r.root.rotation.order = 'YXZ'; r.root.name = `ride:${v.kind}`;
+    return r;
+  };
+  let vehicleRigs: VehicleRig[] = vehicles.map(rigFor);
+  vehicleRigs.forEach((r) => scene.add(r.root));
   const vehicleCd = vehicles.map(() => 0);
   /**
    * A parked ride is as solid as a parked car: its box (as long and wide as the model, turned the way it stands) is filed for
@@ -212,17 +244,173 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     index.add(blk);
   };
   /** Anyone on foot who is left standing inside a ride's box (they just got off it, or it turned) is put beside it. */
-  const standClear = (vi: number): void => {
+  const standClear = (vi: number, deep = 0): void => {
     const blk = rideBlocks[vi]!;
     for (const a of actors) {
       const b = a.p.body;
-      if (a.riding >= 0 || b.y >= blk.y + blk.h / 2 - 0.05 || b.y + b.h <= blk.y - blk.h / 2) continue;
+      if (a.riding >= 0 || a.transit || b.y >= blk.y + blk.h / 2 - 0.05 || b.y + b.h <= blk.y - blk.h / 2) continue;
       const px = blk.w / 2 + b.r + 0.02 - Math.abs(b.x - blk.x), pz = blk.d / 2 + b.r + 0.02 - Math.abs(b.z - blk.z);
-      if (px <= 0 || pz <= 0) continue;
+      // `deep`: only a body that is well inside counts (the every-step sweep must not fight ordinary contact with the side).
+      if (px <= deep || pz <= deep) continue;
       if (px < pz) b.x += (b.x < blk.x ? -px : px); else b.z += (b.z < blk.z ? -pz : pz);
+      b.vx = b.vz = 0;
     }
   };
   vehicles.forEach((_, vi) => park(vi));
+
+  // --- Every car in town can be taken: the parked ones (blocks until somebody gets in) and the traffic's -------------
+  const parkedByBody = new Map(findParkedCars(world.blocks).map((pc) => [pc.body, pc] as const));
+  /** Cars the heroes have taken, oldest first. Only so many stand about town: past that the oldest one out of sight is towed. */
+  const taken: number[] = [], freeSlots: number[] = [];
+  const MAX_TAKEN = 16;
+  const inLimbo = (v: Vehicle): boolean => v.body.y < -5000;
+  /** Takes a ride out of the world for good (towed, or blown up); its place in the lists is used again. */
+  const scrap = (vi: number): void => {
+    const v = vehicles[vi]!;
+    for (const r of [...v.riders]) leave(r);
+    unpark(vi);
+    v.body.x = 1e6; v.body.y = -1e4; v.body.vx = v.body.vy = v.body.vz = 0; v.speed = 0;
+    scene.remove(vehicleRigs[vi]!.root);
+    const k = taken.indexOf(vi);
+    if (k >= 0) { taken.splice(k, 1); freeSlots.push(vi); }
+  };
+  /** Stands a car off the street in the world as a ride of the heroes' own. */
+  const addVehicle = (kind: VehicleKind, x: number, y: number, z: number, yaw: number, color?: number, own?: readonly Block[]): number => {
+    if (taken.length >= MAX_TAKEN) {
+      // Over the limit the oldest empty one goes: one out of sight if there is one, else the oldest of all, in a puff
+      // (it is towed either way: the list never grows past the limit).
+      const empty = taken.filter((t) => !vehicles[t]!.riders.length);
+      const old = empty.find((t) => actors.every((a) => Math.hypot(a.p.body.x - vehicles[t]!.body.x, a.p.body.z - vehicles[t]!.body.z) > 110)) ?? empty[0];
+      if (old !== undefined) { const ob = vehicles[old]!.body; if (actors.some((a) => Math.hypot(a.p.body.x - ob.x, a.p.body.z - ob.z) <= 110)) fx.puff(ob.x, ob.y + 0.8, ob.z, 0xd9d2c4, 1.4); scrap(old); }
+    }
+    const v = createVehicle(kind, x, y, z, yaw);
+    v.color = color;
+    if (own) v.blocks = { list: own, yaw, x, y, z };
+    const rig = rigFor(v), blk: Block = { x, y, z, w: 1, h: VEHICLES[kind].h, d: 1, color: C.metal, tag: 'ride' };
+    let vi = freeSlots.pop();
+    if (vi === undefined) { vi = vehicles.length; vehicles.push(v); vehicleRigs.push(rig); vehicleCd.push(0); rideBlocks.push(blk); }
+    else { vehicles[vi] = v; vehicleRigs[vi] = rig; vehicleCd[vi] = 0; rideBlocks[vi] = blk; }
+    scene.add(rig.root);
+    taken.push(vi);
+    return vi;
+  };
+  /** What on the street a hero standing at `b` could get into: a car in the traffic (its id), or a parked one. */
+  const streetCar = (b: { x: number; y: number; z: number }): { id: number; parked: ParkedCar | null; kind: VehicleKind; dead?: boolean } | null => {
+    let best: ParkedCar | null = null, bestD = 2.6, scrapD = 1.5;
+    index.query(b.x - 8, b.x + 8, b.z - 8, b.z + 8, (blk) => {
+      const pc = blk.tag ? parkedByBody.get(blk) : undefined;
+      if (!pc || Math.abs(pc.y - b.y) > 2) return;
+      const d = Math.hypot(Math.max(0, Math.abs(b.x - blk.x) - blk.w / 2), Math.max(0, Math.abs(b.z - blk.z) - blk.d / 2));
+      // A wreck on its belly is no ride, but standing right at one says so (below) rather than nothing at all.
+      if (!pc.runs) { scrapD = Math.min(scrapD, d); return; }
+      if (d < bestD) { bestD = d; best = pc; }
+    });
+    const pc = best as ParkedCar | null;
+    // A car that has stopped for somebody in the road stands a good three metres off: that is within reach. Only a parked
+    // car the hero is right beside comes before one in the traffic.
+    const id = pc && bestD < 1.2 ? -1 : traffic.near(b.x, b.y, b.z, 3.6);
+    if (id >= 0) return { id, parked: null, kind: ROAD_KINDS[traffic.kindOf(id)] ?? 'sedan' };
+    if (pc) return { id: -1, parked: pc, kind: pc.kind };
+    return scrapD < 1.5 ? { id: -1, parked: null, kind: 'sedan', dead: true } : null;
+  };
+  let scrapSaid = -99;
+  let cameraFixtures: { remove: (b: Block) => void } | null = null;
+  /** Takes a block out of the world for good: out of the collision index, the picture, and the camera's own index of things a lens can end up in. */
+  const removeBlock = (blk: Block): void => { index.remove(blk); worldMesh.hide(blk); cameraFixtures?.remove(blk); kit.look.forget(blk); };
+  /** Hero i gets into the nearest car on the street, parked or driving: it becomes a ride of theirs, and nothing of it is left behind. */
+  const takeCar = (i: number): boolean => {
+    if (actors[i]!.transit) return false;
+    const c = streetCar(actors[i]!.p.body);
+    if (!c) return false;
+    if (c.dead) { if (time - scrapSaid > 2.5) { scrapSaid = time; say(i, 'No wheels on this one: it is scrap', 2.5); sound.play('thud'); } return false; }
+    let vi: number;
+    if (c.parked) {
+      const pc = c.parked;
+      for (const blk of pc.blocks) removeBlock(blk);
+      parkedByBody.delete(pc.body);
+      vi = addVehicle(pc.kind, pc.x, pc.y, pc.z, pc.yaw, pc.color, pc.own ? pc.blocks : undefined);
+      if (pc.note) say(i, pc.note, 3);
+      // The parked body is built of world blocks and the one that drives off is a car model: a puff of dust over the hand-over.
+      if (!pc.own) for (const k of [-1, 0, 1]) fx.puff(pc.x + Math.sin(pc.yaw) * k * 1.2, pc.y + 0.7, pc.z + Math.cos(pc.yaw) * k * 1.2, 0xd9d2c4, 1.1);
+    } else {
+      const t = traffic.take(c.id);
+      if (!t) return false;
+      vi = addVehicle(c.kind, t.x, t.y, t.z, t.yaw, t.color);
+      vehicles[vi]!.health = t.health;
+    }
+    board(i, vi);
+    return true;
+  };
+  /** Horn sounds the mixer has; a car whose own is not there yet (VehicleSpec.horn) makes do with the plain one. */
+  const HORNS = new Set(['honk', 'siren', 'airhorn', 'jingle']);
+  const honk = (v: Vehicle): void => {
+    const horn = VEHICLES[v.kind].horn ?? 'honk';
+    sound.play(HORNS.has(horn) ? horn : 'honk');
+    noises.push({ x: v.body.x + Math.sin(v.yaw) * 7, y: v.body.y, z: v.body.z + Math.cos(v.yaw) * 7, loud: 17 });
+  };
+  /** Timers per ride (tyre smoke, engine smoke, the warning that runs ahead of a fast car, a blocked climb) and what has been explained already. */
+  const skidT: number[] = [], smokeT: number[] = [], scareT: number[] = [], cappedT: number[] = [];
+  const hinted = new Set<string>();
+  let cappedSaid = -99;
+  /** What a driven ride does to the world this step: tyre smoke, knocks and sparks, people in its way. */
+  const rideFx = (v: Vehicle, vi: number): void => {
+    const sp = VEHICLES[v.kind], b = v.body, driver = v.riders[0]!;
+    if (sp.flies) {
+      cappedT[vi] = v.capped ? (cappedT[vi] ?? 0) + DT : 0;
+      if (cappedT[vi]! > 0.6 && time - cappedSaid > 7) { cappedSaid = time; say(driver, 'Something overhead: fly out from under it, then climb', 3.5); }
+      return;
+    }
+    if (!sp.steers) return;
+    const fxx = Math.sin(v.yaw), fzz = Math.cos(v.yaw), len = sp.len ?? 4, wide = sp.wide ?? 1.8, speed = Math.abs(v.speed), dir = v.speed < 0 ? -1 : 1;
+    const nx = b.x + fxx * dir * len * 0.5, nz = b.z + fzz * dir * len * 0.5;
+    if (v.skid) {
+      skidT[vi] = (skidT[vi] ?? 0) - DT;
+      if (skidT[vi]! <= 0) {
+        skidT[vi] = 0.06;
+        for (const side of [-1, 1]) fx.puff(b.x - fxx * len * 0.36 + fzz * side * wide * 0.42, b.y + 0.1, b.z - fzz * len * 0.36 - fxx * side * wide * 0.42, 0xd9d5cc, 0.16);
+        sound.play('skid');
+      }
+    }
+    if (v.impact > 3) {
+      fx.impact(nx, b.y + 0.55, nz, -fxx * dir, 0.25, -fzz * dir, v.color ?? C.rust, 'wrench');
+      if (v.impact > 8) { fx.hit(nx, b.y + 0.7, nz, v.color ?? C.rust); fx.puff(nx, b.y + 0.9, nz, 0x8d8d92, 0.7); }
+      sound.play(v.impact > 8 ? 'smash' : 'clank');
+      noises.push({ x: nx, y: b.y, z: nz, loud: Math.min(40, 10 + v.impact * 1.5) });
+      // Whatever it ran into, if that was somebody else's car, feels it too.
+      index.query(nx - 1.4, nx + 1.4, nz - 1.4, nz + 1.4, (blk) => { if (blk.tag === 'traffic') traffic.bump(blk, v.impact * (sp.mass ?? 1)); });
+      if (sp.road !== undefined) v.health -= crashDamage(v.kind, v.impact);
+    }
+    if (sp.road !== undefined && v.health < 55) {
+      smokeT[vi] = (smokeT[vi] ?? 0) - DT;
+      if (smokeT[vi]! <= 0) { smokeT[vi] = v.health < 25 ? 0.12 : 0.3; fx.puff(b.x + fxx * len * 0.34, b.y + sp.h * 0.62, b.z + fzz * len * 0.34, v.health < 25 ? 0x2a2a2e : 0x8d8d92, v.health < 25 ? 0.75 : 0.5); }
+    }
+    if (sp.road !== undefined && v.health <= 0) {
+      // Finished: everybody out (singed), and the car goes the way cars go.
+      fx.explode('car', b.x, b.y + sp.h * 0.45, b.z, v.color ?? C.rust, Math.max(1, len / 4.2));
+      blasts++;
+      sound.play('boom');
+      noises.push({ x: b.x, y: b.y, z: b.z, loud: 70 });
+      for (const r of [...v.riders]) { actors[r]!.p.health = Math.max(5, actors[r]!.p.health - 30); if (controlled(r)) seatOf(r).hud.flash(0xff5a36); }
+      scrap(vi);
+      return;
+    }
+    if (speed > 5) {
+      // Loud enough coming that people get off the road ahead of it.
+      scareT[vi] = (scareT[vi] ?? 0) - DT;
+      if (scareT[vi]! <= 0) { scareT[vi] = 0.2; const lead = 3 + speed * 0.45; noises.push({ x: b.x + fxx * dir * lead, y: b.y, z: b.z + fzz * dir * lead, loud: 6 + speed * 0.3 }); }
+    }
+    if (speed > 3) {
+      for (const n of npcs) {
+        const nb = n.body, dx = nb.x - b.x, dz = nb.z - b.z;
+        if (n.dead || n.driven || n.stagger > 0 || Math.abs(dx) > len || Math.abs(dz) > len || Math.abs(nb.y - b.y) > 1.8) continue;
+        if (Math.abs(dx * fxx + dz * fzz) > len / 2 + nb.r || Math.abs(dx * -fzz + dz * fxx) > wide / 2 + nb.r) continue;
+        // Bowled over: thrown the way the car is going and a little aside.
+        const side = dx * -fzz + dz * fxx > 0 ? 1 : -1, push = 3 + speed * 0.45;
+        if (hurtNpc(n, speed * 2.4 * (sp.mass ?? 1), (fxx * dir - fzz * side * 0.5) * push, (fzz * dir + fxx * side * 0.5) * push)) burstNpc(n);
+        else { fx.hit(nb.x, nb.y + nb.h / 2, nb.z, n.color); sound.play('hit'); }
+      }
+    }
+  };
 
   // --- Portals: each gun's pair, and the standing gates -------------------
   const makePortalMesh = (color: number): THREE.Group => {
@@ -307,6 +495,14 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   for (let i = 0; i < 5; i++) loose('robot', mall.x + rng.range(-50, 50), mall.z + rng.range(-50, 10), C.metal);
   for (let i = 0; i < 5; i++) loose('slug', moon.x + rng.range(-70, 70), moon.z + rng.range(-70, 20), C.concrete);
   for (let i = 0; i < 4; i++) loose('alien', candy.x + rng.range(-20, 20), candy.z + 50 + rng.range(-8, 8), rng.pick(alienSkins));
+  // The bunker's residents, as each floor's file asks: one with a pose is posted exactly there, the rest wander as their kind does.
+  for (const s of bunkerLife.spawns) {
+    const n = spawnNpc(s.kind, s.x, s.z, s.color ?? (s.kind === 'robot' ? C.metal : rng.pick(alienSkins)), s.variant);
+    n.homeX = s.x; n.homeZ = s.z; n.body.y = s.y + (s.pose ? 0 : 0.3);
+    // Down here the hostile ones guard their own corner: nobody is hunted the length of a hall from the lift doors.
+    n.leash = 11;
+    if (s.pose) { n.driven = true; n.pose = s.pose; n.facing = s.yaw ?? 0; }
+  }
 
   // --- Things to pick up -------------------------------------------------
   const pickups: Pickup[] = [];
@@ -341,7 +537,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   };
   ITEM_IDS.forEach((id, i) => addPickup('item', id, 9.5 + i * 1.5, 8.5)); // a starter row on the driveway
   // Weapons lie around for whoever goes looking (in the shops that would stock them, and up at the academy); the rest are rewards for jobs.
-  const hall = world.places.find((pl) => pl.name === 'Great Hall');
+  const hall = world.places.find((pl) => pl.name === 'Refectory');
   const weaponSpots: [WeaponId, number, number, number?][] = [
     ['scatter', ...inside('Pawn shop', 4, placeAt('Junkyard').x + 3, placeAt('Junkyard').z + 2)], ['arc', ...inside('Arcade', 4.5, -72, 54)],
     ['rocket', placeAt('Observatory').x + 3, placeAt('Observatory').z + 3], ['goo', placeAt('Crash site').x - 3, placeAt('Crash site').z + 2],
@@ -365,6 +561,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     for (let i = 0; i < 8; i++) addPickup('star', 'drops', d.x + rng.range(-60, 60), d.z + rng.range(-60, 60));
     addPickup('health', 'brew', d.arrive.x + 4, d.arrive.z);
   }
+  for (const p of bunkerLife.pickups) addPickup(p.kind, p.id ?? 'brew', p.x, p.z, p.y === undefined ? undefined : p.y + (p.kind === 'weapon' ? 1.1 : 0.9), p.wid);
   addPickup('star', 'drops', candy.x + 20, candy.z - 10, 29.5);
   addPickup('star', 'drops', moon.x - 20, moon.z - 20, 2 + 18 * 3.2 + 3);
   for (let i = 0; i < 50; i++) {
@@ -448,8 +645,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     onPaint: () => {
       paint = cycle(paint, Object.keys(PAINTS), 'paint');
       vehicleRigs.forEach((r) => scene.remove(r.root));
-      vehicleRigs = vehicles.map((v) => buildVehicle(v.kind, paint));
-      vehicleRigs.forEach((r) => scene.add(r.root));
+      vehicleRigs = vehicles.map(rigFor);
+      vehicleRigs.forEach((r, k) => { if (!inLimbo(vehicles[k]!)) scene.add(r.root); });
       return paint;
     },
     onReset: () => { wiped = true; clearSave(); location.reload(); },
@@ -457,11 +654,15 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   const seats: Seat[] = [0, 1].map(() => ({ cam: new ChaseCam(), hud: new SeatHud(shell.seats), c: null, pad: false }));
   // What a lens can end up inside although nobody bumps into it: door leaves, hanging lamps, fans, signs. Not flat decals,
   // not thin wires and trim, not tree crowns (a camera may pass through leaves).
-  const fixtures = new BlockIndex(world.blocks.filter((k) => {
-    if (!k.ghost || k.h < 0.08 || (!k.inside && k.w * k.h * k.d > 2)) return false;
+  const fixtureOf = new Map<Block, Block>();
+  for (const k of world.blocks) {
+    if (!k.ghost || k.h < 0.08 || (!k.inside && k.w * k.h * k.d > 2)) continue;
     const [, mid] = [k.w, k.h, k.d].sort((p, q) => p - q);
-    return mid! >= 0.35;
-  }).map((k) => ({ ...k, ghost: false })));
+    if (mid! >= 0.35) fixtureOf.set(k, { ...k, ghost: false });
+  }
+  const fixtures = new BlockIndex([...fixtureOf.values()]);
+  // A block that leaves the world (a car driven off, a crate smashed) leaves this index too.
+  cameraFixtures = { remove: (k) => { const f = fixtureOf.get(k); if (f) { fixtures.remove(f); fixtureOf.delete(k); } } };
   for (const st of seats) st.cam.fixtures = fixtures;
   seats[0]!.cam.yaw = 0; // look out of the garage door towards the street
   const minimap = new Minimap(ui, world);
@@ -494,8 +695,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     // With a player on each hero nobody can "switch character": the job that asks for it counts as done.
     emit({ type: 'swap' });
     // Said last, so it is what stays on screen: who has which half and which device.
-    seats[0]!.hud.say(`Mick, left half: ${assign.pads[0] >= 0 ? `keyboard and mouse, or the ${pads.names[assign.pads[0]]}` : 'keyboard and mouse'}`, 7);
-    seats[1]!.hud.say(assign.sharedKeys ? 'Forty, right half: I J K L move · U O turn · Enter fire · N jump. Or plug in a controller' : `Forty, right half: the ${pads.names[assign.pads[1]]}`, 9);
+    seats[0]!.hud.say(`Bram, left half: ${assign.pads[0] >= 0 ? `keyboard and mouse, or the ${pads.names[assign.pads[0]]}` : 'keyboard and mouse'}`, 7);
+    seats[1]!.hud.say(assign.sharedKeys ? 'Pip, right half: I J K L move · U O turn · Enter fire · N jump. Or plug in a controller' : `Pip, right half: the ${pads.names[assign.pads[1]]}`, 9);
   };
   /** A pad arrived or left: hand the devices out again and say what changed. */
   const padsChanged = (added: string[], removed: string[]): void => {
@@ -504,7 +705,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     if (!shell.started) return;
     if (added.length) {
       const name = added[added.length - 1]!;
-      if (!coop) seats[0]!.hud.say(pads.names.length > 1 ? `${name} connected: press Start on it to join as Forty` : `Controller connected: press 2 for two players`, 6);
+      if (!coop) seats[0]!.hud.say(pads.names.length > 1 ? `${name} connected: press Start on it to join as Pip` : `Controller connected: press 2 for two players`, 6);
       else if (held < 0) seats[1]!.hud.say('Player two now has the controller', 6);
       if (coop && assign.pads[0] >= 0) seats[0]!.hud.say(`Player one can use the ${pads.names[assign.pads[0]]} too`, 5);
     } else if (removed.length && coop) {
@@ -550,11 +751,25 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     heroes: () => actors.map((a) => ({ x: a.p.body.x, y: a.p.body.y, z: a.p.body.z, vx: a.p.body.vx, vz: a.p.body.vz, r: a.p.body.r, h: a.p.body.h, riding: a.riding >= 0 })),
     npcs, spawnNpc,
     play: (sfx) => sound.play(sfx),
-    emit: (e) => emit(e),
+    // The academy's ring race pays its prize in stardust (systems/wizards.ts): not a mission event, so it stops here.
+    emit: (e) => { const prize = e as unknown as { type: string; stars?: number }; if (prize.type === 'rings') { stars += prize.stars ?? 0; persist(); return; } emit(e); },
     say: (text, seconds) => seats.forEach((st, k) => { if (coop || k === 0) st.hud.say(text, seconds); }),
     noises,
+    dayTime: () => dayTime,
   };
-  const systems: System[] = [createLife(ctx), createTraffic(ctx), createWizards(ctx)];
+  scene.matrixWorldAutoUpdate = false;
+  scene.updateMatrixWorld(true);
+  // A skeleton is likewise worked out once a view, not once a pass (colour, outline, shadow and roof map all show the same pose).
+  const boneStamp = { n: 0 };
+  {
+    const proto = THREE.Skeleton.prototype as THREE.Skeleton & { __once?: boolean }, update = proto.update;
+    if (!proto.__once) {
+      proto.__once = true;
+      proto.update = function (this: THREE.Skeleton & { __stamp?: number }): void { if (this.__stamp === boneStamp.n) return; this.__stamp = boneStamp.n; update.call(this); };
+    }
+  }
+  const streetLife = createLife(ctx), traffic: TrafficSystem = createTraffic(ctx);
+  const systems: System[] = [streetLife, traffic, createWizards(ctx)];
   /** How many things have blown up so far (for the browser tests). */
   let blasts = 0;
   /** A creature that has just been finished comes apart where it stood: nobody simply vanishes. */
@@ -574,11 +789,16 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     if (!v) return;
     v.riders.splice(v.riders.indexOf(i), 1);
     a.riding = -1;
-    const b = a.p.body;
-    b.x = v.body.x + Math.cos(v.yaw) * -(v.body.r + 0.8) * (i === 0 ? 1 : -1);
-    b.z = v.body.z + Math.sin(v.yaw) * (v.body.r + 0.8) * (i === 0 ? 1 : -1);
+    const b = a.p.body, sp0 = VEHICLES[v.kind];
+    // Everybody gets out on the same side (the driver's), clear of the body's box; whoever is second stands a step
+    // further back along it. Out on opposite sides, the one who follows walked straight into the car to rejoin the other.
+    const out = Math.max(v.body.r, (sp0.wide ?? 0) / 2 + a.p.body.r) + 0.55, sx = -Math.cos(v.yaw), sz = Math.sin(v.yaw);
+    b.x = v.body.x + sx * out; b.z = v.body.z + sz * out;
+    if (actors.some((o) => o !== a && o.riding < 0 && Math.hypot(o.p.body.x - b.x, o.p.body.z - b.z) < 0.9)) { b.x -= Math.sin(v.yaw) * 1.15; b.z -= Math.cos(v.yaw) * 1.15; }
     b.y = v.body.y + 0.3;
     b.vx = b.vy = b.vz = 0;
+    // Out of a car door into a wall or a hedge: the nearest clear spot instead.
+    if (!VEHICLES[v.kind].flies && crowded(b.x, v.body.y, b.z, 0.5)) { const at = freeSpot(b.x, b.z, v.body.y, [{ x: v.body.x, z: v.body.z }], Math.max(VEHICLES[v.kind].len ?? 0, v.body.r * 2) / 2 + 0.7); b.x = at.x; b.z = at.z; b.y = at.y + 0.05; }
     if (!v.riders.length) { park(vi); standClear(vi); }
   };
   const board = (i: number, vi: number): void => {
@@ -590,6 +810,19 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     actors[i]!.riding = vi;
     sound.play('enter');
     emit({ type: 'ride', kind: v.kind });
+    const sp = VEHICLES[v.kind];
+    if (v.riders[0] !== i || !controlled(i)) return;
+    if (sp.flies) {
+      // Getting on is taking off: it lifts clear of the ground by itself, in a ring of dust.
+      const g = world.ground(v.body.x, v.body.z);
+      if (v.body.y - g < 1.5) for (let k = 0; k < 6; k++) fx.puff(v.body.x + Math.cos(k * 1.05) * 0.9, g + 0.15, v.body.z + Math.sin(k * 1.05) * 0.9, 0xd9d2c4, 0.45);
+      sound.play('whoosh');
+    }
+    const keys = keysOf(coop ? i : 0), what = sp.flies ? 'fly' : sp.steers ? 'drive' : '';
+    if (what && !hinted.has(what)) {
+      hinted.add(what);
+      say(i, what === 'fly' ? sp.noseFly ? `Hold ${keys.jump} to climb, ${keys.down} to sink. Or look up and fly: ${keys.move} goes where you look` : `Hold ${keys.jump} to climb and ${keys.down} to sink. ${keys.move} flies it where you look` : `${keys.move} to drive · ${keys.jump}: handbrake · ${keys.fire}: horn`, 7);
+    }
   };
   /**
    * Keeps a body on the map it is on: inside the town's bounds, or on the island of the pocket world it is nearest to
@@ -597,13 +830,29 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
    * True if a pocket world's edge stopped it.
    */
   const keepIn = (b: { x: number; z: number; vx: number; vz: number }): boolean => {
+    // A floor of the bunker is a sealed hall: its walls do the stopping, this only backs them up.
+    const deck = bunkerAt(b.x, b.z);
+    if (deck) {
+      const r = floorRect(deck);
+      b.x = Math.max(r.minX + 1.2, Math.min(r.maxX - 1.2, b.x)); b.z = Math.max(r.minZ + 0.3, Math.min(r.maxZ - 1.2, b.z));
+      return false;
+    }
     if (b.x < world.bounds.maxX + 300) {
       const e = world.bounds;
       b.x = Math.max(e.minX + 2, Math.min(e.maxX - 2, b.x)); b.z = Math.max(e.minZ + 2, Math.min(e.maxZ - 2, b.z));
       return false;
     }
+    // Out past a hall's walls (a glitch, a warp): back into the nearest hall, not across the void to a pocket world.
+    let hall = BUNKER.floors[0]!, hallD = Infinity;
+    for (const f of BUNKER.floors) { const r = floorRect(f), dd = Math.hypot(Math.max(r.minX - b.x, 0, b.x - r.maxX), Math.max(r.minZ - b.z, 0, b.z - r.maxZ)); if (dd < hallD) { hallD = dd; hall = f; } }
     let d = DIMENSIONS[0]!;
     for (const o of DIMENSIONS) if (Math.hypot(o.x - b.x, o.z - b.z) < Math.hypot(d.x - b.x, d.z - b.z)) d = o;
+    if (hallD < Math.hypot(d.x - b.x, d.z - b.z) - d.half) {
+      const r = floorRect(hall);
+      b.x = Math.max(r.minX + 1.2, Math.min(r.maxX - 1.2, b.x)); b.z = Math.max(r.minZ + 0.3, Math.min(r.maxZ - 1.2, b.z));
+      b.vx = b.vz = 0;
+      return false;
+    }
     const lim = d.half - 1.5, x = Math.max(d.x - lim, Math.min(d.x + lim, b.x)), z = Math.max(d.z - lim, Math.min(d.z + lim, b.z));
     if (x === b.x && z === b.z) return false;
     if (x !== b.x) b.vx = 0;
@@ -618,10 +867,50 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     edgeSaid[i] = time;
     say(i, 'The edge of this world: nothing out there. The teal gate leads home', 4);
   };
+  // --- The lift to the bunker -------------------------------------------------------------------------------------
+  /** Puts hero i in the cabin at a stop, facing out of its door; playing alone, the companion steps out just ahead. */
+  const arriveLift = (i: number, level: number): void => {
+    const st = stops[level]!;
+    const put = (k: number, x: number, z: number): void => {
+      const o = actors[k]!, ob = o.p.body;
+      if (o.riding >= 0) leave(k);
+      o.transit = null;
+      ob.x = x; ob.y = st.y + 0.05; ob.z = z; ob.vx = ob.vy = ob.vz = 0;
+      o.p.facing = st.yaw;
+    };
+    // Two players who ride together stand side by side in the cabin, not in one another.
+    const mate = coop ? actors[1 - i]!.p.body : null, shared = !!mate && Math.hypot(mate.x - st.x, mate.z - st.z) < 1.2 && Math.abs(mate.y - st.y) < 1.5;
+    const side = shared || (coop && actors[1 - i]!.lift?.phase === 'ride' && actors[1 - i]!.lift!.sel === level) ? (i ? 0.62 : -0.62) : 0;
+    put(i, st.x + Math.cos(st.yaw) * side, st.z - Math.sin(st.yaw) * side);
+    if (controlled(i)) seatOf(i).cam.yaw = st.yaw;
+    if (!coop) { const e = liftExit(st, st.front - 0.2, 0.3), at = freeSpot(e.x, e.z, st.y); put(1 - i, at.x, at.z); actors[1 - i]!.lift = null; }
+    sound.play('thud');
+    if (controlled(i)) say(i, level ? `${st.label} · ${st.name}` : 'Garage', 3.5);
+  };
+  /** One step for a hero whose controls belong to the lift: the floor picker, then the ride. */
+  const runLift = (i: number, c: Controls, seat: Seat): void => {
+    const a = actors[i]!, s = a.lift!, b = a.p.body;
+    // The ride belongs to whoever is being played: swapped away from (Tab), it is off.
+    if (!controlled(i)) { a.lift = null; return; }
+    if (s.phase === 'pick') {
+      const was = s.sel;
+      const res = steerLift(s, DT, { lookX: c.lookX, lookY: c.lookY, stickX: c.stickX, stickY: c.stickY, moveX: c.moveX, moveY: c.moveY, nudge: c.wheelStep || (c.nextWeapon ? 1 : c.prevWeapon ? -1 : 0), confirm: c.interact, cancel: c.down });
+      if (s.sel !== was) sound.play('ui');
+      if (res === 'close' || !controlled(i) || !liftAt(stops, b.x, b.y, b.z)) a.lift = null;
+      else if (res === 'go') sound.play('door');
+      return;
+    }
+    const res = stepRide(s, DT), view = rideView(s);
+    if (view.moving && controlled(i)) seat.cam.shake = Math.max(seat.cam.shake, 0.14);
+    if (res.tick && controlled(i)) sound.play('ui');
+    if (res.arrive) { arriveLift(i, s.sel); sound.play('door'); }
+    if (res.done) a.lift = null;
+  };
   const respawn = (i: number, why: string): void => {
     const a = actors[i]!;
     if (a.riding >= 0) leave(i);
     a.transit = null;
+    a.lift = null; // a ride in the lift ends here too: nobody is carried off to a floor after waking up in the lab
     a.p.body.x = SPAWN.x + i * 1.5; a.p.body.y = SPAWN.y + 0.2; a.p.body.z = SPAWN.z;
     a.p.body.vx = a.p.body.vy = a.p.body.vz = 0;
     a.p.health = 100;
@@ -670,7 +959,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     // The shot leaves from the gun hand, on the right: a point inside the body's own space, so it never starts behind a wall
     // however close the hero stands to one, and flies to the spot under the crosshair.
     const side = Math.min(b.r * 0.85, 0.3);
-    let sx = b.x - Math.cos(seat.cam.yaw) * side, sy = b.y + b.h * (a.p.id === 'forty' ? 0.58 : 0.72), sz = b.z + Math.sin(seat.cam.yaw) * side;
+    let sx = b.x - Math.cos(seat.cam.yaw) * side, sy = b.y + b.h * (a.p.id === 'pip' ? 0.58 : 0.72), sz = b.z + Math.sin(seat.cam.yaw) * side;
     let dx = tx - sx, dy = ty - sy, dz = tz - sz, len = Math.hypot(dx, dy, dz);
     // Something low stands between hand and target that the eye sees over (a counter, a fence): fire along the line of sight instead.
     if (len < 0.3 || raycast(sx, sy, sz, dx / len, dy / len, dz / len, len - 0.3, index)) {
@@ -717,7 +1006,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     selectWeapon(a.inv, 'portal');
     a.nextEnd = 'a';
     sound.play('swap');
-    say(i, d.kind === 'pair' ? 'Portal gun: linked pair. Fire twice, then walk into either door' : `Portal gun: ${d.name}. Fire once and walk in`, 4);
+    say(i, d.kind === 'pair' ? 'Wormhole dialler: linked pair. Fire twice, then walk into either door' : `Wormhole dialler: ${d.name}. Fire once and walk in`, 4);
   };
   /** Starts the pull into a portal; `arrive` moves the body and returns the heading it leaves on. */
   const enter = (i: number, px: number, py: number, pz: number, color: number, via: Transit['via'], arrive: Transit['arrive']): void => {
@@ -767,7 +1056,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         // Whoever pressed it keeps that pad as player two.
         if (now < joinUntil) { p2Pad = pads.ids[s]!; setCoop(true); joinUntil = 0; break; }
         joinUntil = now + 6000;
-        seats[0]!.hud.say('Player two: press Start again to join as Forty', 6);
+        seats[0]!.hud.say('Player two: press Start again to join as Pip', 6);
       }
     }
     // Esc usually reaches us as the browser letting go of the mouse (which pauses); where it arrives as a key, treat it the same, once.
@@ -794,7 +1083,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     time += DT;
     dayTime = (dayTime + DT / DAY_LENGTH) % 1;
 
-    if (!coop && seats[0]!.c!.swap) {
+    // (Not half way between floors: the doors are shut and the other hero is in the cabin too.)
+    if (!coop && seats[0]!.c!.swap && actors[active]!.lift?.phase !== 'ride') {
       active = 1 - active;
       const a = actors[active]!;
       const v = vehicles[a.riding];
@@ -809,7 +1099,11 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     const drives: (Drive | null)[] = vehicles.map(() => null);
     actors.forEach((a, i) => {
       const seat = seatOf(i);
-      const c = controlled(i) ? seat.c ?? emptyControls() : emptyControls();
+      const held = controlled(i) ? seat.c ?? emptyControls() : emptyControls();
+      // In the lift the controls go to the floor picker (and nowhere during the ride): the hero stands still meanwhile.
+      if (a.lift) runLift(i, held, seat);
+      const c = a.lift ? emptyControls() : held;
+      if (a.lift?.phase === 'pick' && !coop) worldSpeed = Math.min(worldSpeed, 0.2);
       const open = c.wheel ? 'weapon' : c.destWheel ? 'portal' : null;
       if (controlled(i) && !open) seat.cam.look(c.lookX, c.lookY);
       const f = seat.cam.forward();
@@ -850,13 +1144,16 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
           if (id) { addEffect(a.effects, id); sound.play('gulp'); say(i, `${ITEMS[id].name}: ${ITEMS[id].blurb}`); emit({ type: 'item', id }); } else say(i, `No ${ITEMS[a.inv.item].name} left`);
         }
         if (c.interact) {
-          if (a.riding >= 0) {
+          // Standing in a lift cabin, E calls up the floor picker; anywhere else it is for rides.
+          const stop = a.riding < 0 && !a.transit ? liftAt(stops, b.x, b.y, b.z) : null;
+          if (stop) { a.lift = openLift(stop.level, stops.length); a.wheel = null; sound.play('ui'); }
+          else if (a.riding >= 0) {
             const v = vehicles[a.riding]!;
             leave(i);
             if (!coop) for (const r of [...v.riders]) leave(r);
           } else {
             const vi = nearestVehicle(vehicles, b.x, b.y, b.z);
-            if (vi >= 0) board(i, vi);
+            if (vi >= 0) board(i, vi); else takeCar(i);
           }
         }
         if (a.riding < 0 && !a.transit && !a.wheel) {
@@ -873,8 +1170,15 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
 
       if (a.riding >= 0) {
         const v = vehicles[a.riding]!;
-        if (v.riders[0] === i && controlled(i)) drives[a.riding] = { mx: mine.mx, mz: mine.mz, throttle: c.moveY, steer: c.moveX, up: c.up, down: c.down, jump: c.jump, boost: c.sprint };
+        if (v.riders[0] === i && controlled(i)) drives[a.riding] = { mx: mine.mx, mz: mine.mz, throttle: c.moveY, steer: c.moveX, up: c.up, down: c.down, jump: c.jump, boost: c.sprint, lift: VEHICLES[v.kind].noseFly ? lookLift(c.moveY, seat.cam.pitch - 0.24) : 0 };
         if (v.riders[0] === i && controlled(i) && v.kind === 'saucer') beaming[a.riding] = c.fire;
+        if (v.riders[0] === i && controlled(i) && VEHICLES[v.kind].steers) {
+          if (c.fire && !hornHeld[i]) honk(v);
+          hornHeld[i] = c.fire;
+          // Hands off the mouse, the view swings round behind the car, as a chase camera does.
+          lookIdle[i] = Math.abs(c.lookX) + Math.abs(c.lookY) > 1e-4 ? 0 : lookIdle[i]! + DT;
+          if (lookIdle[i]! > 1 && v.speed > 2) { let d = v.yaw - seat.cam.yaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; seat.cam.yaw += d * Math.min(1, 2.2 * DT); }
+        }
         return;
       }
       if (a.transit && !a.transit.out) {
@@ -909,7 +1213,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       if (a.mod.stats.smash) {
         for (const blk of res.touched) {
           if (!blk.breakable || !index.has(blk)) continue;
-          index.remove(blk); worldMesh.hide(blk);
+          removeBlock(blk);
           fx.explode('prop', blk.x, blk.y, blk.z, blk.color, Math.max(0.5, Math.min(2, Math.max(blk.w, blk.h, blk.d) / 1.2)));
           blasts++;
           sound.play('smash');
@@ -924,11 +1228,29 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       if (!controlled(i)) {
         // A follower that got left far behind catches up off-screen.
         const lead = actors[active]!.p.body;
-        if (Math.hypot(lead.x - b.x, lead.z - b.z) > 30 || Math.abs(lead.y - b.y) > 14) { const h = heelSpot() ?? { x: lead.x - f.x * 2, z: lead.z - f.z * 2 }; b.x = h.x; b.z = h.z; b.y = lead.y + 0.5; b.vy = 0; }
+        const gap = Math.hypot(lead.x - b.x, lead.z - b.z), drop = Math.abs(lead.y - b.y);
+        if (gap > 30 || drop > 14) { const h = heelSpot() ?? { x: lead.x - f.x * 2, z: lead.z - f.z * 2 }; b.x = h.x; b.z = h.z; b.y = lead.y + 0.5; b.vy = 0; a.lag = 0; }
+        // It walks straight at its leader and knows no way round: kept away for a few seconds by a wall, a flight of
+        // stairs or a floor in between, it turns up beside them instead (out of the picture where it can).
+        a.lag = lead.grounded && (gap > 5.5 || drop > 1.5) ? a.lag + DT : gap < 3.5 && drop < 1 ? 0 : a.lag;
+        if (a.lag > 2.6) {
+          a.lag = 0;
+          let best: { x: number; z: number } | null = null, bestScore = -Infinity;
+          for (let k = 0; k < 12; k++) {
+            const ang = (k / 12) * Math.PI * 2, r = k % 2 ? 1.9 : 1.3, dx = Math.sin(ang), dz = Math.cos(ang), px = lead.x + dx * r, pz = lead.z + dz * r;
+            if (Math.abs(floorAt(px, pz, lead.y) - lead.y) > 0.4 || crowded(px, lead.y, pz, b.r + 0.08) || raycast(lead.x, lead.y + 0.9, lead.z, dx, 0, dz, r + 0.3, index)) continue;
+            // Behind the lens is best, off to the side next.
+            const score = -(dx * f.x + dz * f.z) + (k % 2 ? 0 : 0.2);
+            if (score > bestScore) { bestScore = score; best = { x: px, z: pz }; }
+          }
+          if (best) { fx.puff(b.x, b.y + b.h / 2, b.z, 0xd9d2c4, 0.6); b.x = best.x; b.z = best.z; b.y = lead.y + 0.05; b.vx = b.vy = b.vz = 0; }
+        }
       }
     });
 
     // Rides: driven ones follow their driver, the rest coast to a stop.
+    // (Twice a second the traffic is told which of them stand empty in the road, so it stops for them and goes round.)
+    if (stepNo++ % 30 === 0) traffic.setBlockers(vehicles.filter((v) => !v.riders.length && !VEHICLES[v.kind].flies && !inLimbo(v) && onRoad(v.body.x, v.body.z, 1)).map((v) => ({ x: v.body.x, z: v.body.z, yaw: v.yaw, len: VEHICLES[v.kind].len ?? v.body.r * 2, wide: VEHICLES[v.kind].wide ?? v.body.r * 2 })));
     vehicles.forEach((v, vi) => {
       const far = actors.every((a) => Math.hypot(a.p.body.x - v.body.x, a.p.body.z - v.body.z) > 150);
       if (far && !v.riders.length) return;
@@ -936,6 +1258,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         // Parked: it only needs a step while it is still rolling, or settling out of the air.
         const vb = v.body;
         beaming[vi] = false;
+        // Nobody stays inside a parked ride's box, however they got there (jumped at it, were put there, it rolled over them).
+        if (!far) standClear(vi, 0.12);
         if (vb.grounded && Math.abs(vb.vx) + Math.abs(vb.vz) < 0.02 && Math.abs(v.speed) < 0.02) return;
         unpark(vi);
         stepVehicle(v, null, DT, index, world.ground);
@@ -944,6 +1268,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       }
       stepVehicle(v, drives[vi]!, DT, index, world.ground);
       if (keepIn(v.body)) edge(v.riders[0]!);
+      rideFx(v, vi);
+      if (!v.riders.length) return; // it blew up under them
       vehicleCd[vi] = Math.max(0, vehicleCd[vi]! - DT);
       v.riders.forEach((r, seatNo) => {
         const b = actors[r]!.p.body;
@@ -953,7 +1279,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         const back = v.kind === 'glorp' ? (seatNo === 0 ? 0.2 : -0.6) : v.kind === 'broom' ? (seatNo === 0 ? 0.28 : -0.42) : v.kind === 'car' ? 0.1 : 0;
         b.x = v.body.x + Math.cos(v.yaw) * -side + Math.sin(v.yaw) * back;
         b.z = v.body.z + Math.sin(v.yaw) * side + Math.cos(v.yaw) * back;
-        b.y = v.body.y + VEHICLES[v.kind].seatY;
+        b.y = v.body.y + VEHICLES[v.kind].seatY + (VEHICLES[v.kind].flies ? Math.sin(v.pitch) * back : 0);
         b.vx = v.body.vx; b.vz = v.body.vz; b.vy = 0; b.grounded = true;
         actors[r]!.p.facing = v.yaw;
       });
@@ -963,7 +1289,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
 
     // Portals: both guns' pairs and every gate work for everyone on foot; pairs also swallow whatever is being driven.
     actors.forEach((a, i) => {
-      if (a.riding >= 0 || a.portalCd > 0 || a.transit) return;
+      if (a.riding >= 0 || a.portalCd > 0 || a.transit || a.lift?.phase === 'ride') return;
       const b = a.p.body;
       for (const o of actors) {
         const e = findEntry(o.pair, b);
@@ -1010,7 +1336,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         }
       });
       const hit = stepNpc(n, DT * worldSpeed, index, world.ground, rng, targets);
-      if (hit) {
+      if (hit && actors[hit.hit]!.lift?.phase !== 'ride') { // behind the lift's shut doors nobody is bitten
         const a = actors[hit.hit]!;
         a.p.health -= hit.damage * (has(a.effects, 'bulk') ? 0.4 : 1);
         seatOf(hit.hit).hud.flashHurt();
@@ -1116,11 +1442,13 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       const here = world.places.find((pl) => Math.hypot(pl.x - b.x, pl.z - b.z) < 14);
       if (here && a.place !== here.name) { a.place = here.name; if (controlled(i)) { say(i, here.name); emit({ type: 'place', name: here.name, shop: isShop(here) }); } } else if (!here && a.place && !world.places.some((pl) => pl.name === a.place && Math.hypot(pl.x - b.x, pl.z - b.z) < 30)) a.place = '';
       if (a.riding < 0 && !a.transit && keepIn(b)) edge(i);
-      const dim = dimensionAt(b.x, b.z)?.name ?? '';
+      // A floor of the bunker counts as a world of its own, like the pocket worlds (the lift announces it).
+      const deck = bunkerAt(b.x, b.z);
+      const dim = deck?.name ?? dimensionAt(b.x, b.z)?.name ?? '';
       if (dim !== a.dim) {
         const was = a.dim;
         a.dim = dim;
-        if (dim && controlled(i)) { say(i, `Welcome to the ${dim}. The teal gate leads home.`, 4); emit({ type: 'dimension', name: dim }); } else if (was && controlled(i)) emit({ type: 'home' });
+        if (deck) { /* nothing to say */ } else if (dim && controlled(i)) { say(i, `Welcome to the ${dim}. The teal gate leads home.`, 4); emit({ type: 'dimension', name: dim }); } else if (was && !dim && controlled(i) && DIMENSIONS.some((d) => d.name === was)) emit({ type: 'home' });
       }
       if (b.y < -60) respawn(i, 'The void spits you back out at the lab.');
     });
@@ -1141,13 +1469,17 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     endStep();
   };
   const beaming: boolean[] = vehicles.map(() => false);
+  const hornHeld = [false, false], lookIdle = [9, 9];
+  let stepNo = 0;
   /** One-shot presses and mouse travel are spent by the first step that sees them. */
   const endStep = (): void => { for (const s of seats) if (s.c) clearOneShots(s.c); };
 
   // --- Drawing -----------------------------------------------------------
   const moodFor = (a: Actor): Mood => {
+    const deck = BUNKER.floors.find((q) => q.name === a.dim);
+    if (deck) return deck.mood as Mood;
     if (a.dim === 'Candy Wasteland') return 'candy';
-    if (a.dim === 'Upside-Down Mall') return 'mall';
+    if (a.dim === 'Topsy-Turvy Mall') return 'mall';
     if (a.dim === 'Low-Gravity Moon') return 'moon';
     if (vehicles[a.riding]?.kind === 'saucer') return 'flight';
     const b = a.p.body;
@@ -1157,7 +1489,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   };
   /** The part of the map a point is in: a world's name, the nearest named place, or just the town. */
   const areaName = (x: number, z: number): string => {
-    const d = dimensionAt(x, z);
+    const d = bunkerAt(x, z) ?? dimensionAt(x, z);
     if (d) return d.name;
     let best = 'Wormhole Heights', bestD = 45;
     for (const pl of world.places) { const dd = Math.hypot(pl.x - x, pl.z - z); if (dd < bestD) { bestD = dd; best = pl.name; } }
@@ -1185,6 +1517,33 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     return at.roofed ? 52 : 120;
   };
   const inkHid: THREE.Object3D[] = [];
+  /**
+   * Draws a hero see-through (alpha under 1) or solid again. A rig's materials are made its own the first time, so no
+   * creature that shares them fades with it; while see-through the hero is left out of the outline pass.
+   */
+  const fadeMats = new WeakMap<THREE.Object3D, { mats: Set<THREE.Material>; alpha: number; held: THREE.Object3D | null }>();
+  const fade = (a: Actor, alpha: number): void => {
+    const root = a.rig.root;
+    let f = fadeMats.get(root);
+    if (!f) { if (alpha >= 1) return; fadeMats.set(root, (f = { mats: new Set(), alpha: 1, held: null })); }
+    if (f.mats.size === 0 || f.held !== a.held) {
+      // (Again when the weapon in hand changes: the new one has to thin out with its owner.)
+      const own = new Map<THREE.Material, THREE.Material>(), mats = f.mats, live = f.alpha < 1;
+      f.held = a.held;
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || Array.isArray(mesh.material) || mats.has(mesh.material) || mesh.material.transparent) return;
+        let m = own.get(mesh.material);
+        if (!m) { m = mesh.material.clone(); own.set(mesh.material, m); mats.add(m); if (live) { m.transparent = true; m.opacity = f!.alpha; } }
+        mesh.material = m;
+      });
+    }
+    if (Math.abs(f.alpha - alpha) < 0.01) return;
+    const was = f.alpha < 1, now = alpha < 1;
+    f.alpha = alpha;
+    root.userData.noInk = now;
+    for (const m of f.mats) { m.opacity = alpha; if (was !== now) { m.transparent = now; m.needsUpdate = true; } }
+  };
   const ndc = new THREE.Vector3();
   /** True if something solid stands between a camera and a point. */
   const walled = (e: THREE.Vector3, x: number, y: number, z: number): boolean => {
@@ -1208,7 +1567,10 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   const marksFor = (a: Actor): { name: string; bearing: number; dist: number }[] => {
     const b = a.p.body, out: { name: string; bearing: number; dist: number }[] = [];
     const mark = (name: string, x: number, z: number): void => { const dx = x - b.x, dz = z - b.z; out.push({ name, bearing: Math.atan2(dx, dz), dist: Math.hypot(dx, dz) }); };
-    const here = a.dim, inHere = (x: number, z: number): boolean => (dimensionAt(x, z)?.name ?? '') === here;
+    const here = a.dim, inHere = (x: number, z: number): boolean => ((bunkerAt(x, z) ?? dimensionAt(x, z))?.name ?? '') === here;
+    // The lift: the way out of a bunker floor, and in town the way down.
+    const lift = stops.find((st) => inHere(st.x, st.z));
+    if (lift) mark(here ? 'Lift' : 'Bunker lift', lift.x, lift.z);
     // Not the place they are standing in: that is no direction to go.
     if (!here) for (const pl of world.places) if (pl.name !== a.place) mark(pl.name, pl.x, pl.z);
     // The row of gates on the home lot is one landmark; a world's own gate is its way home.
@@ -1222,13 +1584,17 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
 
   const render = (_alpha: number, frameSeconds: number): void => {
     for (const s of seats) s.c = null;
+    const camEyes = (coop ? [0, 1] : [0]).map((si) => seats[si]!.cam.camera.position);
     actors.forEach((a) => {
       const rig = a.rig, b = a.p.body;
       const v = vehicles[a.riding];
       rig.root.position.set(b.x, b.y, b.z);
-      rig.root.rotation.y = a.p.facing;
+      // Astride something that flies, they bank and tip with it.
+      const tilt = v && VEHICLES[v.kind].flies ? (v.kind === 'saucer' ? 0.35 : 1) : 0;
+      rig.root.rotation.order = 'YXZ';
+      rig.root.rotation.set(v ? -v.pitch * tilt : 0, a.p.facing, v ? v.roll * tilt : 0);
       rig.body.scale.setScalar(a.mod.stats.scale);
-      animateCharacter(rig, a.p.walkPhase, v ? 0 : Math.hypot(b.vx, b.vz), !v && !b.grounded, time, { aim: v ? 0 : a.aim, pitch: a.aimPitch, recoil: a.recoil, swing: v ? 0 : a.swing });
+      animateCharacter(rig, a.p.walkPhase, v ? 0 : Math.hypot(b.vx, b.vz), !v && !b.grounded, time, { aim: v ? 0 : a.aim, pitch: a.aimPitch, recoil: a.recoil, swing: v ? 0 : a.swing, ride: v ? v.kind : null });
       // The weapon in hand follows the selection; it is drawn only while it is up or swinging, and always for the portal gun.
       if (rig.grip && (a.heldId !== a.inv.weapon || a.held?.parent !== rig.grip)) {
         a.held?.removeFromParent();
@@ -1243,12 +1609,9 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       rig.root.scale.setScalar(tr ? Math.max(0.04, k * k * (3 - 2 * k)) : 1);
       if (tr) { rig.root.rotation.y += (1 - k) * 9; rig.root.position.y += (1 - k) * b.h * 0.35; }
       if (v && v.kind !== 'board') {
-        // Sitting: the body's feet are at the seat, so the model drops by the length of its own legs (Mick's are twice Forty's).
-        const g = rig.fx?.gait, hip = g ? g.thigh + g.shin + g.ankle : 0.75, astride = v.kind === 'broom';
-        rig.legL.rotation.set(astride ? -0.55 : -1.45, 0, astride ? 0.3 : 0);
-        rig.legR.rotation.set(astride ? -0.55 : -1.45, 0, astride ? -0.3 : 0);
-        if (rig.fx) rig.fx.kneeL.rotation.x = rig.fx.kneeR.rotation.x = astride ? 1.25 : 1.4;
-        rig.root.position.y -= hip - (astride ? 0.14 : v.kind === 'glorp' ? 0.55 : 0.4);
+        // Sitting: the body's feet are at the seat, so the model drops by the length of its own legs (Bram's are twice Pip's).
+        // animateCharacter has already seated the limbs for this ride (the ride pose); rideDrop is how far down the seat is.
+        rig.root.position.y -= rideDrop(rig, v.kind);
       }
       // Brew makes you lean; turbo makes you blur forward.
       rig.body.rotation.z = Math.sin(time * 2.3) * 0.25 * strength(a.effects, 'brew');
@@ -1257,9 +1620,10 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     vehicles.forEach((v, i) => {
       const rig = vehicleRigs[i]!;
       const hover = v.kind === 'board' ? 0.12 + Math.sin(time * 4 + i) * 0.05 : v.kind === 'saucer' ? Math.sin(time * 2 + i) * 0.08 : 0;
-      rig.root.position.set(v.body.x, v.body.y + hover, v.body.z);
-      rig.root.rotation.set(0, v.yaw, v.kind === 'saucer' || v.kind === 'board' ? -Math.sin(time * 1.5) * 0.04 : 0);
-      for (const w of rig.spin) w.rotation.x = v.phase / 0.48;
+      const tilt = v.kind === 'saucer' ? 0.35 : 1;
+      rig.root.position.set(v.body.x, v.body.y + hover + v.bounce, v.body.z);
+      rig.root.rotation.set(-v.pitch * tilt, v.yaw, v.roll * tilt + (v.kind === 'saucer' || v.kind === 'board' ? -Math.sin(time * 1.5) * 0.04 : 0));
+      for (const w of rig.spin) w.rotation.x = v.phase / (VEHICLES[v.kind].road === undefined ? 0.48 : 0.34);
       animateVehicle(rig, time, v.speed);
       rig.legs.forEach((leg, k) => (leg.rotation.x = Math.sin(v.phase * 1.6 + (k % 2 ? Math.PI : 0) + Math.floor(k / 2)) * Math.min(0.8, v.speed / 6)));
       if (rig.beam) {
@@ -1271,8 +1635,11 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     });
     npcs.forEach((n, i) => {
       const rig = npcRigs[i]!;
-      rig.root.visible = !n.dead;
-      if (n.dead) return;
+      // Posed only where some camera can see them: there are hundreds, and nobody watches the far side of town.
+      let seen = false;
+      if (!n.dead) { const far = npcReach(n) * (lite ? 0.3 : 1) + 4; for (const e of camEyes) if (Math.hypot(n.body.x - e.x, n.body.z - e.z) < far) { seen = true; break; } }
+      rig.root.visible = seen;
+      if (!seen) return;
       rig.root.position.set(n.body.x, n.body.y, n.body.z);
       rig.root.rotation.y = n.facing;
       rig.inner.scale.setScalar(n.scale);
@@ -1313,18 +1680,31 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       frameCam(seat, ai, frameSeconds);
       seat.cam.camera.updateMatrixWorld();
       // Backed into a corner the lens ends up inside its own hero: leave them out of this view rather than look through a head.
-      actors.forEach((o, k) => { o.rig.root.visible = !(k === ai && !v && seat.cam.reach < 1.15 * Math.max(0.6, a.mod.stats.scale)); });
+      // (And nobody is seen through the roof of a closed car.)
+      const squeeze = seat.cam.reach / Math.max(0.6, a.mod.stats.scale);
+      actors.forEach((o, k) => { const ov = vehicles[o.riding]; o.rig.root.visible = !(k === ai && !v && squeeze < 0.8) && !(ov && VEHICLES[ov.kind].closed); });
+      // In a small room the lens cannot get back and its own hero would fill the picture: he thins out to a ghost of
+      // himself (no outline, the room seen through him) from two metres in, and is gone under 0.8.
+      fade(a, v ? 1 : Math.max(0.16, Math.min(1, (squeeze - 0.8) / 1.25)));
 
-      const dim = DIMENSIONS.find((d) => d.name === a.dim);
-      if (dim) { kit.sky.set(dim.sky); (scene.fog as THREE.Fog).color.set(dim.sky); kit.sun.intensity = 1.7; kit.hemi.intensity = 1.2; lampGlow.set(0); } else {
+      const dim = DIMENSIONS.find((d) => d.name === a.dim), deck = BUNKER.floors.find((q) => q.name === a.dim);
+      if (deck) {
+        // A bunker floor has no sky and no time of day: it is lit as its floor data says (world/bunker/layout.ts FloorLight).
+        const lt = deck.light;
+        kit.sky.set(lt.sky); (scene.fog as THREE.Fog).color.set(lt.sky);
+        kit.hemi.color.set(lt.ambient); kit.hemi.groundColor.set(lt.bounce); kit.hemi.intensity = lt.ambientK;
+        kit.sun.color.set(lt.key); kit.sun.intensity = lt.keyK; kit.sun.position.set(30, 80, 45);
+        lampGlow.set(0); windowGlow.set(0);
+      } else if (dim) { kit.sky.set(dim.sky); (scene.fog as THREE.Fog).color.set(dim.sky); kit.sun.color.set(0xffe9c4); kit.sun.position.set(40, 80, 30); kit.sun.intensity = 1.7; kit.hemi.color.set(0xcfe4f7); kit.hemi.groundColor.set(0x8a8478); kit.hemi.intensity = 1.2; lampGlow.set(0); windowGlow.set(0); } else {
         const dark = applyTimeOfDay(kit, dayTime);
-        lampGlow.set(dark);
+        lampGlow.set(dark); windowGlow.set(dark);
         // Under a roof the lights are on: whoever is indoors after dark sees the room, not a navy silhouette of it.
         const roofed = !!raycast(b.x, b.y + b.h + 0.05, b.z, 0, 1, 0, 14, index);
         const k = (indoorK[si] = Math.max(0, Math.min(1, indoorK[si]! + (roofed ? 1 : -1) * frameSeconds * 2.5))) * dark;
         if (k > 0.001) {
-          kit.hemi.intensity += (Math.max(kit.hemi.intensity, 1.25) - kit.hemi.intensity) * k;
-          kit.sun.intensity += (Math.max(kit.sun.intensity, 0.75) - kit.sun.intensity) * k;
+          // (Warm and a step under daylight, so the lamps' own pools carry the room and it does not look like noon.)
+          kit.hemi.intensity += (0.5 - kit.hemi.intensity) * k;
+          kit.sun.intensity += (0.3 - kit.sun.intensity) * k;
           kit.hemi.color.lerp(INDOOR_LIGHT, k * 0.85); kit.hemi.groundColor.lerp(INDOOR_BOUNCE, k * 0.85); kit.sun.color.lerp(INDOOR_LIGHT, k * 0.7);
         }
       }
@@ -1342,21 +1722,26 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
 
       // Far-off creatures, rides, pickups, furniture and clutter are not worth drawing (much nearer without a graphics card).
       const cp = seat.cam.camera.position;
-      const reach = lite ? 0.3 : 1;
-      worldMesh.cull(cp);
+      // Two views are each half as wide and cost a frame each: both see a little less far.
+      const reach = lite ? 0.3 : coop ? 0.8 : 1, nearK = lite ? 0.4 : coop ? 0.82 : 1;
+      worldMesh.cull(cp, nearK);
       npcs.forEach((n, k) => { npcRigs[k]!.root.visible = !n.dead && Math.hypot(n.body.x - cp.x, n.body.z - cp.z) < npcReach(n) * reach; });
+      // The scene's world matrices are ours to keep (scene.matrixWorldAutoUpdate is off): three would walk every bone of
+      // every creature in town for each of a frame's three or four passes. Once a view, and only what that view shows.
       vehicles.forEach((vh, k) => { vehicleRigs[k]!.root.visible = Math.hypot(vh.body.x - cp.x, vh.body.z - cp.z) < (VEHICLES[vh.kind].flies ? 220 : 150) * reach; });
       for (const pk of pickups) if (pk.mesh.visible && Math.hypot(pk.x - cp.x, pk.z - cp.z) > 90 * reach) pk.mesh.visible = false;
       const x0 = coop ? (si * w) / 2 : 0, vw = coop ? w / 2 : w;
       // The outline pass draws the scene again: leave out what is too far for its line to show (clutter and furniture
       // past two thirds of their reach, creatures and pickups past 50 m), and put it back for the next view.
       ink.trim = (on) => {
-        worldMesh.cull(cp, on ? 0.66 : 1);
+        worldMesh.cull(cp, on ? 0.66 * nearK : nearK);
         if (on) {
-          npcs.forEach((n, k) => { const r = npcRigs[k]!.root; if (r.visible && n.pose !== 'fly' && Math.hypot(n.body.x - cp.x, n.body.z - cp.z) > 50) { r.visible = false; inkHid.push(r); } });
+          npcs.forEach((n, k) => { const r = npcRigs[k]!.root; if (r.visible && n.pose !== 'fly' && Math.hypot(n.body.x - cp.x, n.body.z - cp.z) > 38) { r.visible = false; inkHid.push(r); } });
           for (const pk of pickups) if (pk.mesh.visible && Math.hypot(pk.x - cp.x, pk.z - cp.z) > 40) { pk.mesh.visible = false; inkHid.push(pk.mesh); }
         } else { for (const o of inkHid) o.visible = true; inkHid.length = 0; }
       };
+      for (const o of scene.children) if (o.visible && o !== worldMesh.group) o.updateMatrixWorld();
+      boneStamp.n++;
       ink.render(scene, seat.cam.camera, x0, 0, vw, h);
 
       // Signs over every open door and standing gate, saying where it leads.
@@ -1366,9 +1751,13 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       const m = MISSIONS[mission.index];
       const sb = currentBeat(story);
       const storyLine = sb && 'goal' in sb ? `<b>Story · ${CHAPTERS[story.chapter]!.title}</b><br>${inKeys(si, sb.goal)}${sb.count > 1 ? ` (${story.progress}/${sb.count})` : ''}<br>` : '';
-      const wh = a.wheel;
-      seat.hud.wheel(wh ? (wh.kind === 'weapon' ? weaponEntries(a) : destEntries(ai)) : null, wh?.sel ?? -1, wh?.kind ?? 'weapon');
+      const wh = a.wheel, lf = a.lift;
+      if (lf?.phase === 'pick') seat.hud.wheel(stops.map((st) => ({ id: st.icon, name: st.level ? `${st.label} ${st.name.replace(/^The /, '')}` : st.name, blurb: st.level === lf.from ? 'You are here' : st.blurb, color: st.color, owned: true })), lf.sel, 'lift');
+      else seat.hud.wheel(wh ? (wh.kind === 'weapon' ? weaponEntries(a) : destEntries(ai)) : null, wh?.sel ?? -1, wh?.kind ?? 'weapon');
+      if (lf?.phase === 'ride') { const rv = rideView(lf), st = stops[rv.level]!; seat.hud.lift({ doors: rv.doors, label: st.label, name: st.name, dir: rv.dir, moving: rv.moving, color: st.color }); } else seat.hud.lift(null);
+      const inLift = a.riding < 0 && !lf && !!liftAt(stops, b.x, b.y, b.z);
       const near = a.riding < 0 ? nearestVehicle(vehicles, b.x, b.y, b.z) : -1;
+      const street = a.riding < 0 && near < 0 && !lf && !inLift ? streetCar(b) : null;
       const gate = a.riding < 0 ? gates.find((g) => Math.hypot(g.x - b.x, g.z - b.z) < 4.5 && Math.abs(g.y - b.y) < 4) : undefined;
       const dest = findDestination(dests, a.dest);
       seat.hud.update({
@@ -1377,24 +1766,26 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         // Prompts are written with player one's keys; the HUD redraws them for a gamepad (pad) or for player two's keys (hints).
         hints: keysOf(si) === KEYS_P2 ? { use: KEYS_P2.use, item: KEYS_P2.item, weapon: KEYS_P2.weapon, dial: KEYS_P2.dest, ride: KEYS_P2.ride } : undefined,
         kit: `${ITEMS[a.inv.item].name} ×${a.inv.items[a.inv.item]}<br>${WEAPONS[a.inv.weapon].name}${a.inv.weapon === 'portal' ? `<br><small>dial: ${dest.name}</small>` : ''}`,
-        prompt: v ? (VEHICLES[v.kind].flies ? `E: get off · Space: up · C: down${v.kind === 'saucer' ? ' · F: hold for the beam' : ''}` : 'E: get off') : near >= 0 ? `E: ride ${VEHICLES[vehicles[near]!.kind].label}` : gate ? `Walk in: ${gate.name}` : '',
+        prompt: lf ? '' : inLift ? 'E: take the lift' : v ? (VEHICLES[v.kind].flies ? `E: get off · Space: up · C: down${v.kind === 'saucer' ? ' · F: hold for the beam' : ''}` : VEHICLES[v.kind].steers ? 'E: get out · Space: handbrake · F: horn' : 'E: get off') : near >= 0 ? `E: ride ${VEHICLES[vehicles[near]!.kind].label}` : street ? (street.dead ? 'No wheels: scrap' : `E: take ${VEHICLES[street.kind].label}`) : gate ? `Walk in: ${gate.name}` : '',
         weaponId: a.inv.weapon, itemId: a.inv.item, itemCount: a.inv.items[a.inv.item], destination: dest.id, pad: seat.pad,
         compass: { yaw: seat.cam.yaw, marks: marksFor(a) },
       });
       seat.hud.trip({ drops: strength(a.effects, 'drops'), leaf: strength(a.effects, 'leaf'), brew, turbo: strength(a.effects, 'turbo') }, time);
     });
-    actors.forEach((o) => (o.rig.root.visible = true));
+    actors.forEach((o) => { o.rig.root.visible = true; fade(o, 1); });
 
     shell.setHelp(!coop && time < 60);
     const lead = actors[coop ? 0 : active]!;
     sound.setMood(moodFor(lead));
     sound.setTrip(strength(lead.effects, 'leaf'), Math.max(strength(lead.effects, 'brew'), strength(lead.effects, 'drops')));
     const lv = vehicles[lead.riding];
-    sound.engine(lv ? lv.kind : null, lv ? Math.min(1, Math.hypot(lv.body.vx, lv.body.vz) / VEHICLES[lv.kind].maxSpeed) : 0);
-    minimap.canvas.style.display = lead.dim ? 'none' : '';
-    if (!lead.dim) {
-      minimap.draw(lead.p.body.x, lead.p.body.z, seats[0]!.cam.yaw, [
-        ...vehicles.map((v) => ({ x: v.body.x, z: v.body.z, color: v.kind === 'saucer' ? '#b8f24a' : '#ffffff', r: 5 })),
+    sound.engine(lv ? VEHICLES[lv.kind].engine ?? lv.kind : null, lv ? Math.min(1, Math.hypot(lv.body.vx, lv.body.vz) / VEHICLES[lv.kind].maxSpeed) : 0);
+    // The map is of the town: it shows while somebody being played is there, centred on them, and not over the lift's picker or doors.
+    const mapFor = (coop ? actors : [lead]).find((a) => !a.dim && !a.lift), mapSeat = mapFor ? seatOf(actors.indexOf(mapFor)) : seats[0]!;
+    minimap.canvas.style.display = mapFor ? '' : 'none';
+    if (mapFor) {
+      minimap.draw(mapFor.p.body.x, mapFor.p.body.z, mapSeat.cam.yaw, [
+        ...vehicles.filter((v) => !inLimbo(v)).map((v) => ({ x: v.body.x, z: v.body.z, color: v.kind === 'saucer' ? '#b8f24a' : '#ffffff', r: 5 })),
         ...npcs.filter((n) => !n.dead && NPC_SPEC[n.kind].hostile).map((n) => ({ x: n.body.x, z: n.body.z, color: '#e5484d', r: 4 })),
         ...actors.map((a, i) => ({ x: a.p.body.x, z: a.p.body.z, color: i === 0 ? '#ff8a3d' : '#23b5af', r: 8 })),
       ]);
@@ -1415,6 +1806,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   resize();
   syncPlayers();
 
+  const cost = { acc: 0, step: 0, render: 0, frame: 0 };
   // For browser tests: a peek at the simulation, and a way to skip long walks.
   (window as unknown as { __wh: unknown }).__wh = {
     get active() { return actors[active]!.p.id; },
@@ -1422,7 +1814,11 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     get mission() { return mission.index; },
     /** Time of day, 0 to 1 (midnight is 0): tests set it to look at the night. */
     get time() { return dayTime; },
+    /** Simulation steps so far (60 a second of game time): browser tests hold keys by this, not by the wall clock. */
+    get steps() { return stepNo; },
     set time(t: number) { dayTime = ((t % 1) + 1) % 1; },
+    /** Milliseconds per drawn frame, smoothed: the simulation steps, the drawing (script side only), and frame to frame. */
+    get cost() { return { step: +cost.step.toFixed(2), render: +cost.render.toFixed(2), frame: +cost.frame.toFixed(2) }; },
     get draw() { return { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls, views: coop ? 2 : 1, lite }; },
     get story() { return { ...story }; },
     give(id: WeaponId) { for (const a of actors) grantWeapon(a.inv, id); selectWeapon(actors[active]!.inv, id); },
@@ -1437,6 +1833,13 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     coopOn(on: boolean) { if (on !== coop) setCoop(on); },
     /** One shot from the active player, as if the trigger had been pulled. */
     fire() { pull(active, false); },
+    /** The bunker: every floor with its origin and where its lift cabin is, and the garage end of the lift. */
+    get floors() { return BUNKER.floors.map((f) => { const st = stops[f.id]!; return { id: f.id, label: f.label, name: f.name, x: f.x, y: f.y, z: f.z, h: f.h, lift: { x: st.x, y: st.y, z: st.z, yaw: st.yaw } }; }); },
+    get garageLift() { const st = stops[0]!; return { x: st.x, y: st.y, z: st.z, yaw: st.yaw }; },
+    /** Puts the active hero (and the companion) in the lift at floor id (0 is the garage), as a ride would. */
+    goFloor(id: number) { if (stops[id]) { actors[active]!.lift = null; arriveLift(active, id); } },
+    /** What the lift is doing for each hero: null, the picker ('pick', with the level lit) or a ride. */
+    get lifts() { return actors.map((a) => a.lift && { phase: a.lift.phase, from: a.lift.from, sel: a.lift.sel, shown: a.lift.shown }); },
     get gates() { return gates.map((g) => ({ name: g.name, x: g.x, y: g.y, z: g.z })); },
     /** Each player's open portal ends (null where one is not open) and what the sign over each says. */
     get ends() { return actors.map((a) => ({ a: a.pair.a && { x: a.pair.a.x, y: a.pair.a.y, z: a.pair.a.z, label: endLabel(a, 'a') }, b: a.pair.b && { x: a.pair.b.x, y: a.pair.b.y, z: a.pair.b.z, label: endLabel(a, 'b') } })); },
@@ -1446,10 +1849,21 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     get shots() { return shots.map((s) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z })); },
     /** How many explosions there have been, and where every ride and front door is. */
     get blasts() { return blasts; },
+    /** How many windows light up after dark. */
+    get litWindows() { return windowGlow.count; },
+    /** How many pieces of indoor furniture have a shade patch under them. */
+    get floorShades() { return floorShade.count; },
     /** The scene itself, for poking at from the console. */
     scene,
     get camera() { return seats[0]!.cam.camera; },
-    get rides() { return vehicles.map((v) => ({ kind: v.kind, x: v.body.x, y: v.body.y, z: v.body.z })); },
+    get rides() { return vehicles.filter((v) => !inLimbo(v)).map((v) => ({ kind: v.kind, x: v.body.x, y: v.body.y, z: v.body.z, yaw: v.yaw, speed: v.speed, health: v.health, riders: v.riders.length })); },
+    /** The cars driving about (by id), the parked ones that can be driven off, and what the nearest car to player i would be called. */
+    get cars() { return traffic.cars(); },
+    get parkedCars() { return [...parkedByBody.values()].filter((p) => p.runs).map((p) => ({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, kind: p.kind })); },
+    streetCar(i: number) { const c = streetCar(actors[i]!.p.body); return c && { kind: c.kind, parked: !!c.parked, id: c.id }; },
+    /** Named places (town, castle) and the pocket worlds, for getting about in tests. */
+    get places() { return world.places.map((p) => ({ name: p.name, x: p.x, y: p.y ?? world.ground(p.x, p.z), z: p.z })); },
+    get worlds() { return DIMENSIONS.map((d) => ({ name: d.name, x: d.x, z: d.z, half: d.half })); },
     get doors() { return world.doors.map((d) => ({ name: d.name ?? '', x: d.x, z: d.z, yaw: d.yaw })); },
     get homes() { return world.homes.map((d) => ({ x: d.x, z: d.z, yaw: d.yaw })); },
     /** Outdoor seats (benches, mostly): where they are and which way they face. */
@@ -1475,5 +1889,13 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   };
 
   // Without a graphics card frames are slow: let the simulation catch up further so the game keeps real time.
-  createFixedLoop({ step, render, dt: DT, maxFrameSeconds: lite ? 0.6 : 0.1 }).start();
+  createFixedLoop({
+    step: () => { const t = performance.now(); step(); cost.acc += performance.now() - t; },
+    render: (alpha, frameSeconds) => {
+      const t = performance.now();
+      render(alpha, frameSeconds);
+      cost.step += (cost.acc - cost.step) * 0.1; cost.render += (performance.now() - t - cost.render) * 0.1; cost.frame += (frameSeconds * 1000 - cost.frame) * 0.1; cost.acc = 0;
+    },
+    dt: DT, maxFrameSeconds: lite ? 0.6 : 0.1,
+  }).start();
 }

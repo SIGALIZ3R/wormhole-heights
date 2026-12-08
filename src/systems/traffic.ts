@@ -4,8 +4,8 @@ import { DAY_LENGTH } from '../render/daynight';
 import { TRAFFIC_KINDS, buildTrafficCar, type VehicleRig } from '../render/props';
 import type { WeaponId } from '../sim/inventory';
 import { onRoad } from '../sim/life';
-import { hurtNpc, type Npc } from '../sim/npc';
-import { ROADS, Traffic, buildLanes, type Car, type CarSpec } from '../sim/traffic';
+import { hurtNpc, steerNpc, type Npc } from '../sim/npc';
+import { ROADS, Traffic, buildLanes, type Blocker, type Car, type CarSpec } from '../sim/traffic';
 import type { Block } from '../world/blocks';
 import { C } from '../world/palette';
 import type { GameCtx, System } from './system';
@@ -14,7 +14,32 @@ import type { GameCtx, System } from './system';
  * Cars, vans, taxis and buses on the streets. src/sim/traffic.ts does the driving; this file gives each car a model, an
  * invisible block in the collision index (so heroes bump into it, stand on it and can shoot it), smoke when it is hurt
  * and a bang when it is finished, and tells the drivers who is on foot in the road.
+ *
+ * Any of them can be taken (TrafficSystem.near and take): the car leaves the lanes where it stands, its driver climbs out
+ * and legs it, and game.ts gives the hero a car of their own with the same model, paint and dents. A fresh one joins the
+ * traffic out of sight a little later. Cars the heroes leave standing in the road are `blockers`: drivers stop for them
+ * and edge round.
  */
+
+/** A car taken out of the traffic, as the game needs it to build the hero's own. */
+export interface TakenCar { kind: number; color: number; x: number; y: number; z: number; yaw: number; health: number }
+
+export interface TrafficSystem extends System {
+  /** The id of the car on the road nearest (x, y, z), its box no farther than `reach` away; -1 if there is none. */
+  near(x: number, y: number, z: number, reach?: number): number;
+  /** Which model car `id` is: its place in TRAFFIC_KINDS. */
+  kindOf(id: number): number;
+  /** Takes car `id` off the road for a hero. Null if it is not there to take. */
+  take(id: number): TakenCar | null;
+  /** Cars standing in the road that are not ours (what the heroes left there). Replace the list whenever it changes. */
+  setBlockers(list: readonly Blocker[]): void;
+  /** Something heavy ran into one of our cars at `impact` m/s: true if `block` is ours. */
+  bump(block: Block, impact: number): boolean;
+  /** Every car on the road right now, for tests. */
+  cars(): { id: number; kind: number; x: number; z: number; yaw: number; v: number; len: number; wide: number }[];
+}
+
+const PROTESTS = ['"Hey! That is my car!"', '"I just had it washed!"', '"Thief! THIEF!"', '"Mind the clutch, at least!"', '"Not again..."', '"My sandwiches are in there!"'];
 
 /** Cars this far from every hero stand still and are not drawn. */
 const REACH = 220;
@@ -50,7 +75,7 @@ function beamTexture(): THREE.Texture | null {
   return t;
 }
 
-export function createTraffic(ctx: GameCtx): System {
+export function createTraffic(ctx: GameCtx): TrafficSystem {
   const { scene, index, world, fx } = ctx;
   const stops = world.stalls.filter((s) => (s.name ?? '').startsWith('Bus stop'));
   const sim = new Traffic(buildLanes(ROADS, stops), new Rng(ctx.rng.int(1, 0x7fffffff)));
@@ -136,8 +161,70 @@ export function createTraffic(ctx: GameCtx): System {
     }
   }
 
+  let blockers: readonly Blocker[] = [];
+  /** Drivers who were turned out of their cars: they run for a few seconds, then belong to the pavement. A handful at most. */
+  const drivers: { n: Npc; t: number }[] = [];
+  function turnOut(car: Car, y: number): void {
+    const fxx = Math.sin(car.yaw), fzz = Math.cos(car.yaw);
+    // Out of the left-hand door (traffic keeps right), then away from the car and back the way it came.
+    const dx = car.x + fzz * (car.spec.wide / 2 + 0.75), dz = car.z - fxx * (car.spec.wide / 2 + 0.75);
+    let d = drivers.length < 8 ? null : drivers.reduce((a, b) => (a.t > b.t ? a : b));
+    const heroes = ctx.heroes();
+    if (d && heroes.some((h) => Math.hypot(h.x - d!.n.body.x, h.z - d!.n.body.z) < 70)) return; // every one of them is still in sight: this car drove itself
+    if (!d) { d = { n: ctx.spawnNpc('human', dx, dz, ctx.rng.pick(PAINT)), t: 0 }; drivers.push(d); }
+    const n = d.n, b = n.body;
+    b.x = dx; b.z = dz; b.y = y + 0.1; b.vx = b.vy = b.vz = 0;
+    n.dead = false; n.health = 40; n.busy = true; n.wait = 0; n.facing = Math.atan2(fzz, -fxx);
+    steerNpc(n, dx + fzz * 9 - fxx * 16, dz - fxx * 9 - fzz * 16, 2.5, 'panic');
+    d.t = 0;
+    ctx.say(car.spec.bus ? '"This is not your stop!"' : ctx.rng.pick(PROTESTS), 3);
+    ctx.play('scream');
+  }
+
   return {
+    near(x: number, y: number, z: number, reach = 2.6): number {
+      let best = -1, bestD = reach;
+      for (const d of drawn) {
+        const { car } = d;
+        // Only a car that has stopped (for the hero in the road, a queue, a red light) can be got into: nobody boards one going past.
+        if (car.gone > 0 || !d.filed || Math.abs(d.y - y) > 2.5 || Math.abs(car.v) > 1.2) continue;
+        const dist = Math.hypot(Math.max(0, Math.abs(x - car.x) - d.block.w / 2), Math.max(0, Math.abs(z - car.z) - d.block.d / 2));
+        if (dist < bestD) { bestD = dist; best = car.id; }
+      }
+      return best;
+    },
+    kindOf: (id: number): number => drawn[id]?.car.kind ?? 0,
+    take(id: number): TakenCar | null {
+      const d = drawn[id];
+      if (!d || d.car.gone > 0) return null;
+      const { car } = d, out: TakenCar = { kind: car.kind, color: car.color, x: car.x, y: d.y, z: car.z, yaw: car.yaw, health: car.health };
+      if (!sim.take(car)) return null;
+      unfile(d);
+      d.rig.root.visible = false;
+      turnOut(car, d.y);
+      bangs.push({ x: car.x, y: d.y + 1, z: car.z, loud: 9, steps: 2 });
+      return out;
+    },
+    setBlockers(list: readonly Blocker[]): void { blockers = list; },
+    bump(block: Block, impact: number): boolean {
+      const d = byBlock.get(block);
+      if (!d) return false;
+      if (d.car.gone > 0 || impact < 3) return true;
+      bangs.push({ x: d.car.x, y: d.y + 1, z: d.car.z, loud: 14, steps: 2 });
+      // Stopped dead for a moment (the driver is checking the paint), and the worse for it.
+      d.car.frozen = Math.max(d.car.frozen, 1.2);
+      if (sim.hurt(d.car, (impact - 3) * 2.4)) destroy(d);
+      return true;
+    },
+    cars: () => drawn.filter((d) => d.car.gone <= 0).map((d) => ({ id: d.car.id, kind: d.car.kind, x: d.car.x, z: d.car.z, yaw: d.car.yaw, v: d.car.v, len: d.car.spec.len, wide: d.car.spec.wide })),
+
     step(dt: number): void {
+      for (let i = drivers.length - 1; i >= 0; i--) {
+        const d = drivers[i]!;
+        d.t += dt;
+        // Far enough: they stop running and are one more person in town, at home where they ended up.
+        if (d.n.busy && (d.t > 9 || !d.n.going)) { d.n.busy = false; d.n.going = false; d.n.homeX = d.n.body.x; d.n.homeZ = d.n.body.z; d.n.tx = d.n.homeX; d.n.tz = d.n.homeZ; d.n.pose = 'idle'; }
+      }
       dayTime = (dayTime + dt / DAY_LENGTH) % 1;
       dark = 1 - Math.max(0, Math.min(1, Math.sin((dayTime - 0.25) * Math.PI * 2) * 2.2 + 0.35));
       for (let i = bangs.length - 1; i >= 0; i--) { const b = bangs[i]!; ctx.noises.push({ x: b.x, y: b.y, z: b.z, loud: b.loud }); if (--b.steps <= 0) bangs.splice(i, 1); }
@@ -147,7 +234,7 @@ export function createTraffic(ctx: GameCtx): System {
         for (const n of ctx.npcs) if (!n.dead && !n.lifted && onRoad(n.body.x, n.body.z, 1.2, ROADS)) walkers.push(n);
       }
       const heroes = ctx.heroes();
-      for (const ev of sim.step(dt, heroes, walkers, REACH)) {
+      for (const ev of sim.step(dt, heroes, walkers, REACH, blockers)) {
         if (ev.type === 'honk') ctx.play('honk');
         else { const d = drawn[ev.car.id]!; d.y = roadY(ev.car.x, ev.car.z); d.pitch = d.roll = d.dive = 0; d.yawWas = ev.car.yaw; d.smoke = 0; }
       }

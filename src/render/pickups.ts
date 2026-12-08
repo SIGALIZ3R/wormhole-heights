@@ -27,7 +27,7 @@ function straw(y: number, color: number): THREE.Mesh {
 }
 
 const BUILD: Record<ItemId, (g: THREE.Group, c: number) => void> = {
-  // Space Brew: a stoneware mug with a head on it.
+  // Moon Malt: a stoneware mug with a head on it.
   brew: (g, c) => {
     g.add(tube(0.15, 0.13, 0.3, c, 0.15), tube(0.155, 0.155, 0.04, tint(c, 0.75), 0.04), tube(0.155, 0.155, 0.03, tint(c, 0.75), 0.26));
     const handle = mesh(new THREE.TorusGeometry(0.085, 0.026, 6, 12, Math.PI), tint(c, 0.8), 0.14, 0.16, 0);
@@ -97,7 +97,7 @@ function bake(key: string, make: () => THREE.Object3D): THREE.Mesh {
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      const g = m.geometry.clone().applyMatrix4(m.matrixWorld).toNonIndexed(), c = (m.material as THREE.MeshToonMaterial).color, count = g.getAttribute('position').count;
+      const placed = m.geometry.clone().applyMatrix4(m.matrixWorld), g = placed.index ? placed.toNonIndexed() : placed, c = (m.material as THREE.MeshToonMaterial).color, count = g.getAttribute('position').count;
       const rgb = new Float32Array(count * 3);
       for (let i = 0; i < count; i++) c.toArray(rgb, i * 3);
       g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));

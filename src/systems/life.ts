@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../core/rng';
 import { DAY_LENGTH } from '../render/daynight';
-import { NPC_VARIANTS } from '../render/props';
-import { toon, toonInstanced } from '../render/toon';
+import { NPC_VARIANTS, animateAnimal, buildAnimal, flockBird, type AnimalRig } from '../render/props';
 import { Crowd, buildWalkGraph, healGraph, onRoad, spawnPoints, standable, townWeight, type EmoteKind, type WalkGraph } from '../sim/life';
+import { ANIMAL_SPEC, animalPhaseRate, type AnimalKind } from '../sim/npc';
 import type { Block } from '../world/blocks';
 import { STREETS } from '../world/kit';
 import { C } from '../world/palette';
@@ -72,40 +71,19 @@ interface Bird {
 interface Flock { x: number; z: number; y: number; birds: Bird[]; calm: number; first: number }
 
 interface Pet {
-  kind: 'cat' | 'dog';
-  root: THREE.Group; body: THREE.Object3D; legsA: THREE.Object3D; legsB: THREE.Object3D; tail: THREE.Object3D;
-  /** Length and depth of the trunk and the height of its middle: for folding it down onto its haunches. */
-  L: number; H: number; hy: number;
+  kind: AnimalKind;
+  rig: AnimalRig;
   x: number; z: number; y: number; yaw: number;
-  /** Graph node it is at, and the one it is walking to (-1: staying put). */
+  /** Graph node it is at, and the one it is walking to (-1: staying put). Pavement animals only. */
   at: number; to: number;
+  /** Animals of the grass and the water keep within `roam` metres of (hx, hz) and head for (tx, tz). */
+  field: boolean; water: boolean; hx: number; hz: number; roam: number; tx: number; tz: number;
   mode: 'walk' | 'sit' | 'run';
   t: number; phase: number; speed: number;
 }
 
-const bx = (w: number, h: number, d: number, x = 0, y = 0, z = 0): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-
-/** A cat or a dog in four meshes: the body, the two diagonal pairs of legs (which is all a trot is) and the tail. Nose to +z. */
-function buildPet(kind: 'cat' | 'dog', color: number): Pick<Pet, 'root' | 'body' | 'legsA' | 'legsB' | 'tail' | 'L' | 'H' | 'hy'> {
-  const root = new THREE.Group(), mat = toon(color), dog = kind === 'dog';
-  const L = dog ? 0.62 : 0.44, H = dog ? 0.24 : 0.17, W = dog ? 0.24 : 0.17, leg = dog ? 0.3 : 0.17, hy = leg + H / 2;
-  const head = dog ? 0.24 : 0.19, hz = L / 2 + head * 0.3, hyy = hy + H * 0.45;
-  const parts = [
-    new THREE.CapsuleGeometry(W / 2, L - W, 3, 8).rotateX(Math.PI / 2).translate(0, hy, 0),
-    new THREE.SphereGeometry(head / 2, 10, 8).translate(0, hyy, hz),
-    // Muzzle, and ears: floppy on the dog, pointed on the cat.
-    bx(head * 0.5, head * 0.36, head * 0.45, 0, hyy - head * 0.14, hz + head * 0.42),
-    ...[-1, 1].map((s) => (dog ? bx(0.05, 0.15, 0.1, s * head * 0.5, hyy + 0.0, hz - 0.02) : new THREE.ConeGeometry(0.045, 0.1, 4).translate(s * head * 0.28, hyy + head * 0.52, hz - 0.01))),
-  ];
-  const body = new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!, mat);
-  const pair = (sign: number): THREE.Mesh => new THREE.Mesh(mergeGeometries([bx(0.07, leg, 0.07, sign * W * 0.32, leg / 2, L * 0.34), bx(0.07, leg, 0.07, -sign * W * 0.32, leg / 2, -L * 0.34)])!, mat);
-  const legsA = pair(1), legsB = pair(-1);
-  const tail = new THREE.Mesh(dog ? bx(0.05, 0.05, 0.26, 0, 0, -0.13) : bx(0.045, 0.045, 0.36, 0, 0, -0.18), mat);
-  tail.position.set(0, hy + H * 0.3, -L / 2 + 0.02);
-  root.add(body, legsA, legsB, tail);
-  root.visible = false;
-  return { root, body, legsA, legsB, tail, L, H, hy };
-}
+/** The park's duck pond (src/world/town.ts): an ellipse of ankle-deep water with a bridge across the middle. */
+const POND = { x: 26, z: -106, rx: 7.4, rz: 4.7, y: 0.1 };
 
 export function createLife(ctx: GameCtx): System {
   const { scene, world, index } = ctx, rng = new Rng(ctx.rng.int(1, 0x7fffffff));
@@ -246,15 +224,10 @@ export function createLife(ctx: GameCtx): System {
   }
   let birdCount = 0;
   for (const f of flocks) { f.first = birdCount; birdCount += f.birds.length; }
-  const birdBody = new THREE.InstancedMesh(
-    mergeGeometries([
-      new THREE.SphereGeometry(0.085, 8, 6).scale(0.85, 0.85, 1.35).translate(0, 0.1, 0),
-      new THREE.SphereGeometry(0.05, 7, 5).translate(0, 0.2, 0.09),
-      new THREE.ConeGeometry(0.018, 0.05, 4).rotateX(Math.PI / 2).translate(0, 0.195, 0.155),
-      bx(0.07, 0.012, 0.1, 0, 0.09, -0.15),
-    ].map((p) => (p.index ? p.toNonIndexed() : p)))!, toonInstanced(), Math.max(1, birdCount));
-  // A wing is a flat blade hinged at the shoulder (the origin), reaching out along +x.
-  const birdWing = new THREE.InstancedMesh(bx(0.17, 0.012, 0.11, 0.085, 0, 0), toonInstanced(), Math.max(1, birdCount * 2));
+  // One body and two wings a bird, all of a flock's birds in two draw calls. A wing is hinged at its origin, reaching along +x.
+  const fb = flockBird();
+  const birdBody = new THREE.InstancedMesh(fb.body, fb.material, Math.max(1, birdCount));
+  const birdWing = new THREE.InstancedMesh(fb.wing, fb.material, Math.max(1, birdCount * 2));
   const GREYS = [0x8d96a3, 0x767e8c, 0xa7aeb8, 0xd9d6cf, 0x6b6470];
   {
     const col = new THREE.Color();
@@ -285,17 +258,47 @@ export function createLife(ctx: GameCtx): System {
 
   // --- Cats and dogs ---------------------------------------------------------------------------------------------------
   const pets: Pet[] = [];
+  const addPet = (kind: AnimalKind, x: number, z: number, more: Partial<Pet> = {}): void => {
+    const spec = ANIMAL_SPEC[kind], rig = buildAnimal(kind, rng.pick(spec.coats), rng.int(0, spec.variants - 1), ctx.lite);
+    rig.root.visible = false;
+    rig.root.name = `animal:${kind}`;
+    rig.root.position.set(x, more.y ?? world.ground(x, z), z);
+    scene.add(rig.root);
+    pets.push({ kind, rig, x, z, y: world.ground(x, z), yaw: rng.range(0, TAU), at: -1, to: -1, field: false, water: false, hx: x, hz: z, roam: 0, tx: x, tz: z, mode: 'sit', t: rng.range(0, 6), phase: 0, speed: 0, ...more });
+  };
   {
-    const starts = spawnPoints(graph, rng, ctx.lite ? 3 : 9);
-    const coats = { cat: [0x2c2b36, 0xe9a45c, 0xf3efe5, 0x8d8d92], dog: [0xb98a5a, 0x6e4b2e, 0xf1e3c4, 0x3d3a40] };
-    starts.forEach(([x, z], i) => {
-      const kind = i % 2 ? 'dog' : 'cat', at = graph.nearest(x, z);
-      if (at < 0) return;
-      const built = buildPet(kind, rng.pick(coats[kind]));
-      scene.add(built.root);
-      pets.push({ kind, ...built, x: graph.nodes[at]!.x, z: graph.nodes[at]!.z, y: 0, yaw: rng.range(0, TAU), at, to: -1, mode: 'sit', t: rng.range(0, 6), phase: 0, speed: 0 });
+    // On the pavements: cats and dogs, and the odd pet the visitors brought with them.
+    const cast: AnimalKind[] = ['cat', 'dog', 'cat', 'dog', 'snorf', 'dog', 'cat', 'wobbit', 'dog', 'cat', 'dog'];
+    spawnPoints(graph, rng, ctx.lite ? 3 : cast.length).forEach(([x, z], i) => {
+      const at = graph.nearest(x, z);
+      if (at >= 0) addPet(cast[i % cast.length]!, graph.nodes[at]!.x, graph.nodes[at]!.z, { at });
     });
+    // On the grass of the park: squirrels and rabbits, each with a patch of its own.
+    const park = world.places.find((p) => p.name === 'Park') ?? { x: -5, z: -110 }, want = ctx.lite ? 2 : 7;
+    for (let tries = 0, n = 0; n < want && tries < want * 14; tries++) {
+      const x = park.x + rng.range(-40, 40), z = park.z + rng.range(-32, 32);
+      if (onRoad(x, z, 3) || !clear(x, z) || Math.hypot((x - POND.x) / (POND.rx + 1.5), (z - POND.z) / (POND.rz + 1.5)) < 1) continue;
+      addPet(n % 2 ? 'rabbit' : 'squirrel', x, z, { field: true, roam: 7 });
+      n++;
+    }
+    // On the duck pond: ducks.
+    for (let i = 0; i < (ctx.lite ? 2 : 5); i++) {
+      const a = rng.range(0, TAU), r = Math.sqrt(rng.next()) * 0.8;
+      addPet('duck', POND.x + Math.cos(a) * POND.rx * r, POND.z + Math.sin(a) * POND.rz * r, { field: true, water: true, y: POND.y });
+    }
   }
+  /** Somewhere else for an animal of the grass or the water to go: in its patch, on clear ground (or on the pond), away from (fx, fz) if given. */
+  const fieldTarget = (p: Pet, fx?: number, fz?: number): void => {
+    for (let i = 0; i < 8; i++) {
+      let x: number, z: number;
+      if (p.water) { const a = rng.range(0, TAU), r = Math.sqrt(rng.next()) * 0.82; x = POND.x + Math.cos(a) * POND.rx * r; z = POND.z + Math.sin(a) * POND.rz * r; if (Math.abs(x - POND.x) < 1.4) continue; if ((x - POND.x) * (p.x - POND.x) < 0) continue; }
+      else { const a = rng.range(0, TAU), r = rng.range(1.5, p.roam); x = p.hx + Math.sin(a) * r; z = p.hz + Math.cos(a) * r; if (!clear(x, z) || onRoad(x, z, 2)) continue; }
+      if (fx !== undefined && fz !== undefined && Math.hypot(x - fx, z - fz) < Math.hypot(p.x - fx, p.z - fz) && i < 7) continue;
+      p.tx = x; p.tz = z;
+      return;
+    }
+    p.tx = p.x; p.tz = p.z;
+  };
 
   // --- Butterflies -----------------------------------------------------------------------------------------------------
   // In the park and wherever else is green and open; each one loops about a point of its own.
@@ -333,7 +336,7 @@ export function createLife(ctx: GameCtx): System {
 
   return {
     step(dt: number): void {
-      dayTime = (dayTime + dt / DAY_LENGTH) % 1;
+      dayTime = ctx.dayTime ? ctx.dayTime() : (dayTime + dt / DAY_LENGTH) % 1;
       dark = 1 - Math.max(0, Math.min(1, Math.sin((dayTime - 0.25) * Math.PI * 2) * 2.2 + 0.35));
       heroes = ctx.heroes();
       // Cars: which blocks they are is looked up now and then; how fast they go, every step.
@@ -401,7 +404,24 @@ export function createLife(ctx: GameCtx): System {
         let near = Infinity;
         for (const h of heroes) near = Math.min(near, Math.hypot(h.x - p.x, h.z - p.z));
         if (near > 160) continue;
-        for (const s of startled) if (p.mode !== 'run' && Math.hypot(s.x - p.x, s.z - p.z) < s.loud * 0.9) { p.mode = 'run'; p.t = rng.range(4, 7); p.to = nextNode(p, s.x, s.z); }
+        for (const s of startled) if (p.mode !== 'run' && Math.hypot(s.x - p.x, s.z - p.z) < s.loud * 0.9) { p.mode = 'run'; p.t = rng.range(4, 7); if (p.field) fieldTarget(p, s.x, s.z); else p.to = nextNode(p, s.x, s.z); }
+        if (p.field) {
+          // Grass and water: a potter from spot to spot inside its own patch, and away from anybody who comes close.
+          const spec = ANIMAL_SPEC[p.kind];
+          let who: Hero | undefined;
+          for (const h of heroes) if (Math.hypot(h.x - p.x, h.z - p.z) < (p.water ? 2.5 : 4) && Math.abs(h.y - p.y) < 3) who = h;
+          if (who && p.mode !== 'run') { p.mode = 'run'; p.t = rng.range(1.5, 3); fieldTarget(p, who.x, who.z); }
+          p.t -= dt;
+          if (p.mode === 'sit') { p.speed = 0; if (p.t <= 0) { p.mode = 'walk'; p.t = rng.range(4, 10); fieldTarget(p); } continue; }
+          const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+          if (d < 0.2 || p.t <= 0) { p.mode = 'sit'; p.t = p.water ? rng.range(2, 7) : rng.range(4, 14); continue; }
+          p.speed = p.mode === 'run' ? spec.run : spec.walk;
+          const stepLen = Math.min(d, p.speed * dt);
+          p.x += (dx / d) * stepLen; p.z += (dz / d) * stepLen;
+          p.yaw += wrap(Math.atan2(dx, dz) - p.yaw) * Math.min(1, dt * 7);
+          p.phase += stepLen * animalPhaseRate(p.kind, p.mode === 'run');
+          continue;
+        }
         // A cat does not care to be walked up to.
         if (p.kind === 'cat' && p.mode === 'sit' && near < 1.6) { const h = heroes[0]; p.mode = 'run'; p.t = 2.2; p.to = nextNode(p, h?.x, h?.z); }
         p.t -= dt;
@@ -413,7 +433,7 @@ export function createLife(ctx: GameCtx): System {
         const T = graph.nodes[p.to];
         if (!T) { p.mode = 'sit'; p.t = rng.range(3, 9); continue; }
         const dx = T.x - p.x, dz = T.z - p.z, d = Math.hypot(dx, dz);
-        p.speed = p.mode === 'run' ? (p.kind === 'cat' ? 6.2 : 5.4) : p.kind === 'cat' ? 1.05 : 1.7;
+        p.speed = p.mode === 'run' ? ANIMAL_SPEC[p.kind].run : ANIMAL_SPEC[p.kind].walk;
         if (d < 0.25) {
           const was = p.at;
           p.at = p.to;
@@ -427,7 +447,7 @@ export function createLife(ctx: GameCtx): System {
         const stepLen = Math.min(d, p.speed * dt);
         p.x += (dx / d) * stepLen; p.z += (dz / d) * stepLen;
         p.yaw += wrap(Math.atan2(dx, dz) - p.yaw) * Math.min(1, dt * 9);
-        p.phase += stepLen * (p.kind === 'cat' ? 9 : 6.5);
+        p.phase += stepLen * animalPhaseRate(p.kind, p.mode === 'run');
       }
     },
 
@@ -490,27 +510,16 @@ export function createLife(ctx: GameCtx): System {
         birdBody.instanceMatrix.needsUpdate = true; birdWing.instanceMatrix.needsUpdate = true;
       }
 
-      // Cats and dogs.
+      // Cats, dogs and the rest: the animator does the gait, the bob, the sitting down and what to do with a quiet minute.
       for (const p of pets) {
-        const seen = eyeDist(p.x, p.z) < PET_REACH;
-        p.root.visible = seen;
+        const seen = eyeDist(p.x, p.z) < (ANIMAL_SPEC[p.kind].h < 0.4 ? PET_REACH * 0.6 : PET_REACH);
+        p.rig.root.visible = seen;
         if (!seen) continue;
-        const y = floorY(p.x, p.z);
+        const y = p.water ? POND.y : floorY(p.x, p.z);
         p.y += (y - p.y) * 0.3;
-        const sit = p.mode === 'sit', swing = Math.sin(p.phase) * (p.mode === 'run' ? 0.11 : 0.06) * (p.speed > 0 ? 1 : 0);
-        p.root.position.set(p.x, p.y + (p.mode === 'run' ? Math.abs(Math.sin(p.phase)) * 0.05 : 0), p.z);
-        p.root.rotation.y = p.yaw;
-        // Sitting: the trunk tips back until the rump is on the ground, the front legs stay where they were.
-        const tip = sit ? (p.kind === 'cat' ? -0.55 : -0.42) : 0, sn = Math.sin(tip), cs = Math.cos(tip);
-        p.body.rotation.x += (tip - p.body.rotation.x) * 0.2;
-        const rumpY = sit ? p.H / 2 + 0.03 - (p.hy * cs + (p.L / 2) * sn) : 0, rumpZ = sit ? -p.L / 2 - (p.hy * sn - (p.L / 2) * cs) : 0;
-        p.body.position.y += (rumpY - p.body.position.y) * 0.2; p.body.position.z += (rumpZ - p.body.position.z) * 0.2;
-        p.legsA.position.z = swing; p.legsB.position.z = -swing;
-        p.legsA.position.y = Math.max(0, swing) * 0.4; p.legsB.position.y = Math.max(0, -swing) * 0.4;
-        p.tail.position.y = sit ? p.H / 2 + 0.04 : p.hy + p.H * 0.3;
-        // A dog's tail is up and going; a cat's is up when it walks, laid out behind when it sits, and only ever twitches.
-        if (p.kind === 'dog') { p.tail.rotation.x = sit ? 0.15 : 0.75; p.tail.rotation.y = Math.sin(time * (sit ? 9 : 13)) * 0.6; }
-        else { p.tail.rotation.x = sit ? 0.05 : 1.15; p.tail.rotation.y = Math.sin(time * 1.3 + p.x) * (sit ? 0.5 : 0.2); }
+        p.rig.root.position.set(p.x, p.y, p.z);
+        p.rig.root.rotation.y = p.yaw;
+        animateAnimal(p.rig, p.water ? 'swim' : p.mode === 'sit' ? 'rest' : p.mode, p.phase, time);
       }
 
       // Butterflies: out by day, each on a wobbling loop, wings clapping.

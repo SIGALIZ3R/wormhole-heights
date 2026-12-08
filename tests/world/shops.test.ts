@@ -5,7 +5,7 @@ import { BlockIndex, type Block } from '../../src/world/blocks';
 import { STREETS, at } from '../../src/world/kit';
 import { HALL_SITE, MOTEL_SITE, SHOP_KINDS, communityHall, downtown, motel, previewShop, thresholds, type Lot } from '../../src/world/shops';
 
-/** The body the job names: Mick, 0.30 m round the middle and 1.95 m tall. */
+/** The body the job names: Bram, 0.30 m round the middle and 1.95 m tall. */
 const R = 0.3, TALL = 1.95, CELL = 0.25, BUDGET = 14_000;
 
 const town = downtown(new Rng(1));
@@ -174,7 +174,7 @@ describe('downtown', () => {
     for (const kind of SHOP_KINDS) {
       const blocks = previewShop(kind);
       expect(blocks.length, kind).toBeGreaterThan(100);
-      expect(blocks.length, kind).toBeLessThan(800);
+      expect(blocks.length, kind).toBeLessThan(1100); // the motel: eighteen furnished rooms and their finish
       expect(blocks.filter((b) => b.inside).length, `${kind} fittings`).toBeGreaterThan(40);
       for (const b of blocks) expect(Number.isFinite(b.x + b.y + b.z) && b.w > 0 && b.h > 0 && b.d > 0, `${kind} block`).toBe(true);
     }

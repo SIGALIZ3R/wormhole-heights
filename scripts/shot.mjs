@@ -11,7 +11,7 @@
  * It starts its own Vite server on a free port and its own Chrome, so any number can run side by side.
  *
  * PREVIEW QUERIES (show=...)
- *   show=character  id=mick|forty|both  pose=idle|walk|run|jump|aim|swing  outfit=<name>  weapon=<WeaponId>  glow=<hex>
+ *   show=character  id=bram|pip|both  pose=idle|walk|run|jump|aim|swing  outfit=<name>  weapon=<WeaponId>  glow=<hex>
  *                   phase=<radians>  speed=<m/s>  aimpitch=<degrees up>  recoil=0..1  swing=0..1
  *                   body=1 draws the collision box the simulation uses for that hero
  *   show=npc        kind=human|alien|robot|slug|wizard  variant=<n>  color=<hex>  pose=idle|walk|talk|sit|panic|...
@@ -30,7 +30,7 @@
  *                     collide=1: collision view, every solid block as its plain bounding box, ghosts gone
  *                     cull=1: hide interiors beyond 70 m and street clutter beyond 130 m of the camera, as the game
  *                             does (the viewer shows everything by default)
- *                     ref=x,y,z: the two heroes' collision boxes standing there, for scale (pink Mick, yellow Forty)
+ *                     ref=x,y,z: the two heroes' collision boxes standing there, for scale (pink Bram, yellow Pip)
  *                     ground=0: no ground mesh.  pad=<fraction>: how far the ground reaches past the blocks
  *   show=fx         kind=explode:<robot|human|slug|alien|wizard|car|rocket|prop>|impact|hit|muzzle|portal|puff
  *                   t=<seconds after the trigger, default 0.25>  color=<hex>  scale=<n>  weapon=<WeaponId>  size=<m framed>
@@ -99,7 +99,7 @@ const rest = [];
 }
 // "<query>" out.png [w h]; the query may be left out (a lone .png is the output).
 if (rest.length && /\.png$/i.test(rest[0]) && !/[=&]/.test(rest[0])) rest.unshift('');
-if (rest.length < 2) usage('give a query and an output file: node scripts/shot.mjs "show=character&id=mick" /abs/out.png');
+if (rest.length < 2) usage('give a query and an output file: node scripts/shot.mjs "show=character&id=bram" /abs/out.png');
 // A leading ? is fine; a # (bg=#fff) would start the fragment and cut the query short.
 const clean = (query) => String(query).trim().replace(/^[?&]+/, '').replace(/#/g, '%23').replace(/\s/g, '%20');
 const shots = [{ query: clean(rest[0]), out: resolve(rest[1]) }, ...opt.also.map((s) => ({ query: clean(s.query), out: resolve(s.out) }))];

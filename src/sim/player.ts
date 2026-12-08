@@ -1,7 +1,7 @@
 import { moveBody, type Body, type GroundFn, type MoveResult } from './collide';
 import type { BlockIndex } from '../world/blocks';
 
-export type CharacterId = 'mick' | 'forty';
+export type CharacterId = 'bram' | 'pip';
 
 /** What a character wants to do this step, already in world space. */
 export interface Intent {
@@ -25,24 +25,24 @@ export interface Stats {
 }
 
 export const BASE_STATS: Record<CharacterId, Stats> = {
-  // Mick covers ground on long legs; Forty is lighter on his feet and a touch quicker, and springs a little higher for his size.
-  mick: { speed: 6.0, jump: 8.2, gravity: 22, scale: 1, wobble: 0, smash: false, airJumps: 1 },
-  forty: { speed: 6.3, jump: 8.6, gravity: 22, scale: 1, wobble: 0, smash: false, airJumps: 1 },
+  // Bram covers ground on long legs; Pip is lighter on his feet and a touch quicker, and springs a little higher for his size.
+  bram: { speed: 6.0, jump: 8.2, gravity: 22, scale: 1, wobble: 0, smash: false, airJumps: 1 },
+  pip: { speed: 6.3, jump: 8.6, gravity: 22, scale: 1, wobble: 0, smash: false, airJumps: 1 },
 };
 
-/** Collision boxes: Mick is a tall thin professor, Forty a small kid (big head, so nearly as wide). */
+/** Collision boxes: Bram is a tall thin professor, Pip a small kid (big head, so nearly as wide). */
 export const BODY_SIZE: Record<CharacterId, { r: number; h: number }> = {
-  mick: { r: 0.3, h: 1.95 },
-  forty: { r: 0.27, h: 1.25 },
+  bram: { r: 0.3, h: 1.95 },
+  pip: { r: 0.27, h: 1.25 },
 };
 
 /**
  * Walk cycle length in metres (two steps): [standing start, gain per m/s walking, speed where the run begins,
- * extra gain per m/s above it, longest]. Mick strides, Forty scurries.
+ * extra gain per m/s above it, longest]. Bram strides, Pip scurries.
  */
 const STRIDE: Record<CharacterId, [number, number, number, number, number]> = {
-  mick: [0.8, 0.2, 3, 0.38, 4.2],
-  forty: [0.4, 0.14, 2.5, 0.26, 2.6],
+  bram: [0.8, 0.2, 3, 0.38, 4.2],
+  pip: [0.4, 0.14, 2.5, 0.26, 2.6],
 };
 
 /** Ground covered by one full walk cycle at `speed`: steps lengthen as the pace picks up, and more once running. The animation plants feet by it. */

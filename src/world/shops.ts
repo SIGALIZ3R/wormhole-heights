@@ -1,6 +1,6 @@
 import { Rng } from '../core/rng';
 import { wall, type Block, type Gap, type Shape } from './blocks';
-import { CAR_COLORS, G, P, at, car, lamp, letters, spot, tree, type Place, type Q, type Spot } from './kit';
+import { CAR_COLORS, G, NEAR, P, at, bush, car, flowers, lamp, letters, shade, spot, tree, type Place, type Q, type Spot } from './kit';
 import { groundHeight } from './terrain';
 import { C } from './palette';
 
@@ -270,6 +270,8 @@ class Biz {
   readonly nooks: Nook[] = [];
   /** Clear height of the ground floor; the roof surface; the level of the upper floor (0 without one). */
   H = 3.3; top = 0; up = 0;
+  /** What shell() was asked for: backsAndSides() dresses the other three walls from it. */
+  spec: Sh | null = null;
   /** Inner faces of the left, right and back walls. */
   readonly L: number; readonly R: number; readonly B: number;
 
@@ -297,6 +299,7 @@ class Biz {
   /** Floor, walls with their openings dressed, the floor above if there is one, roof, parapet, awning and sign. */
   shell(r: Rng, s: Sh): this {
     const { w, d, o } = this, H = (this.H = s.H ?? 3.3), U = s.up ?? 0, y1 = F + H, top = (this.top = y1 + 0.25 + (U ? U + 0.25 : 0));
+    this.spec = s;
     const trim = s.trim ?? C.trim, leaf = s.leaf ?? C.woodDark, full = top - 0.25 - F, wins = s.wins ?? [], ph = s.parapet ?? 0.9;
     this.up = U ? y1 + 0.25 : 0;
     o.push(P(0, 0, -d / 2, w, F, d, C.concrete), P(0, F, -d / 2, w - 2 * T, 0.02, d - 2 * T, s.floor ?? C.floorTile, IG));
@@ -336,6 +339,48 @@ class Biz {
     return this;
   }
 
+  /**
+   * The finish indoors, on the ground floor's side and back walls: a skirting board, a cornice, and high up, over the heads of the
+   * shelves, what shopkeepers hang there: framed pictures, a lit sign, a clock, bunting, a shelf of trophies. A mat inside each door.
+   * Call it when the shop is fitted out; nothing here is collided with.
+   */
+  trimmings(r: Rng): this {
+    const s = this.spec;
+    if (!s) return this;
+    const { L, R, B, H, o } = this, paint = s.inner ?? s.wall, skirt = shade(paint, -0.28), ART = [C.wallTeal, C.tangerine, C.wallPink, C.wallBlue, C.yellow, C.wallSage, K.lilac, C.roofRed] as const;
+    const walls: { alongX: boolean; face: number; n: number; a: number; b: number; holes: Hole[] }[] = [
+      { alongX: false, face: L, n: 1, a: B, b: -T, holes: s.left ?? [] }, { alongX: false, face: R, n: -1, a: B, b: -T, holes: s.right ?? [] }, { alongX: true, face: B, n: 1, a: L, b: R, holes: s.back ?? [] },
+    ];
+    for (const wl of walls) {
+      const on = (t: number, y0: number, len: number, h: number, proud: number, color: number, extra: X = IG, thick = Math.max(proud - 0.02, 0.02)): Block =>
+        wl.alongX ? P(t, F + y0, wl.face + wl.n * (proud - thick / 2), len, h, thick, color, extra) : P(wl.face + wl.n * (proud - thick / 2), F + y0, t, thick, h, len, color, extra);
+      const near = (t: number, pad: number): boolean => wl.holes.some((g) => Math.abs(t - g.x) < g.w / 2 + pad);
+      let from = wl.a;
+      for (const g of [...wl.holes].filter((k) => !k.sill).sort((p, q) => p.x - q.x)) { // the skirting stops at doorways
+        if (g.x - g.w / 2 - 0.1 - from > 0.2) o.push(on((from + g.x - g.w / 2 - 0.1) / 2, 0, g.x - g.w / 2 - 0.1 - from, 0.13, 0.045, skirt));
+        from = g.x + g.w / 2 + 0.1;
+      }
+      if (wl.b - from > 0.2) o.push(on((from + wl.b) / 2, 0, wl.b - from, 0.13, 0.045, skirt));
+      o.push(on((wl.a + wl.b) / 2, H - 0.11, wl.b - wl.a, 0.11, 0.07, C.trim));
+      const n = Math.floor((wl.b - wl.a) / 2.7), yb = H - 1.02;
+      for (let i = 0; i < n; i++) {
+        const t = wl.a + ((i + 0.5) * (wl.b - wl.a)) / n + r.range(-0.3, 0.3), kind = r.int(0, 5);
+        if (near(t, 1)) continue;
+        if (kind <= 1) o.push(on(t, yb, 0.92, 0.66, 0.05, kind ? C.woodDark : K.brass), on(t, yb + 0.07, 0.78, 0.52, 0.06, r.pick(ART)), on(t - 0.12, yb + 0.14, 0.34, 0.2, 0.065, r.pick(ART)), on(t + 0.2, yb + 0.34, 0.2, 0.16, 0.065, C.trim, sh('sphere', IG)));
+        else if (kind === 2) o.push(on(t, yb + 0.12, 1.4, 0.44, 0.05, K.ink), on(t - 0.28, yb + 0.26, 0.6, 0.16, 0.06, r.pick([C.lamp, C.pink, C.portal, C.tangerine]), IL), on(t + 0.38, yb + 0.26, 0.34, 0.16, 0.06, C.lamp, IL));
+        else if (kind === 3) o.push(on(t, yb + 0.08, 0.56, 0.56, 0.06, K.ink, sh('sphere', IG)), on(t, yb + 0.12, 0.48, 0.48, 0.07, C.trim, sh('sphere', IG)), on(t, yb + 0.35, 0.035, 0.19, 0.08, K.ink), on(t + 0.07, yb + 0.34, 0.16, 0.035, 0.08, K.ink));
+        else if (kind === 4) {
+          o.push(on(t, yb + 0.62, 1.9, 0.02, 0.04, K.ink));
+          for (let k = 0; k < 6; k++) o.push(on(t - 0.8 + k * 0.32, yb + 0.36 + (k % 2) * 0.03, 0.22, 0.25, 0.04, TOYS[(k * 3 + i) % TOYS.length]!));
+        } else {
+          o.push(on(t, yb + 0.1, 1.2, 0.05, 0.24, C.wood, IG, 0.22), on(t - 0.4, yb + 0.15, 0.16, 0.3, 0.2, K.brass, sh('cyl', IG), 0.16), on(t, yb + 0.15, 0.22, 0.22, 0.22, r.pick(ART), sh('sphere', IG), 0.2), on(t + 0.38, yb + 0.15, 0.14, 0.36, 0.18, r.pick(BOTTLES), sh('cyl', IG), 0.14));
+        }
+      }
+    }
+    for (const g of s.doors) o.push(P(g.x, F + 0.002, -T - 0.55, Math.min(g.w, 1.8) * 0.85, 0.016, 0.75, shade(s.leaf ?? C.woodDark, -0.1), IG));
+    return this;
+  }
+
   /** A flight up to the floor above along a side wall, climbing towards the back from z, with a glass balustrade round its well. */
   stair(side: 1 | -1, z: number, color: number = C.wood, run = 0.55): this {
     const len = reach(this.up - F, run), edge = side > 0 ? this.R - 1.4 : this.L + 1.4, mid = side > 0 ? this.R - 0.7 : this.L + 0.7;
@@ -364,6 +409,101 @@ class Biz {
     for (let i = 0; i < n; i++) this.o.push(...roofKit(r, this.w - 0.6, this.d - keep, this.top).map((k) => ((k.z -= (this.d + keep) / 2), k)));
     return this;
   }
+}
+
+/**
+ * What a business shows the alley. The side and back walls of a shell are bare; wherever one of them is open to view (`open` says
+ * so for a point just outside the wall, in the shop's own frame) this gives it a darker base course, courses of brick or board,
+ * pilasters with a band under the roof, and bay by bay a high window, a vent and its conduit, bills pasted up, a meter box or a
+ * humming air conditioner; a downpipe at the end of each stretch, and on a back wall with no door of its own a service door
+ * under a lamp. All of it is paint a hand's breadth deep at most below head height: nothing here is collided with.
+ */
+function backsAndSides(biz: Biz, r: Rng, open: (lx: number, lz: number) => boolean): Block[] {
+  const s = biz.spec, o: Block[] = [];
+  if (!s) return o;
+  const { w, d } = biz, wc = s.wall, brick = wc === C.wallBrick, dark = shade(wc, -0.2), line = shade(wc, brick ? 0.2 : -0.09), pil = shade(wc, -0.1), trim = s.trim ?? C.trim, roofY = biz.top - 0.25;
+  const POSTER = [C.red, C.yellow, C.teal, C.tangerine, C.pink, C.trim, C.violet, C.lime];
+  const sides: { alongX: boolean; face: number; n: number; a: number; b: number; holes: Hole[] }[] = [
+    { alongX: false, face: -w / 2, n: -1, a: -d, b: 0, holes: s.left ?? [] }, { alongX: false, face: w / 2, n: 1, a: -d, b: 0, holes: s.right ?? [] }, { alongX: true, face: -d, n: -1, a: -w / 2, b: w / 2, holes: s.back ?? [] },
+  ];
+  for (const sd of sides) {
+    /** A flat piece on this wall: centred t along it, y0 its underside, its outer face `proud` of the wall. */
+    const on = (t: number, y0: number, len: number, h: number, proud: number, color: number, extra: X = DG, thick = Math.max(proud, 0.05)): Block =>
+      sd.alongX ? P(t, y0, sd.face + sd.n * (proud - thick / 2), len, h, thick, color, extra) : P(sd.face + sd.n * (proud - thick / 2), y0, t, thick, h, len, color, extra);
+    const seen = (t: number): boolean => (sd.alongX ? open(t, sd.face + sd.n * 0.7) : open(sd.face + sd.n * 0.7, t));
+    /** True if an opening (with its casing) comes within t0..t1, at height y if one is given. */
+    const holed = (t0: number, t1: number, y?: number): boolean => sd.holes.some((h) => t1 > h.x - h.w / 2 - 0.3 && t0 < h.x + h.w / 2 + 0.3 && (y === undefined || (y > F + (h.sill ?? 0) - 0.2 && y < F + (h.top ?? (h.sill ? 2.7 : 2.5)) + 0.25)));
+    /** Lays a horizontal piece from t0 to t1, leaving out the openings at that height. */
+    const band = (t0: number, t1: number, y0: number, h: number, proud: number, color: number, thick?: number, flags: X = DG): void => {
+      let from = t0;
+      for (const g of [...sd.holes].sort((p, q) => p.x - q.x)) {
+        const lo = g.x - g.w / 2 - 0.2, hi = g.x + g.w / 2 + 0.2;
+        if (hi < t0 || lo > t1 || y0 + h < F + (g.sill ?? 0) - 0.15 || y0 > F + (g.top ?? (g.sill ? 2.7 : 2.5)) + 0.2) continue;
+        if (lo - from > 0.15) o.push(on((from + lo) / 2, y0, lo - from, h, proud, color, flags, thick));
+        from = Math.max(from, hi);
+      }
+      if (t1 - from > 0.15) o.push(on((from + t1) / 2, y0, t1 - from, h, proud, color, flags, thick));
+    };
+    // The stretches of this wall that can be seen.
+    const runs: [number, number][] = [];
+    for (let t = sd.a + 0.25; t < sd.b; t += 0.5) {
+      if (!seen(t)) continue;
+      const last = runs[runs.length - 1];
+      if (last && t - last[1] < 0.3) last[1] = t + 0.25; else runs.push([t - 0.25, t + 0.25]);
+    }
+    for (const [p, q] of runs) {
+      if (q - p < 1.6) continue;
+      band(p, q, F, 0.5, 0.035, dark);
+      band(p, q, roofY - 0.18, 0.18, 0.045, trim);
+      if (biz.up) band(p, q, biz.up - 0.25, 0.22, 0.04, trim);
+      for (let y = F + 0.5 + (brick ? 0.46 : 0.62); y < roofY - 0.3; y += brick ? 0.46 : 0.62) band(p, q, y, 0.04, 0.002, line, 0.06, NEAR);
+      const n = Math.max(1, Math.round((q - p) / 4.4)), step = (q - p - 0.5) / n, posts: number[] = [];
+      for (let i = 0; i <= n; i++) {
+        const t = p + 0.25 + i * step;
+        posts.push(t);
+        if (holed(t - 0.25, t + 0.25)) continue;
+        o.push(on(t, F, 0.42, roofY - F, 0.07, pil, DG, 0.1), on(t, roofY - 0.22, 0.54, 0.22, 0.1, trim, DG, 0.1), on(t, F, 0.54, 0.56, 0.1, dark, DG, 0.1));
+      }
+      let door = sd.alongX && !sd.holes.length && q - p > 4;
+      for (let i = 0; i < n; i++) {
+        const u = posts[i]! + 0.3, v = posts[i + 1]! - 0.3, m = (u + v) / 2, bw = v - u, y = F;
+        if (biz.up && bw > 1.5 && !holed(u, v)) { // the floor above: a window in every bay, some of them lit
+          const lit = r.next() < 0.25, ww = Math.min(1.3, bw - 0.3), yu = biz.up + 0.95;
+          o.push(on(m, yu - 0.08, ww + 0.2, 1.36, 0.03, trim), on(m, yu, ww, 1.2, 0.045, lit ? C.lamp : C.glassDark, lit ? DL : DG), on(m, yu, 0.06, 1.2, 0.055, trim), on(m, yu + 0.62, ww, 0.05, 0.055, trim), on(m, yu - 0.15, ww + 0.3, 0.07, 0.1, trim, DG, 0.1));
+        }
+        if (bw < 1.1 || holed(u, v)) continue;
+        if (door) { // the service door, its step and its lamp
+          door = false;
+          o.push(on(m, y, 1.3, 2.26, 0.035, trim), on(m, y, 1.06, 2.12, 0.05, s.leaf ?? C.woodDark), on(m + 0.38, y + 1, 0.08, 0.08, 0.085, K.brass), on(m, y + 1.2, 0.6, 0.5, 0.058, shade(s.leaf ?? C.woodDark, -0.2)), on(m, y + 2.42, 0.32, 0.2, 0.2, C.lamp, DL, 0.2), on(m, y + 2.62, 0.4, 0.05, 0.26, C.metalDark, DG, 0.26));
+          o.push(sd.alongX ? P(m, 0, sd.face + sd.n * 0.42, 1.5, F - 0.04, 0.8, C.concrete, DG) : P(sd.face + sd.n * 0.42, 0, m, 0.8, F - 0.04, 1.5, C.concrete, DG));
+          continue;
+        }
+        const pick = r.int(0, 6);
+        if (pick <= 1 && bw > 1.5) { // a high window, barred
+          const lit = r.next() < 0.3, ww = Math.min(1.5, bw - 0.3), yw = y + 1.95;
+          o.push(on(m, yw - 0.08, ww + 0.2, 0.9, 0.03, trim), on(m, yw, ww, 0.74, 0.045, lit ? C.lamp : C.glassDark, lit ? DL : DG), on(m, yw - 0.15, ww + 0.3, 0.07, 0.1, trim, DG, 0.1));
+          for (let k = 1; k < 4; k++) o.push(on(m - ww / 2 + (ww * k) / 4, yw, 0.04, 0.74, 0.06, C.metalDark));
+        } else if (pick === 2) { // a louvred vent and the conduit that feeds something indoors
+          o.push(on(m, y + 2.1, 0.74, 0.54, 0.04, C.metalDark), on(m, y + 2.14, 0.64, 0.46, 0.05, C.metal), on(m + 0.7, y, 0.07, roofY - y, 0.07, C.metalDark, DG, 0.07), on(m + 0.7, y + 1.2, 0.2, 0.26, 0.1, C.metal, DG, 0.1));
+          for (let k = 0; k < 4; k++) o.push(on(m, y + 2.19 + k * 0.105, 0.64, 0.03, 0.062, C.metalDark));
+        } else if (pick === 3) { // bills pasted up, some over others
+          for (let k = 0; k < 3; k++) {
+            const c = r.pick(POSTER), px = m - 0.6 + k * 0.58 + r.range(-0.08, 0.08), py = y + 1.05 + r.range(0, 0.35), ph = r.range(0.6, 0.85);
+            if (px - 0.26 < u || px + 0.26 > v) continue;
+            o.push(on(px, py, 0.5, ph, 0.008 + k * 0.003, c, DG, 0.05), on(px, py + ph * 0.55, 0.34, ph * 0.26, 0.013 + k * 0.003, c === C.trim ? K.ink : C.trim, DG, 0.05), on(px, py + ph * 0.18, 0.3, 0.06, 0.013 + k * 0.003, K.ink, DG, 0.05));
+          }
+        } else if (pick === 4) { // meters in a cabinet, the pipe up to the roof
+          o.push(on(m, y + 0.85, 0.66, 0.86, 0.14, C.metal, DG, 0.14), on(m - 0.14, y + 1.2, 0.2, 0.2, 0.15, C.glassDark, DG, 0.02), on(m + 0.14, y + 1.2, 0.2, 0.2, 0.15, C.glassDark, DG, 0.02), on(m, y + 1.71, 0.07, roofY - y - 1.71, 0.07, C.metalDark, DG, 0.07), on(m, y, 0.07, 0.85, 0.07, C.metalDark, DG, 0.07));
+        } else if (pick === 5) { // an air conditioner out of reach, and the stain under it
+          o.push(on(m, y + 2.5, 0.84, 0.52, 0.42, C.metal, DG, 0.42), on(m, y + 2.56, 0.64, 0.4, 0.43, C.metalDark, DG, 0.02), on(m, y + 2.44, 0.9, 0.06, 0.44, C.metalDark, DG, 0.44), on(m + 0.2, y + 0.5, 0.12, 1.94, 0.008, shade(wc, -0.16), DG, 0.05));
+        } else if (bw > 1.2) { // a patch of newer paint where something was painted over
+          o.push(on(m, y + 0.8, Math.min(bw - 0.2, 1.8), 1.1, 0.008, shade(wc, 0.1), DG, 0.05));
+        }
+      }
+      if (!holed(q - 0.75, q - 0.45)) o.push(on(q - 0.6, F, 0.12, roofY - F - 0.2, 0.13, C.metalDark, sh('cyl', DG), 0.12), on(q - 0.6, roofY - 0.42, 0.28, 0.24, 0.2, C.metalDark, DG, 0.2), on(q - 0.6, F, 0.2, 0.12, 0.16, C.metalDark, DG, 0.16));
+    }
+  }
+  return o;
 }
 
 /** A chalk board of blobs: what a menu, a price list or a departures board looks like here. */
@@ -898,6 +1038,8 @@ function fireEngine(): Block[] {
     o.push(P(s * 1.21, 1.05, -1.2, 0.03, 0.9, 4.4, K.chrome, G), P(s * 1.215, 0.6, 0, 0.03, 0.14, 7.2, C.yellow, G), P(s * 1.23, 1.25, -2.9, 0.06, 0.6, 0.6, C.tangerine, sh('sphere', G)), P(s * 1.21, 1.6, 2.5, 0.03, 0.6, 1.2, C.glassDark, G));
     for (const z of [2.4, -1.7, -2.8]) o.push(P(s * 1.1, 0, z, 0.36, 0.95, 0.95, C.tyre, sh('sphere', G)), P(s * 1.29, 0.28, z, 0.03, 0.4, 0.4, K.chrome, sh('sphere', G)));
   }
+  // It works: sim/vehicles.ts finds it by these tags (the chassis first, the cab second) and it is driven as it stands.
+  o.forEach((k, i) => (k.tag = i ? 'part' : 'car:fireengine'));
   return o;
 }
 
@@ -1250,6 +1392,15 @@ function supermarket(r: Rng): Biz {
   b.shell(r, { wall: C.wallCream, inner: K.cream, leaf: C.red, H: 4.2, doors: [{ x: -6.4, w: 3.2, top: 2.8, open: true }], wins: [{ x: 6.5, w: 14, sill: 1, top: 3 }, { x: -15.5, w: 8, sill: 1, top: 3 }], back: [{ x: 14, w: 3, top: 3, open: true }], sign: C.red, ink: C.trim, parapet: 1.5 });
   const H = b.H, top = b.top;
   b.add(P(-6.4, F + 3.2, 1.8, 8, 0.3, 3.6, C.red), P(-10, 0, 3.3, 0.25, F + 3.2, 0.25, C.metal, sh('cyl')), P(-2.8, 0, 3.3, 0.25, F + 3.2, 0.25, C.metal, sh('cyl')), P(0, F + 3.6, 0.03, 44.04, 0.3, 0.05, C.red, G));
+  // The front: a dark base, piers between the windows with a band over them, offers pasted in the glass, planters under the sills.
+  const pier = shade(C.wallCream, -0.1), baseC = shade(C.wallCream, -0.26);
+  for (const [a, e] of [[L, -8.2], [-4.6, R]] as const) b.add(P((a + e) / 2, F, 0.03, e - a, 0.5, 0.06, baseC, DG), P((a + e) / 2, F + 0.5, 0.04, e - a, 0.07, 0.08, C.trim, DG));
+  for (const x of [L + 0.3, -10.9, -1.5, 14.3, 18, R - 0.3]) b.add(P(x, F, 0.06, 0.6, 3.4, 0.12, pier, DG), P(x, F, 0.07, 0.74, 0.6, 0.14, baseC, DG), P(x, F + 3.2, 0.07, 0.74, 0.22, 0.14, C.trim, DG));
+  for (const [x0, x1] of [[-0.5, 13.5], [-19.5, -11.5]] as const) {
+    for (let x = x0 + 2; x < x1 - 0.5; x += 2) b.add(P(x, F + 1, 0.02, 0.08, 2, 0.1, C.trim, DG));
+    for (let x = x0 + 1, i = 0; x < x1 - 0.5; x += 4, i++) b.add(P(x, F + 1.5, 0.06, 1.3, 0.9, 0.02, [C.yellow, C.red, C.trim][i % 3]!, DG), P(x, F + 1.95, 0.075, 0.9, 0.24, 0.02, [C.red, C.trim, C.red][i % 3]!, DG), P(x - 0.2, F + 1.62, 0.075, 0.5, 0.1, 0.02, K.ink, NEAR), P(x + 0.3, F + 1.62, 0.075, 0.3, 0.2, 0.02, K.ink, NEAR));
+    for (let x = x0 + 1.6; x < x1 - 1; x += 3.6) b.add(P(x, 0, 0.5, 2.4, 0.5, 0.6, C.stone, DT), P(x - 0.6, 0.42, 0.5, 0.9, 0.6, 0.5, C.hedge, sh('sphere', DG)), P(x + 0.5, 0.42, 0.5, 1, 0.5, 0.5, C.leafAlt, sh('sphere', DG)), P(x + 0.1, 0.5, 0.62, 0.16, 0.2, 0.16, C.pink, NEAR), P(x - 0.2, 0.5, 0.36, 0.16, 0.24, 0.16, C.yellow, NEAR));
+  }
   // Trolleys, a tower of tins on offer, flowers, four checkouts with their lights.
   for (let i = 0; i < 5; i++) b.fit(trolley(), -13.6 + i * 0.62, -1.3, 2);
   for (let i = 0; i < 3; i++) b.add(S(-6.4, i * 0.5, -6, 1.6 - i * 0.5, 0.5, 1.6 - i * 0.5, [C.red, C.yellow, C.red][i], sh('cyl', i ? G : {})));
@@ -1331,6 +1482,7 @@ function gasShop(r: Rng): Biz {
   for (const x of [-2.5, 2.5]) b.fit(strip(3.5), x, -3.6, 0, F + H);
   // Outside: ice, gas bottles in their cage, a board. On the roof, the hot dog.
   b.out([P(0, 0, 0, 1.8, 1.1, 0.8, C.trim), P(0, 0.3, 0.41, 1.2, 0.5, 0.02, K.blueLamp, GL)], 3.8, 0.5).out([P(0, 0, 0, 1.4, 1.6, 0.7, C.metalDark), P(-0.35, 0.1, 0.1, 0.4, 0.9, 0.4, C.trim, sh('cyl', G)), P(0.3, 0.1, 0.1, 0.4, 0.9, 0.4, C.trim, sh('cyl', G))], -4, 0.5).out(board(C.tangerine), 1.7, 1);
+  b.out([P(0, 0, 0, 0.9, 1.9, 0.7, C.red), P(-0.1, 0.7, 0.36, 0.56, 1, 0.02, C.lamp, GL), P(0.3, 0.9, 0.36, 0.14, 0.3, 0.02, K.ink, G), P(0, 0.2, 0.36, 0.6, 0.2, 0.02, K.ink, G), P(0, 1.9, 0, 0.94, 0.06, 0.74, C.metalDark, G)], -2.3, 0.45);
   b.add(P(0, top + 1, -1.4, 3.8, 0.9, 1.1, K.crust, sh('round')), P(0, top + 1.5, -1.4, 4.4, 0.6, 0.6, C.roofRed, sh('round')), P(-1.2, top, -1.4, 0.2, 1, 0.2, C.metalDark), P(1.2, top, -1.4, 0.2, 1, 0.2, C.metalDark));
   for (let i = 0; i < 6; i++) b.add(P(-1.5 + i * 0.6, top + 2.08, -1.4 + (i % 2 ? 0.12 : -0.12), 0.6, 0.08, 0.14, C.yellow, G));
   return b.roofJunk(r, 1, 3.5).nook('Gas station coolers', 1, -6);
@@ -1402,6 +1554,21 @@ function motelSite(r: Rng): Site {
   for (const x of [-23.5, -8.5, 0.5]) o.push(...at(car(own.pick(CAR_COLORS)), x, 5, 2));
   for (const [i, x] of [13, 16, 21].entries()) o.push(P(x, 0, 13.6, 0.7, 0.34, 1.9, [C.trim, C.yellow, C.trim][i], sh('round', DT)), P(x, 0.34, 14.3, 0.7, 0.3, 0.5, C.trim, sh('round', DG)));
   o.push(P(18.5, 0, 14, 0.06, 2.2, 0.06, C.metalDark, DG), P(18.5, 2.1, 14, 2.4, 0.5, 2.4, C.tangerine, sh('cone', DG)));
+  // The finish: a number, a lamp and a mat at every door, casings, a rattling air conditioner under every window, a pale top rail
+  // with its uprights along the walkway, and a planter at the foot of every post.
+  for (const y of [F, U]) for (let i = 0; i < 9; i++) {
+    const dx = -25.3 + i * 6, wx = -22.95 + i * 6, n = (y === F ? 0 : 9) + i;
+    o.push(P(dx, y + 2.4, 0.03, 1.64, 0.1, 0.06, C.trim, DG), P(dx - 0.76, y, 0.03, 0.1, 2.4, 0.06, C.trim, DG), P(dx + 0.76, y, 0.03, 0.1, 2.4, 0.06, C.trim, DG));
+    o.push(P(dx + 1.02, y + 1.5, 0.02, 0.2, 0.16, 0.04, K.brass, DG), P(dx, y + 2.56, 0.1, 0.3, 0.16, 0.2, C.lamp, DL), P(dx, y + 0.001, 0.55, 0.9, 0.02, 0.5, COVER[n % 6]!, DG));
+    o.push(P(wx, y + 2.2, 0.03, 2.1, 0.1, 0.06, C.trim, DG), P(wx - 1.0, y + 0.9, 0.03, 0.1, 1.3, 0.06, C.trim, DG), P(wx + 1.0, y + 0.9, 0.03, 0.1, 1.3, 0.06, C.trim, DG), P(wx, y + 0.9, 0.01, 0.06, 1.3, 0.08, C.trim, DG));
+    o.push(P(wx, y + 0.18, 0.15, 0.9, 0.5, 0.3, shade(C.metal, 0.1), DT), P(wx, y + 0.24, 0.305, 0.7, 0.38, 0.02, C.metalDark, DG));
+  }
+  o.push(P(0, U + 0.9, 1.76, 56, 0.07, 0.14, C.trim, DG), P(0, F + RH + 0.03, 1.805, 56, 0.19, 0.03, C.roofBrown, DG));
+  for (let x = -27.5; x <= 27.6; x += 2.5) o.push(P(x, U, 1.805, 0.06, 0.9, 0.03, C.metal, DG));
+  for (let x = -27; x <= 27; x += 9) o.push(P(x, 0, 2.3, 1.3, 0.42, 0.56, C.stone, DT), P(x - 0.3, 0.4, 2.3, 0.5, 0.42, 0.46, C.hedge, sh('sphere', DG)), P(x + 0.3, 0.4, 2.3, 0.46, 0.36, 0.44, C.leafAlt, sh('sphere', DG)));
+  // The pool: a tiled rim line, steps with a rail, a hoop of rope floats across the deep end.
+  o.push(P(17, 0.1, 9, 8.6, 0.07, 4.6, shade(C.water, 0.25), sh('round', DG)), P(12.9, 0.16, 10.4, 0.5, 0.75, 0.06, C.metal, DG), P(12.9, 0.16, 9.9, 0.5, 0.75, 0.06, C.metal, DG));
+  for (let k = 0; k < 7; k++) o.push(P(19.4, 0.13, 7 + k * 0.66, 0.2, 0.12, 0.2, k % 2 ? C.red : C.trim, sh('sphere', DG)));
   for (const k of o) k.z += 4;
   const sp = f.doors[0];
   return { blocks: o, lot: [-38, 34, -4.2, 9.8], doors: [{ x: -33 + sp.x, z: 3.5 + sp.z + 4, yaw: sp.yaw, name: 'Motel' }], nooks: [{ name: 'Motel reception', shop: 'Motel', x: -33, y: F, z: 4.5 }, { name: 'Motel room 3', shop: 'Motel', x: -12, y: F, z: 0 }, { name: 'Motel room 14', shop: 'Motel', x: 0, y: U, z: 0 }] };
@@ -1444,6 +1611,30 @@ function hallSite(): Site {
   o.push(...slab(-5.25, 5.25, 5.4, 8.75, F + 2.4, 0.2, C.wood, [], IN), ...flight(4.65, 5.4 - reach(2.6), 0, 1, F, GY, 1.2, C.wood), I(-0.6, 2.6, 5.44, 9.3, 1, 0.08, C.wood), I(4.02, 2.6, 4.2, 0.06, 1, 2.4, C.wood, G));
   o.push(P(-3.6, GY, 8.3, 1.6, 1.3, 0.7, C.woodDark, IN), P(-3.6, GY + 1.3, 8.5, 1.4, 1, 0.3, K.brass, IG), P(-3.6, GY + 0.75, 7.92, 1.4, 0.05, 0.2, K.paper, IG), P(0.6, GY, 8.2, 1, 0.6, 0.8, C.wood, { inside: true, breakable: true }), P(0.6, GY + 0.6, 8.2, 0.8, 0.2, 0.6, C.pink, sh('round', IG)), P(2.4, GY, 8.2, 0.5, 0.9, 0.5, C.red, IN));
   for (const [x, z] of [[0, -3], [0, 3], [0, -7.4]]) o.push(I(x, HH - 0.9, z, 0.03, 0.9, 0.03, K.ink, G), I(x, HH - 1.3, z, 0.9, 0.4, 0.9, C.lamp, sh('dome', GL)));
+  // The finish outdoors: a stone base and buttresses between the windows, boards on the walls, bands and corner stones on the
+  // tower, louvres in the belfry, a round window in the back gable, lanterns and a noticeboard at the door, a path of flags.
+  const stone = shade(C.stone, -0.1), boardLine = shade(C.trim, -0.12);
+  for (const s of [-1, 1]) {
+    o.push(P(s * 5.52, F, 0, 0.06, 0.6, 18, stone, DG), P(s * 5.53, F + 0.6, 0, 0.08, 0.08, 18, C.stone, DG), P(s * 5.53, F + HH - 0.3, 0, 0.08, 0.3, 18, C.stone, DG));
+    for (const z of [-8.7, -4.5, -0.3, 3.9, 8.1]) o.push(P(s * 5.65, 0, z, 0.3, 3.5, 0.7, C.stone), P(s * 5.65, 3.5, z, 0.3, 0.5, 0.7, stone, sh('prismZ', DG)), P(s * 5.66, 0, z, 0.34, 0.7, 0.8, stone, DG));
+    for (let y = F + 1.05; y < F + HH - 0.4; y += 0.45) for (const [z, len] of [[-8.2, 1.3], [-4.5, 2.9], [-0.3, 2.9], [3.9, 2.9], [7.75, 2.1]] as const) o.push(P(s * 5.505, y, z, 0.02, 0.035, len, boardLine, NEAR));
+    o.push(P(s * 2.02, F + 3.2, 10.8, 0.06, 0.28, 3.6, C.stone, DG), P(s * 2.02, 8.9, 10.8, 0.06, 0.28, 3.6, C.stone, DG));
+    for (let i = 0; i < 4; i++) o.push(P(s * 2.045, 7.72 + i * 0.3, 10.6, 0.05, 0.1, 1.04, C.trim, DG));
+    for (let y = F + 0.3; y < 10.6; y += 1.1) o.push(P(s * 1.82, y, 12.63, 0.42, 0.5, 0.06, C.stone, DG), P(s * 2.03, y + 0.55, 12.42, 0.06, 0.5, 0.42, C.stone, DG));
+    o.push(P(s * 1.45, F + 1.9, 12.75, 0.24, 0.4, 0.24, C.lamp, sh('round', DL)), P(s * 1.45, F + 2.3, 12.75, 0.32, 0.08, 0.32, K.ink, DG), P(s * 1.45, F + 1.84, 12.68, 0.1, 0.08, 0.16, K.ink, DG));
+    o.push(P(s * 3.9, F, 9.02, 3.4, 0.6, 0.06, stone, DG), P(s * 3.9, F + 0.6, 9.03, 3.4, 0.08, 0.08, C.stone, DG));
+  }
+  o.push(P(0, F + 3.2, 12.63, 4.06, 0.28, 0.06, C.stone, DG), P(0, 8.9, 12.63, 4.06, 0.28, 0.06, C.stone, DG), P(0, 7.7, 12.63, 1, 1.6, 0.05, C.glassDark, DG), P(0, 9.3, 12.63, 1, 0.5, 0.05, C.glassDark, sh('dome', DG)));
+  for (let i = 0; i < 4; i++) o.push(P(0, 7.72 + i * 0.3, 12.655, 1, 0.1, 0.05, C.trim, DG));
+  o.push(P(-1.05, F, 12.64, 0.2, 2.6, 0.08, C.stone, DG), P(1.05, F, 12.64, 0.2, 2.6, 0.08, C.stone, DG), P(0, F + 3.52, 12.66, 0.3, 0.36, 0.1, C.stone, DG));
+  // The back gable and its wall.
+  o.push(P(0, F, -9.03, 11.1, 0.6, 0.06, stone, DG), P(0, F + 0.6, -9.04, 11.1, 0.08, 0.08, C.stone, DG), P(0, F + HH - 0.3, -9.04, 11.1, 0.3, 0.08, C.stone, DG), P(0, F + 2.4, -9.04, 1.9, 1.9, 0.06, C.stone, sh('sphere', DG)), P(0, F + 2.55, -9.06, 1.6, 1.6, 0.06, C.glassDark, sh('sphere', DG)), P(0, F + 2.55, -9.08, 0.07, 1.6, 0.05, C.stone, DG), P(0, F + 3.32, -9.08, 1.6, 0.07, 0.05, C.stone, DG));
+  for (let y = F + 1.05; y < F + HH - 0.4; y += 0.45) for (const sx of [-1, 1]) o.push(P(sx * 3.3, y, -9.01, 4.2, 0.035, 0.02, boardLine, NEAR));
+  // The way in: flags, a noticeboard under its own little roof, a boot scraper, two clipped yews in tubs.
+  for (let i = 0; i < 4; i++) o.push(P(i % 2 ? 0.12 : -0.1, 0.012, 14.9 + i * 1.02, 2.2, 0.05, 0.92, i % 2 ? C.stone : C.sidewalk, DG));
+  o.push(P(3.4, 0, 13.6, 0.1, 1.9, 0.1, C.woodDark, DT), P(4.9, 0, 13.6, 0.1, 1.9, 0.1, C.woodDark, DT), P(4.15, 0.8, 13.6, 1.5, 1, 0.08, K.peg, DT), P(4.15, 1.86, 13.6, 2, 0.3, 0.5, C.roofSlate, sh('prismX', DG)));
+  for (let i = 0; i < 5; i++) o.push(P(3.68 + (i % 3) * 0.46, 0.95 + Math.floor(i / 3) * 0.42, 13.65, 0.34, 0.3, 0.02, [K.paper, C.yellow, C.pink, K.paper, C.wallBlue][i]!, DG));
+  for (const s of [-1, 1]) o.push(P(s * 2.6, 0, 13.3, 0.7, 0.5, 0.7, C.stone, DT), P(s * 2.6, 0.5, 13.3, 0.56, 1.3, 0.56, C.hedge, sh('cone', DG)), P(s * 2.6, 0.45, 13.3, 0.62, 0.5, 0.62, shade(C.hedge, -0.12), sh('sphere', DG)));
   return { blocks: o, lot: [-5.8, 5.8, -9.2, 14.3], doors: [{ x: 0, z: 14.1, yaw: Math.PI, name: 'Community hall' }], nooks: [{ name: 'Community hall stage', shop: 'Community hall', x: 0, y: F + 0.4, z: -7.2 }, { name: 'Hall gallery', shop: 'Community hall', x: -1, y: GY, z: 7 }] };
 }
 export function communityHall(): Block[] { return hallSite().blocks; }
@@ -1505,13 +1696,18 @@ export function downtown(rng: Rng): Downtown {
   const b: Block[] = [], doors: Spot[] = [], counters: Spot[] = [], nooks: Nook[] = [], lots: Lot[] = [];
   /** Stands a business with the middle of its front wall at (x, z), facing q; `front` and `behind` widen its lot for a forecourt or a back building. */
   const put = (biz: Biz, x: number, z: number, q: Q, front = 0, behind = 0): void => {
+    biz.trimmings(new Rng(9300 + lots.length * 7)); // on dice of its own: the town's are not rolled
     b.push(...at(biz.o, x, z, q));
     for (const d of biz.doors) doors.push(spot(d.x, d.z, d.yaw, x, z, q, d.name));
     for (const c of biz.counters) counters.push(spot(c.x, c.z, c.yaw, x, z, q, c.name, c.y ?? F));
     for (const n of biz.nooks) { const s = spot(n.x, n.z, 0, x, z, q); nooks.push({ name: n.name, shop: n.shop, x: s.x, y: n.y, z: s.z }); }
     const p = spot(-biz.w / 2, front, 0, x, z, q), e = spot(biz.w / 2, -biz.d - behind, 0, x, z, q);
     lots.push({ name: biz.name, x0: Math.min(p.x, e.x), x1: Math.max(p.x, e.x), z0: Math.min(p.z, e.z), z1: Math.max(p.z, e.z) });
+    const c0 = spot(-biz.w / 2, 0, 0, x, z, q), c1 = spot(biz.w / 2, -biz.d, 0, x, z, q);
+    placed.push({ biz, x, z, q, x0: Math.min(c0.x, c1.x), x1: Math.max(c0.x, c1.x), z0: Math.min(c0.z, c1.z), z1: Math.max(c0.z, c1.z) });
   };
+  /** Every business stood so far with the footprint of its walls: the alley walls are dressed at the end, when it is known which can be seen. */
+  const placed: { biz: Biz; x: number; z: number; q: Q; x0: number; x1: number; z0: number; z1: number }[] = [];
 
   // --- Main Street, east side (fronts on x = -52.6) ---
   put(diner(r), -52.6, 36, 3); put(videoRental(r), -52.6, 50.7, 3); put(laundromat(r), -52.6, 59.65, 3);
@@ -1585,6 +1781,21 @@ export function downtown(rng: Rng): Downtown {
   b.push(P(-69.5, 0, 192.5, 0.5, 1.4, 0.4, C.red, DT), P(-69.5, 1.4, 192.5, 0.3, 0.3, 0.3, C.metal, sh('sphere', DG)), P(-69.2, 0.3, 192.5, 0.08, 0.9, 0.3, K.ink, DG));
   for (let i = 0; i < 3; i++) b.push(P(-88.4, i * 0.26, 191.5, 0.8, 0.26, 0.8, C.tyre, sh('cyl', i ? DG : DT)), P(-88.3 + (i % 2) * 0.2, 0, 169 + i * 0.75, 0.6, 0.9, 0.6, [C.blue, C.rust, C.red][i], sh('cyl', DT)));
   b.push(...lamp(-68.4, 178), ...lamp(-68.4, 190));
+  // What a forecourt collects: hatching round the islands, arrows in and out, oil, a bin and a bucket with a squeegee at each island,
+  // lights let into the canopy, and a planted kerb between the pumps and the pavement with the way in left open.
+  const paint = (x: number, z: number, w: number, d: number, color: number, shape?: Shape): Block => P(x, 0.01, z, w, 0.052, d, color, shape ? sh(shape, DG) : DG);
+  for (const z of [176.5, 183.5]) {
+    b.push(paint(-78, z - 0.95, 8.2, 0.12, C.yellow), paint(-78, z + 0.95, 8.2, 0.12, C.yellow), paint(-82.1, z, 0.12, 2, C.yellow), paint(-73.9, z, 0.12, 2, C.yellow));
+    b.push(P(-78, 0.2, z, 0.46, 0.82, 0.46, C.metalDark, sh('cyl', DT)), P(-78, 1.02, z, 0.5, 0.06, 0.5, C.metal, sh('cyl', DG)), P(-82.6, 0, z + 0.3, 0.34, 0.3, 0.34, C.blue, sh('cyl', DT)), P(-82.6, 0.26, z + 0.3, 0.04, 0.6, 0.04, C.yellow, DG), P(-82.6, 0.84, z + 0.3, 0.26, 0.05, 0.05, K.ink, DG));
+    for (const x of [-80.4, -78, -75.6]) b.push(P(x, 4.66, z, 0.9, 0.05, 0.9, C.lamp, DL));
+    for (const [dx, dz, w] of [[-1.2, 2.1, 1.3], [1.6, -2, 0.9], [0.2, 2.4, 0.7]] as const) b.push(paint(-78 + dx, z + dz, w, w * 0.7, shade(C.asphalt, -0.3), 'cyl'));
+  }
+  for (const [z, dir] of [[171.5, 1], [188.5, -1]] as const) b.push(paint(-71.5, z, 2, 0.34, C.trim), paint(-71.5 - dir * 1.1, z, 0.3, 1.3, C.trim), paint(-71.5 - dir * 1.4, z, 0.3, 0.86, C.trim), paint(-71.5 - dir * 1.7, z, 0.3, 0.42, C.trim));
+  for (const [z0, z1] of [[168.6, 175.4], [184.6, 189.2]] as const) {
+    const zm = (z0 + z1) / 2;
+    b.push(P(-67.75, 0, zm, 1, 0.3, z1 - z0, C.stone, DT), P(-67.75, 0.3, zm, 0.74, 0.04, z1 - z0 - 0.26, 0x7a6250, DG));
+    for (let z = z0 + 0.8, i = 0; z < z1 - 0.4; z += 1.35, i++) b.push(...(i % 2 ? flowers(-67.75, z, [C.pink, C.yellow, C.tangerine][i % 3]!, 4, 0.32) : bush(-67.75, z, 0.9, 0.95, C.hedge, undefined, true).map((k) => ((k.y += 0.3), k))));
+  }
 
   // --- Back alleys and passages: dumpsters, bins, crates. And the shrink vault behind the pawn shop, where it always was. ---
   for (const [x, z, q, c] of [[-39.5, 86.5, 1, C.hedge], [-39.5, 95.5, 1, C.blue], [-79.3, 86, 3, C.blue], [-82.3, 50, 3, C.rust], [-44, 158, 1, C.hedge], [-45.2, 52, 1, C.rust]] as [number, number, Q, number][]) b.push(...at(dumpster(c), x, z, q));
@@ -1592,6 +1803,16 @@ export function downtown(rng: Rng): Downtown {
   for (const [x, z, s] of [[-44, 46.05, 0.8], [2, 46.1, 0.7], [-13.95, 62, 0.7], [-39.4, 90.5, 0.9], [-44, 162, 0.8], [-79.2, 100.5, 0.9]]) b.push(...clutter(at(crate(s), x, z)));
   b.push(P(-38, 0.7, 104, 5, 1.6, 4, C.metalDark), ...wall('x', 106, -40.5, -35.5, 0, 0.7, 0.2, C.metalDark), ...wall('z', -40.5, 102, 106, 0, 0.7, 0.2, C.metalDark), ...wall('z', -35.5, 102, 106, 0, 0.7, 0.2, C.metalDark));
   b.push(P(-38, 2.3, 104, 3, 0.6, 0.2, C.blue, { glow: true }));
+
+  // Backs and sides: every wall that does not stand against a neighbour's (or inside something big built behind it) gets dressed.
+  placed.forEach((k, i) => {
+    const big = b.filter((q) => !q.ghost && !q.inside && !q.detail && q.h > 2.2 && q.w * q.d > 6 && (q.x + q.w / 2 < k.x0 + 0.05 || q.x - q.w / 2 > k.x1 - 0.05 || q.z + q.d / 2 < k.z0 + 0.05 || q.z - q.d / 2 > k.z1 - 0.05) && q.x + q.w / 2 > k.x0 - 2 && q.x - q.w / 2 < k.x1 + 2 && q.z + q.d / 2 > k.z0 - 2 && q.z - q.d / 2 < k.z1 + 2);
+    const open = (lx: number, lz: number): boolean => {
+      const p = spot(lx, lz, 0, k.x, k.z, k.q);
+      return !placed.some((m, j) => j !== i && p.x > m.x0 - 0.15 && p.x < m.x1 + 0.15 && p.z > m.z0 - 0.15 && p.z < m.z1 + 0.15) && !big.some((q) => Math.abs(q.x - p.x) < q.w / 2 + 0.1 && Math.abs(q.z - p.z) < q.d / 2 + 0.1 && q.y - q.h / 2 < 1.5);
+    };
+    b.push(...at(backsAndSides(k.biz, new Rng(7100 + i * 13), open), k.x, k.z, k.q));
+  });
 
   // The motel and the community hall stand out of town (town.ts puts them there); their doors and rooms are listed with the rest.
   for (const [site, at0] of [[motelSite(new Rng(1)), MOTEL_SITE], [hallSite(), HALL_SITE]] as [Site, { x: number; z: number }][]) {

@@ -10,8 +10,8 @@ import { icon, iconName, iconPaths } from './icons';
  */
 
 /** One accent per character; anyone unknown gets the rift green. */
-const ACCENTS: Record<string, string> = { Mick: '#ff9a4d', Forty: '#3fd0c9' };
-const FACES: Record<string, string> = { Mick: 'face:mick', Forty: 'face:forty' };
+const ACCENTS: Record<string, string> = { Bram: '#ff9a4d', Pip: '#3fd0c9' };
+const FACES: Record<string, string> = { Bram: 'face:bram', Pip: 'face:pip' };
 const BRAND = '#8df0a8';
 const MONO = `ui-monospace,SFMono-Regular,Menlo,Consolas,monospace`;
 const RIFT = `radial-gradient(circle,#140a06 0 14%,#0000 42%),conic-gradient(from 0deg,#b4521c,#ff9a4d,#ffe9c9,#9b6cff,#b4521c,#ffd76a,#b4521c)`;
@@ -137,8 +137,8 @@ const css = `
 .wh-prompt { display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:4px 7px; padding:6px 15px 6px 9px; border-radius:999px; font-size:13.5px; font-weight:700; animation:wh-pop .22s var(--spring); }
 .wh-prompt s { text-decoration:none; color:var(--mute); }
 .wh-prompt { transition:opacity .6s; } .wh-prompt.seen { opacity:0; }
-.wh-sub { position:absolute; left:50%; bottom:92px; transform:translate(-50%,8px); max-width:min(720px,calc(100% - 584px)); padding:9px 18px 10px; border-radius:12px; background:#0b0d14e6; box-shadow:0 0 0 1px #ffffff1f,0 8px 22px #0008; font-size:16px; line-height:1.38; text-align:center; opacity:0; transition:opacity .2s,transform .24s var(--ease); pointer-events:none; }
-.wh-sub.on { opacity:1; transform:translate(-50%,0); }
+.wh-sub { position:absolute; left:300px; right:300px; bottom:92px; width:fit-content; margin:0 auto; transform:translateY(8px); max-width:720px; padding:9px 18px 10px; border-radius:12px; background:#0b0d14e6; box-shadow:0 0 0 1px #ffffff1f,0 8px 22px #0008; font-size:16px; line-height:1.38; text-align:center; opacity:0; transition:opacity .2s,transform .24s var(--ease); pointer-events:none; }
+.wh-sub.on { opacity:1; transform:none; }
 .wh-sub b { display:inline-block; margin-right:9px; padding:2px 7px; border-radius:5px; background:var(--who,var(--acc)); color:var(--ink); font-size:10.5px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; vertical-align:2px; }
 .wh-pins { position:absolute; inset:0; pointer-events:none; }
 .wh-pin { position:absolute; transform:translate(-50%,-100%); margin-top:-11px; display:flex; align-items:center; gap:6px; padding:4px 11px 4px 6px; border-radius:999px; background:#0e1019ee; border:1px solid var(--line); box-shadow:0 0 0 1.5px var(--ink),0 6px 14px #0007; font-size:12px; font-weight:700; white-space:nowrap; animation:wh-pop .2s var(--spring); }
@@ -181,6 +181,16 @@ const css = `
 .wh-wheel .ttl .wh-ic { font-size:17px; color:var(--acc); --glow:var(--acc); }
 .wh-wheel .hint { top:calc(50% + var(--d)/2 + 4px); display:flex; align-items:center; gap:7px; padding:4px 13px 4px 9px; border-radius:999px; background:#0b0d14d9; box-shadow:0 0 0 1px #ffffff1f; font-size:12px; font-weight:600; color:var(--dim); }
 .wh-wheel .hint b { color:var(--text); font-weight:700; }
+/* A lift ride: two doors slide shut over the view (--k: 0 open, 1 shut) with the floor counter on them. */
+.wh-lift { position:absolute; inset:0; overflow:hidden; pointer-events:none; visibility:hidden; --k:0; --c:#d9b23c; }
+.wh-lift.on { visibility:visible; }
+.wh-lift .dl, .wh-lift .dr { position:absolute; top:0; bottom:0; width:50.4%; background:linear-gradient(90deg,#2a2e3a,#3b404e 46%,#313644); box-shadow:inset 0 0 0 3px #0b0d14,inset 0 0 70px #0009; }
+.wh-lift .dl { left:0; border-right:5px solid var(--c); transform:translateX(calc((var(--k) - 1)*100%)); }
+.wh-lift .dr { right:0; border-left:5px solid var(--c); transform:translateX(calc((1 - var(--k))*100%)); }
+.wh-lift .pl { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:5px; min-width:150px; padding:12px 28px 14px; border-radius:14px; background:#0b0d14; box-shadow:0 0 0 2px var(--c),0 12px 32px #000b; opacity:var(--k); }
+.wh-lift .pl .ar { height:20px; font-size:18px; line-height:20px; color:var(--c); }
+.wh-lift .pl b { font:800 58px/1 ${MONO}; letter-spacing:.03em; color:var(--c); text-shadow:0 0 20px var(--c); }
+.wh-lift .pl small { font-size:12px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; white-space:nowrap; color:var(--dim); }
 
 .wh-seat.right .wh-left { left:auto; right:16px; }
 .wh-seat.right .wh-kit { right:auto; left:16px; }
@@ -192,17 +202,32 @@ const css = `
 .half .wh-toast { font-size:13px; padding:7px 13px 7px 8px; }
 .half .wh-foot { left:16px; right:280px; bottom:128px; width:auto; transform:none; align-items:flex-start; } .half.right .wh-foot { left:280px; right:16px; align-items:flex-end; }
 .half .wh-prompt { justify-content:flex-start; font-size:12.5px; }
-.half .wh-sub, .half.right .wh-sub { left:16px; right:280px; bottom:16px; max-width:none; transform:translateY(8px); font-size:15px; text-align:left; }
+.half .wh-sub, .half.right .wh-sub { left:16px; right:280px; bottom:16px; width:auto; margin:0; max-width:none; transform:translateY(8px); font-size:15px; text-align:left; }
 .half.right .wh-sub { left:280px; right:16px; }
 .half .wh-sub.on { transform:none; }
 @container seat (max-width:1040px) { .wh-compass { --side:208px; } .has-compass .wh-left { top:58px; } }
+/* The spoken line has its own lane between the tips and the kit; where that lane is narrow the line is smaller and the prompts sit higher, so three lines of talk never reach them. */
+@container seat (max-width:1180px) { .wh-seat:not(.half) .wh-sub { font-size:14px; padding:7px 14px 8px; } .wh-seat:not(.half) .wh-foot { bottom:178px; } }
 /* A narrow solo window has no room between the tips and the kit: the line goes up between the name plate and the map. */
-@container seat (max-width:900px) { .wh-seat:not(.half) .wh-mid { top:158px; } .wh-seat:not(.half) .wh-sub { left:286px; right:206px; top:68px; bottom:auto; max-width:none; transform:translateY(-8px); font-size:14.5px; } .wh-seat:not(.half) .wh-sub.on { transform:none; } }
+@container seat (max-width:900px) { .wh-seat:not(.half) .wh-mid { top:158px; } .wh-seat:not(.half) .wh-sub { left:286px; right:206px; top:68px; bottom:auto; width:auto; margin:0; max-width:none; transform:translateY(-8px); font-size:14.5px; } .wh-seat:not(.half) .wh-sub.on { transform:none; } }
 /* A small half: keep the panels clear of the crosshair. */
 @container seat (max-width:590px) { .half .wh-left { width:204px; } .half .wh-kit { width:236px; } .half .wh-sub, .half.right .wh-sub { right:264px; } .half.right .wh-sub { left:264px; right:16px; } }
+/* Split screen: each half is half as wide, so every panel shrinks to what a player needs at a glance. The objective keeps
+   its title and two lines (the pause menu has the rest), the kit keeps icon, name and key, and the spoken line is smaller. */
+.half .wh-left { width:196px; } .half .wh-plate { padding:6px 9px 7px 6px; } .half .wh-face { width:40px; height:40px; }
+.half .wh-job { padding:6px 10px 7px; } .half .wh-jh { display:none; }
+.half .wh-mission { margin-top:0; font-size:11px; line-height:1.3; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; } .half .wh-mission > div { display:none; } .half .wh-mission > b:first-child { margin:0; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.half .wh-kit { width:206px; gap:5px; bottom:12px; }
+.half .wh-slot, .half .wh-slot.item { min-height:36px; padding:4px 8px 4px 5px; gap:7px; } .half .wh-slot small, .half .wh-slot .meta, .half .wh-slot .k em { display:none; }
+.half .wh-slot .ico, .half .wh-slot.item .ico { width:27px; height:27px; margin:0; border-radius:7px; font-size:20px; } .half .wh-slot b { font-size:12.5px; } .half .wh-slot .n { font-size:14px; }
+.half .wh-mid { left:224px; } .half.right .wh-mid { right:224px; }
+.half .wh-foot { right:228px; bottom:96px; } .half.right .wh-foot { left:228px; right:16px; }
+.half .wh-sub, .half.right .wh-sub { right:228px; bottom:12px; padding:6px 11px 7px; font-size:13px; line-height:1.32; } .half.right .wh-sub { left:228px; right:16px; }
+.half .wh-sub b { margin-right:6px; padding:1px 5px; font-size:9.5px; }
+@container seat (max-width:590px) { .half .wh-left { width:176px; } .half .wh-kit { width:186px; } .half .wh-foot, .half .wh-sub { right:208px; } .half.right .wh-foot, .half.right .wh-sub { left:208px; right:16px; } }
 
 /* While the tips card is up (the first minute) the subtitle keeps to the gap between it and the kit. */
-.has-tips .wh-seat:not(.half) .wh-sub { max-width:min(720px,calc(100% - 740px)); }
+@container seat (min-width:901px) { .has-tips .wh-seat:not(.half) .wh-sub { left:362px; } }
 .wh-split { position:absolute; top:0; bottom:0; left:50%; width:4px; margin-left:-2px; background:var(--ink); box-shadow:0 0 0 1px #ffffff24; display:none; }
 .wh-tips { position:absolute; left:16px; bottom:14px; width:330px; padding:10px 13px 11px; pointer-events:none; animation:wh-rise .3s var(--ease); }
 .wh-tips header { display:flex; align-items:center; gap:7px; font-size:10px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--brand); }
@@ -395,6 +420,10 @@ export interface SeatState {
 
 /** One entry on a radial wheel: a weapon (id is its WeaponId) or a portal destination ("pair", "home", "world:<name>", "place:<name>"). */
 export interface WheelEntry { id: string; name: string; blurb: string; color: number; owned: boolean }
+/** Which wheel is up: weapons, portal destinations, or the floors the bunker lift stops at. */
+export type WheelKind = 'weapon' | 'portal' | 'lift';
+/** A lift ride as one seat sees it: how far the doors are shut (0 open, 1 shut), the counter ("B3") and floor name on them, and which way the cabin is going (1 down, -1 up). */
+export interface LiftView { doors: number; label: string; name: string; dir: number; moving: boolean; color: number }
 
 const ITEM_BY_NAME = new Map(Object.entries(ITEMS).map(([id, s]) => [s.name, id as ItemId]));
 const WEAPON_BY_NAME = new Map(Object.entries(WEAPONS).map(([id, s]) => [s.name, id as WeaponId]));
@@ -424,14 +453,14 @@ function toastIcon(text: string): string {
   const named = /^(?:Found the|Picked up|No) (.+?)(?: left)?$/.exec(head)?.[1] ?? /^(.+) wore off$/.exec(head)?.[1] ?? head;
   const thing = WEAPON_BY_NAME.get(named) ?? ITEM_BY_NAME.get(named);
   if (thing) return thing;
-  const dial = /^Portal gun: (.+?)\./.exec(text)?.[1];
+  const dial = /^Wormhole dialler: (.+?)\./.exec(text)?.[1];
   if (dial) return iconName(dial) === 'unknown' ? 'pin' : iconName(dial);
   for (const [re, pic] of TOAST_ICONS) if (re.test(text)) return pic;
   return iconName(head) !== 'unknown' ? iconName(head) : 'info';
 }
 const TOAST_ICONS: [RegExp, string][] = [
   [/^Done/, 'check'], [/^Not found yet/, 'lock'], [/^Stardust/, 'star'], [/^(Door to|One end)/, 'door'], [/another world/, 'world'],
-  [/^(Now playing )?Mick\b/, 'face:mick'], [/^(Now playing )?Forty\b/, 'face:forty'], [/controller|unplugged|^Player (one|two)/i, 'pad'], [/^(Two players|Solo)/, 'users'], [/^Portal/, 'portal'],
+  [/^(Now playing )?Bram\b/, 'face:bram'], [/^(Now playing )?Pip\b/, 'face:pip'], [/controller|unplugged|^Player (one|two)/i, 'pad'], [/^(Two players|Solo)/, 'users'], [/^Portal/, 'portal'],
 ];
 /** Keys and buttons named in a notice ("Hold X for the wheel", "press Start on it") drawn as caps. A lone letter is a key unless this player holds a pad. */
 function keysIn(text: string, pad: boolean): string {
@@ -502,6 +531,7 @@ export class SeatHud {
   private readonly cross: HTMLElement;
   private readonly pins: HTMLElement;
   private readonly wheelEl: HTMLElement;
+  private readonly liftEl: HTMLElement;
   private readonly compass: HTMLElement;
   private readonly tape: HTMLElement;
   private readonly capn: HTMLElement;
@@ -550,12 +580,13 @@ export class SeatHud {
       <div class="wh-sub" role="status"></div>
       <div class="wh-mid"><div class="wh-box wh-toast" role="status" aria-live="polite"></div></div>
       <div class="wh-foot"><div class="wh-box wh-prompt" style="display:none"></div></div>
-      <div class="wh-wheel" aria-hidden="true"></div>`;
+      <div class="wh-wheel" aria-hidden="true"></div>
+      <div class="wh-lift" aria-hidden="true"><i class="dl"></i><i class="dr"></i><div class="pl"></div></div>`;
     parent.append(this.el);
     const q = (s: string): HTMLElement => this.el.querySelector(s)!;
     this.fx = q('.wh-fx'); this.name = q('.wh-name'); this.face = q('.wh-face'); this.pn = q('.wh-pn'); this.health = q('.hp'); this.ghost = q('.ghost'); this.energy = q('.en'); this.hpText = q('.hpn'); this.enText = q('.enn');
     this.job = q('.wh-job'); this.count = q('.wh-cnt'); this.mission = q('.wh-mission'); this.progress = q('.wh-prog'); this.kit = q('.wh-kit'); this.effects = q('.wh-effects'); this.prompt = q('.wh-prompt'); this.toast = q('.wh-toast');
-    this.hurt = q('.wh-hurt'); this.flashEl = q('.wh-flash'); this.sub = q('.wh-sub'); this.cross = q('.wh-cross'); this.pins = q('.wh-pins'); this.wheelEl = q('.wh-wheel');
+    this.hurt = q('.wh-hurt'); this.flashEl = q('.wh-flash'); this.sub = q('.wh-sub'); this.cross = q('.wh-cross'); this.pins = q('.wh-pins'); this.wheelEl = q('.wh-wheel'); this.liftEl = q('.wh-lift');
     this.compass = q('.wh-compass'); this.tape = q('.tape'); this.capn = q('.capn');
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { this.w = this.el.clientWidth || this.w; this.h = this.el.clientHeight || this.h; }).observe(this.el);
   }
@@ -832,9 +863,10 @@ export class SeatHud {
 
   /**
    * Shows a radial wheel with `selected` lit, or hides it when `entries` is null. Entry 0 is at the top and they run
-   * clockwise. "weapon" draws each weapon's own icon and its numbers; "portal" draws destinations and says what one shot will do.
+   * clockwise. "weapon" draws each weapon's own icon and its numbers; "portal" draws destinations and says what one shot will do;
+   * "lift" is the bunker lift's floor picker (an entry's id is the name of its icon), which stays open until a floor is confirmed.
    */
-  wheel(entries: WheelEntry[] | null, selected = -1, kind: 'weapon' | 'portal' = 'weapon'): void {
+  wheel(entries: WheelEntry[] | null, selected = -1, kind: WheelKind = 'weapon'): void {
     if (!entries) {
       if (this.wheelKey) { this.wheelKey = ''; this.wheelEl.classList.remove('on'); }
       return;
@@ -855,7 +887,7 @@ export class SeatHud {
     this.wheelEl.classList.add('on');
   }
 
-  private buildWheel(entries: WheelEntry[], kind: 'weapon' | 'portal'): void {
+  private buildWheel(entries: WheelEntry[], kind: WheelKind): void {
     const n = entries.length, step = (Math.PI * 2) / Math.max(1, n);
     // Past sixteen wedges a name no longer fits one: the icons grow into the room and the plate in the middle does the naming.
     const labels = n <= 16, size = n <= 10 ? 46 : labels ? 34 : n <= 22 ? 38 : 28, text = n <= 10 ? 12.5 : n <= 12 ? 10.8 : 10.2;
@@ -874,22 +906,31 @@ export class SeatHud {
         ${label ? `<text class="lb" font-size="${text}">${label}</text>` : ''}${lock}</g>`;
     }).join('');
     const k = this.keys, button = cap(kind === 'weapon' ? k.weapon : k.dial);
+    if (kind === 'lift') {
+      this.wheelEl.innerHTML = `<div class="veil"></div><div class="stage">
+      <svg class="ring" viewBox="-262 -262 524 524">${wedges}<path class="ptr" d="M0 -${R0 - 2}L-9 -${R0 - 15}H9Z"/></svg><div class="hub"></div>
+      <div class="ttl">${icon('lift')}Lift · which floor?</div>
+      <div class="hint"><span><b>${this.pad ? 'Either stick' : this.swap === P2_FOR ? 'I / K' : 'Look, or W / S'}</b> to choose · </span>${this.key('E')}<span>to go · </span>${this.key('C')}<span>to stay</span></div></div>`;
+      this.wedges = Array.from(this.wheelEl.querySelectorAll<SVGGElement>('.w'));
+      this.ptrTurn = 0;
+      return;
+    }
     this.wheelEl.innerHTML = `<div class="veil"></div><div class="stage">
       <svg class="ring" viewBox="-262 -262 524 524">${wedges}<path class="ptr" d="M0 -${R0 - 2}L-9 -${R0 - 15}H9Z"/></svg><div class="hub"></div>
-      <div class="ttl">${icon(kind === 'weapon' ? 'wheel' : 'portal')}${kind === 'weapon' ? 'Weapons' : 'Portal gun · where to?'}</div>
+      <div class="ttl">${icon(kind === 'weapon' ? 'wheel' : 'portal')}${kind === 'weapon' ? 'Weapons' : 'Wormhole dialler · where to?'}</div>
       <div class="hint">${button}<span>${this.swap === P2_FOR ? '<b>U</b> / <b>O</b> to step round' : `<b>${this.pad ? 'Right stick' : 'Look'}</b> to choose`} · let go${this.swap === P2_FOR ? ` of ${kind === 'weapon' ? k.weapon : k.dial}` : ''} to ${kind === 'weapon' ? 'equip' : 'set it'}</span></div></div>`;
     this.wedges = Array.from(this.wheelEl.querySelectorAll<SVGGElement>('.w'));
     this.ptrTurn = 0;
   }
 
   /** The plate in the middle of the wheel: what the lit wedge is and what it will do. */
-  private hub(entries: WheelEntry[], selected: number, kind: 'weapon' | 'portal'): void {
+  private hub(entries: WheelEntry[], selected: number, kind: WheelKind): void {
     const hub = this.wheelEl.querySelector<HTMLElement>('.hub')!, ptr = this.wheelEl.querySelector<SVGElement>('.ptr')!;
     const e = entries[selected];
     ptr.style.opacity = e ? '1' : '0';
     if (!e) {
       hub.style.removeProperty('--c');
-      hub.innerHTML = `<span class="kk">${kind === 'weapon' ? 'Weapons' : 'Portal gun'}</span><b>${kind === 'weapon' ? 'Pick a weapon' : 'Pick a destination'}</b><span class="bl">${this.swap === P2_FOR ? 'Tap U or O to step round, then let go' : `${this.pad ? 'Push the right stick' : 'Move the mouse'} towards one, then let go`}</span>`;
+      hub.innerHTML = `<span class="kk">${kind === 'weapon' ? 'Weapons' : kind === 'lift' ? 'Lift' : 'Dialler'}</span><b>${kind === 'weapon' ? 'Pick a weapon' : kind === 'lift' ? 'Pick a floor' : 'Pick a destination'}</b><span class="bl">${this.swap === P2_FOR ? 'Tap U or O to step round, then let go' : `${this.pad ? 'Push the right stick' : 'Move the mouse'} towards one, then let go`}</span>`;
       return;
     }
     // Turn the pointer the short way round.
@@ -898,6 +939,7 @@ export class SeatHud {
     ptr.style.transform = `rotate(${this.ptrTurn.toFixed(1)}deg)`;
     const id = e.id ?? WEAPON_BY_NAME.get(e.name) ?? e.name;
     hub.style.setProperty('--c', e.owned ? hex(e.color) : '#9a9fb3');
+    if (kind === 'lift') { hub.innerHTML = `<span class="kk">${selected === 0 ? 'Ground level' : `Bunker · ${selected} down`}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(e.blurb)}</span>`; return; }
     if (!e.owned) {
       hub.innerHTML = `<span class="kk">Locked</span><i class="hi">${icon('lock')}</i><b>${kind === 'weapon' ? 'Not found yet' : esc(e.name)}</b><span class="bl">${kind === 'weapon' ? 'It is out there somewhere. Look around town and in the other worlds.' : esc(e.blurb || 'Go there on foot once to dial it')}</span>`;
     } else if (kind === 'portal') {
@@ -907,6 +949,16 @@ export class SeatHud {
       const stats = w ? `<div class="st"><span title="Energy a shot">${icon('bolt')}${w.cost > 0 ? w.cost : 'free'}</span>${w.damage > 0 ? `<span title="Damage">${icon('burst')}${w.damage}${w.pellets ? `×${w.pellets}` : ''}</span>` : ''}<span title="Range">${icon('range')}${w.range < 4 ? 'melee' : `${w.range} m`}</span></div>` : '';
       hub.innerHTML = `<span class="kk">Weapon ${selected + 1} / ${entries.length}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(e.blurb)}</span>${stats}`;
     }
+  }
+
+  /** The lift's doors over this view with the floor counter on them, while a ride is on; null when none is. */
+  lift(v: LiftView | null): void {
+    if (!v) { if (this.changed('lift', '')) this.liftEl.classList.remove('on'); return; }
+    this.liftEl.classList.add('on');
+    this.liftEl.style.setProperty('--k', v.doors.toFixed(3));
+    if (!this.changed('lift', `${v.label}|${v.name}|${v.moving ? v.dir : 0}|${v.color}`)) return;
+    this.liftEl.style.setProperty('--c', hex(v.color));
+    this.liftEl.querySelector('.pl')!.innerHTML = `<span class="ar">${v.moving ? (v.dir > 0 ? '▼' : '▲') : ''}</span><b>${esc(v.label)}</b><small>${esc(v.name)}</small>`;
   }
 
   flashHurt(): void {
@@ -961,7 +1013,7 @@ export const CONTROLS: [string, string, string, string?][] = [
 /** The three things first-time players miss, shown in turn for the first minute. */
 const TIPS: [string, string, string][] = [
   ['wheel', `Hold ${cap(KEYS_P1.weapon)} for the weapon wheel`, 'Look at a weapon and let go to take it. A quick tap steps to the next one.'],
-  ['world', `Hold ${cap(KEYS_P1.dest)} to choose where portals lead`, 'Other worlds and places in town are on the portal gun. Pick one: the next shot opens the door.'],
+  ['world', `Hold ${cap(KEYS_P1.dest)} to choose where portals lead`, 'Other worlds and places in town are on the wormhole dialler. Pick one: the next shot opens the door.'],
   ['users', `Press ${cap(COOP_KEY)} for two players`, 'Split-screen, any time. Player two takes a gamepad, or shares the keyboard on I J K L.'],
 ];
 
@@ -989,10 +1041,10 @@ function playersHtml(p: PlayersInfo, full: boolean): string {
   const device = (text: string): string => `${icon(/keyboard/i.test(text) ? 'keyboard' : 'pad')}${esc(text)}`;
   // What player two would get if they joined right now.
   const would = p.pads.length ? p.pads[Math.min(1, p.pads.length - 1)]! : 'the keyboard, on I J K L';
-  const one = `<div class="pc" style="--acc:${ACCENTS.Mick}"><i class="wh-face">${icon('face:mick')}</i><div><small>Player 1 · ${p.coop ? 'Mick, left half' : 'Mick and Forty'}</small><b>${device(p.p1)}</b><span>${p.coop ? 'The mouse is always player one’s' : `${KEYS_P1.swap} swaps between the two heroes`}</span></div></div>`;
+  const one = `<div class="pc" style="--acc:${ACCENTS.Bram}"><i class="wh-face">${icon('face:bram')}</i><div><small>Player 1 · ${p.coop ? 'Bram, left half' : 'Bram and Pip'}</small><b>${device(p.p1)}</b><span>${p.coop ? 'The mouse is always player one’s' : `${KEYS_P1.swap} swaps between the two heroes`}</span></div></div>`;
   const two = p.coop
-    ? `<div class="pc" style="--acc:${ACCENTS.Forty}"><i class="wh-face">${icon('face:forty')}</i><div><small>Player 2 · Forty, right half</small><b>${device(p.p2 || 'Keyboard: I J K L')}</b><span>${/keyboard/i.test(p.p2 || 'keyboard') ? 'I J K L move · U O turn · Enter fires' : 'Left stick moves, right stick looks'}</span></div></div>`
-    : `<div class="pc idle" style="--acc:${ACCENTS.Forty}"><i class="wh-face">${icon('face:forty')}</i><div><small>Player 2 · not playing yet</small><b>Press ${cap(COOP_KEY)} to join</b><span>Would play on ${esc(would)}</span></div></div>`;
+    ? `<div class="pc" style="--acc:${ACCENTS.Pip}"><i class="wh-face">${icon('face:pip')}</i><div><small>Player 2 · Pip, right half</small><b>${device(p.p2 || 'Keyboard: I J K L')}</b><span>${/keyboard/i.test(p.p2 || 'keyboard') ? 'I J K L move · U O turn · Enter fires' : 'Left stick moves, right stick looks'}</span></div></div>`
+    : `<div class="pc idle" style="--acc:${ACCENTS.Pip}"><i class="wh-face">${icon('face:pip')}</i><div><small>Player 2 · not playing yet</small><b>Press ${cap(COOP_KEY)} to join</b><span>Would play on ${esc(would)}</span></div></div>`;
   const found = p.pads.length
     ? `${icon('pad')}<span>Controllers found:</span>${p.pads.map((n) => `<b>${esc(n)}</b>`).join('')}`
     : `${icon('pad')}<em>No controller found yet.</em><span>Plug one in or pair it, then press any button on it.</span>`;

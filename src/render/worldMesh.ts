@@ -42,6 +42,25 @@ const STRUCTURE = 0, DETAIL = 1, INSIDE = 2;
 const CELL = [96, 36, 24] as const;
 /** How near a camera must be to a chunk's bounding sphere for it to be drawn, metres. */
 const REACH = [Infinity, 105, 48] as const;
+/** Without a graphics card even the structure tier stops here (the fog has taken most of it by then). */
+const LITE_FAR = 300;
+
+/** Panes: the sun goes through them, so they throw no shadow (and it falls into the rooms behind them). */
+const SEE_THROUGH = new Set<number>([0xa9d6e4, 0x4e6e85, 0x9cc3cf, 0x8fb1b5]);
+
+/** The plainest solid that still throws the right shadow, per shape: a rounded box is a box, a ball has six sides. */
+const SHADOW_GEOMS: Record<Shape, () => THREE.BufferGeometry> = {
+  box: () => new THREE.BoxGeometry(1, 1, 1),
+  round: () => new THREE.BoxGeometry(0.94, 0.94, 0.94),
+  cyl: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 7),
+  sphere: () => new THREE.SphereGeometry(0.5, 7, 4),
+  cone: () => new THREE.ConeGeometry(0.5, 1, 7),
+  prismX: prism,
+  prismZ: () => prism().rotateY(Math.PI / 2),
+  dome: () => dome(8, 3),
+};
+/** Side of the map cells the shadow casters are grouped in: small, so the sun's shadow camera skips most of the town. */
+const SHADOW_CELL = 56;
 
 type Slot = { mesh: THREE.InstancedMesh; i: number } | { soft: THREE.Mesh; from: number; count: number };
 /** A piece of the world that is only drawn near a camera: bounding sphere and the distance it shows up at. */
@@ -55,17 +74,42 @@ interface Chunk { obj: THREE.Object3D; x: number; y: number; z: number; reach: n
  */
 export class WorldMesh {
   readonly group = new THREE.Group();
+  /**
+   * What throws the world's shadows: every block of some size again, as the plainest solid of its shape, drawn only
+   * into the sun's shadow map (render/look.ts shows it for that and nothing else). The chunks in `group` cast nothing
+   * themselves: drawn a second time in full they would double the frame. Also at group.userData.shadow.
+   */
+  readonly shadow = new THREE.Group();
+  private readonly shade = new Map<Block, { mesh: THREE.InstancedMesh; i: number }>();
   private readonly where = new Map<Block, Slot>();
   private readonly chunks: Chunk[] = [];
+  /** Lite only: the always-drawn tier, which the software renderer cannot afford all the way to the horizon. */
+  private readonly far: Chunk[] = [];
   private readonly geoms = new Map<string, THREE.BufferGeometry>();
   /** Shared by every chunk: lit and glowing, coloured per instance and per vertex. */
   private readonly mats = { lit: toonInstanced(), glow: new THREE.MeshBasicMaterial({ color: 0xffffff }), softLit: toonVertex(), softGlow: new THREE.MeshBasicMaterial({ vertexColors: true }) };
 
-  constructor(blocks: Block[]) {
-    const buckets = new Map<string, Block[]>();
+  /**
+   * `lite` (no graphics card): the cheaper cut of every round shape, and nothing at all beyond LITE_FAR metres.
+   * `shadows`: build the shadow casters too. Off in lite (nothing there draws a shadow map) and for a ride made of blocks.
+   */
+  constructor(blocks: Block[], private readonly lite = false, shadows = !lite) {
+    const buckets = new Map<string, Block[]>(), casters = new Map<string, Block[]>();
+    this.shadow.name = 'world-shadow';
+    this.shadow.visible = false;
+    this.group.userData.shadow = this.shadow;
     for (const b of blocks) {
       // Split by map cell as well, so whole neighbourhoods outside the view (or out of reach) are skipped.
       const tier: Tier = b.inside ? INSIDE : b.detail ? DETAIL : STRUCTURE, cell = CELL[tier];
+      // Furniture indoors is under a roof and needs no shadow of its own from the sun; glass and lights cast none.
+      // Small clutter throws a shadow too small to see, and there is a great deal of it: only what has some size casts
+      // (a thin post still does, if it is tall).
+      const big = Math.max(b.w, b.h, b.d), mid = b.w + b.h + b.d - big - Math.min(b.w, b.h, b.d);
+      const cast = shadows && tier !== INSIDE && !b.glow && !SEE_THROUGH.has(b.color) && (tier === STRUCTURE ? mid >= 0.2 || big >= 1 : mid >= 0.5 || (big >= 1.6 && mid >= 0.1));
+      if (cast) {
+        const ck = `${b.shape ?? 'box'}:${Math.floor(b.x / SHADOW_CELL)}:${Math.floor(b.z / SHADOW_CELL)}`, cl = casters.get(ck);
+        if (cl) cl.push(b); else casters.set(ck, [b]);
+      }
       const key = `${tier}:${b.shape ?? 'box'}:${b.glow ? 1 : 0}:${Math.floor(b.x / cell)}:${Math.floor(b.z / cell)}`;
       let list = buckets.get(key);
       if (!list) buckets.set(key, (list = []));
@@ -78,8 +122,8 @@ export class WorldMesh {
     for (const [key, list] of buckets) {
       const [t, shape, glow] = key.split(':') as [string, Shape, string];
       const tier = Number(t) as Tier;
-      if (shape === 'round') { this.soften(list, glow === '1', tier).name = key; continue; }
-      const mesh = new THREE.InstancedMesh(this.geom(shape, tier !== STRUCTURE), glow === '1' ? this.mats.glow : this.mats.lit, list.length);
+      if (shape === 'round') { const soft = this.soften(list, glow === '1', tier); soft.name = key; soft.receiveShadow = glow !== '1'; continue; }
+      const mesh = new THREE.InstancedMesh(this.geom(shape, this.lite || tier !== STRUCTURE), glow === '1' ? this.mats.glow : this.mats.lit, list.length);
       list.forEach((b, i) => {
         m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d));
         mesh.setMatrixAt(i, m);
@@ -90,7 +134,22 @@ export class WorldMesh {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingSphere();
       mesh.name = key;
+      // Shadows are only drawn at full quality (render/look.ts turns the shadow map on); the flag costs nothing without it.
+      mesh.receiveShadow = glow !== '1';
       this.keep(mesh, mesh.boundingSphere!, tier);
+    }
+    const plain = new THREE.MeshBasicMaterial(), shapes = new Map<string, THREE.BufferGeometry>();
+    for (const [key, list] of casters) {
+      const shape = key.split(':')[0] as Shape;
+      let g = shapes.get(shape);
+      if (!g) shapes.set(shape, (g = SHADOW_GEOMS[shape]()));
+      const mesh = new THREE.InstancedMesh(g, plain, list.length);
+      list.forEach((b, i) => { mesh.setMatrixAt(i, m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d))); this.shade.set(b, { mesh, i }); });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.castShadow = true;
+      mesh.name = key;
+      this.shadow.add(mesh);
     }
   }
 
@@ -106,6 +165,7 @@ export class WorldMesh {
   private keep(obj: THREE.Object3D, ball: THREE.Sphere, tier: Tier): void {
     this.group.add(obj);
     if (tier !== STRUCTURE) this.chunks.push({ obj, x: ball.center.x, y: ball.center.y, z: ball.center.z, reach: REACH[tier], r: ball.radius });
+    else if (this.lite) this.far.push({ obj, x: ball.center.x, y: ball.center.y, z: ball.center.z, reach: LITE_FAR, r: ball.radius });
   }
 
   /** One merged, vertex-coloured mesh of rounded boxes. */
@@ -158,10 +218,16 @@ export class WorldMesh {
       const dx = eye.x - c.x, dy = eye.y - c.y, dz = eye.z - c.z, far = c.reach * k + c.r;
       c.obj.visible = dx * dx + dy * dy + dz * dz <= far * far;
     }
+    for (const c of this.far) {
+      const dx = eye.x - c.x, dz = eye.z - c.z, far = c.reach + c.r;
+      c.obj.visible = dx * dx + dz * dz <= far * far;
+    }
   }
 
   /** Makes a block vanish (it was smashed). */
   hide(b: Block): void {
+    const sh = this.shade.get(b);
+    if (sh) { sh.mesh.setMatrixAt(sh.i, new THREE.Matrix4().makeScale(0, 0, 0)); sh.mesh.instanceMatrix.needsUpdate = true; this.shade.delete(b); }
     const w = this.where.get(b);
     if (!w) return;
     if ('mesh' in w) {

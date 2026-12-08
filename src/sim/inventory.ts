@@ -16,7 +16,7 @@ export interface WeaponSpec {
 }
 
 export const WEAPONS: Record<WeaponId, WeaponSpec> = {
-  portal: { name: 'Portal Gun', blurb: 'Two linked holes in space', cooldown: 0.45, cost: 0, speed: 60, damage: 0, color: 0xff8a3d, gravity: 0, range: 180 },
+  portal: { name: 'Wormhole Dialler', blurb: 'Two linked holes in space', cooldown: 0.45, cost: 0, speed: 60, damage: 0, color: 0xff8a3d, gravity: 0, range: 180 },
   wrench: { name: 'Big Wrench', blurb: 'Close range, never runs dry', cooldown: 0.4, cost: 0, speed: 30, damage: 34, color: 0xc9d2de, gravity: 0, range: 2.6 },
   laser: { name: 'Laser Pistol', blurb: 'Quick and accurate', cooldown: 0.22, cost: 6, speed: 75, damage: 20, color: 0xff4d5a, gravity: 0, range: 220 },
   arc: { name: 'Arc Caster', blurb: 'Hold to spray sparks', cooldown: 0.07, cost: 2.2, speed: 90, damage: 6, color: 0x9be7ff, gravity: 0, range: 45, spread: 0.035, auto: true },

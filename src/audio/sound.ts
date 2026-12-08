@@ -10,13 +10,13 @@ import { Rng } from '../core/rng';
 
 export type Mood = 'town' | 'lab' | 'castle' | 'candy' | 'mall' | 'moon' | 'flight';
 export type Sfx = 'jump' | 'land' | 'zap' | 'goo' | 'freeze' | 'shrink' | 'portal' | 'warp' | 'pickup' | 'gulp' | 'hurt' | 'smash' | 'win' | 'swap' | 'pop' | 'enter'
-  | 'boom' | 'pop2' | 'splat' | 'clank' | 'whoosh' | 'honk' | 'hit' | 'kill' | 'ui' | 'wheel' | 'sparkle' | 'thud' | 'door' | 'scream';
+  | 'boom' | 'pop2' | 'splat' | 'clank' | 'whoosh' | 'honk' | 'hit' | 'kill' | 'ui' | 'wheel' | 'sparkle' | 'thud' | 'door' | 'scream' | 'bell' | 'siren' | 'airhorn' | 'jingle' | 'skid';
 export type Ride = 'car' | 'board' | 'glorp' | 'saucer' | 'broom';
 
 /** Other modules name effects loosely: the likeliest near misses land on the real thing, anything else is silence. */
 const ALIAS = new Map<string, Sfx>(Object.entries({
   explode: 'boom', explosion: 'boom', blast: 'boom', burst: 'pop2', splash: 'splat', squish: 'splat', metal: 'clank', swoosh: 'whoosh', horn: 'honk',
-  impact: 'hit', sting: 'kill', click: 'ui', select: 'ui', tick: 'ui', open: 'wheel', magic: 'sparkle', fall: 'thud', bell: 'door', shop: 'door', yelp: 'scream', panic: 'scream',
+  impact: 'hit', sting: 'kill', click: 'ui', select: 'ui', tick: 'ui', open: 'wheel', magic: 'sparkle', fall: 'thud', toll: 'bell', shop: 'door', screech: 'skid', yelp: 'scream', panic: 'scream',
 }));
 
 /** Every mood shares one tempo, so a change of area can cross over on the bar line. */
@@ -672,7 +672,7 @@ export class Sound {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const id = ALIAS.get(name) ?? (name as Sfx), t = ctx.currentTime, o = this.fx, w = this.fxWet, d = this.dry, R = this.rng;
-    if (t - (this.last.get(id) ?? -1) < REPEAT) return;
+    if (t - (this.last.get(id) ?? -1) < (id === 'skid' ? 0.32 : id === 'bell' ? 4 : id === 'siren' || id === 'airhorn' || id === 'jingle' ? 0.8 : REPEAT)) return;
     this.last.set(id, t);
     this.cap = FX_VOICES;
     switch (id) {
@@ -777,6 +777,29 @@ export class Sound {
           this.fm(2090, t + dt!, 0.9, v!, w, 2.4, 1.3, 0.25);
           if (k < 2) this.fm(3140, t + dt!, 0.5, v! * 0.5, w, 1.5, 0.8, 0.1);
         });
+        break;
+      case 'bell': // a tower bell: three slow strikes, each a low hum with a struck partial over it and a long tail
+        [0, 1.25, 2.5].forEach((dt, k) => {
+          const v = 0.2 - k * 0.03;
+          this.fm(147, t + dt, 3.2, v, w, 2.76, 1.6, 0.3);
+          this.fm(294, t + dt, 2.2, v * 0.45, w, 1.5, 0.9, 0.2);
+          this.tone('sine', 73.5, t + dt, 2.6, v * 0.7, o);
+        });
+        break;
+      case 'siren': // two rising wails
+        [0, 0.42].forEach((dt) => { this.tone('sawtooth', 620, t + dt, 0.4, 0.09, o, { to: 1180, cut: 3200, sus: 0.9 }); this.tone('square', 310, t + dt, 0.4, 0.03, o, { to: 590, cut: 1800, sus: 0.9 }); });
+        break;
+      case 'airhorn': // a bus: two big reeds a fifth apart, held
+        this.tone('sawtooth', 185, t, 0.75, 0.13, o, { cut: 1900, sus: 0.92 });
+        this.tone('sawtooth', 277, t, 0.75, 0.11, o, { cut: 1900, sus: 0.92 });
+        this.tone('square', 92.5, t, 0.75, 0.05, o, { cut: 900, sus: 0.92 });
+        break;
+      case 'jingle': // an ice-cream van's chime: seven music-box notes of our own
+        [76, 79, 83, 81, 79, 76, 84].forEach((n, i) => this.fm(hz(n), t + i * 0.13, i === 6 ? 0.7 : 0.3, 0.085, w, 4, 0.9, 0.05));
+        break;
+      case 'skid': // rubber letting go: a narrow band of noise sliding down, with a squeal on top
+        this.hiss(t, 0.5, 0.16, o, 'bandpass', 2300, 1500, 7, 0.03);
+        this.tone('sawtooth', R.range(1500, 1800), t, 0.42, 0.03, o, { to: 1150, cut: 3600, sus: 0.8 });
         break;
       case 'scream': { // each one a different townsperson: the pitch walks round the circle of fifths, the shape alternates
         const k = this.screams++, f = 520 * Math.pow(2, (((k * 7) % 12) - 5) / 12);

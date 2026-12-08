@@ -206,6 +206,8 @@ export type TrafficEvent = { type: 'honk'; car: Car } | { type: 'moved'; car: Ca
 export interface OnFoot { body: { x: number; y: number; z: number; r: number }; dead: boolean }
 /** A hero as a driver sees them. */
 export interface InTheWay { x: number; y: number; z: number; r: number; h: number; riding: boolean }
+/** Something standing in the road that is not traffic's own: a car a hero took and left there. Drivers stop for it, then go round. */
+export interface Blocker { x: number; z: number; yaw: number; len: number; wide: number }
 
 const P = [0, 0, 0, 0], Q = [0, 0, 0, 0];
 /** Cars are parked along the kerb from 2.6 m out: anything wide keeps a little left of the lane's centre to clear them. */
@@ -258,6 +260,9 @@ export class Traffic {
    * Stands a car on a lane with room around it, at least `min` and at most `max` metres from every hero (from the nearest,
    * for the upper bound). False if a dozen tries found nowhere: try again later.
    */
+  /** The cars left standing in the road as of the last step (see step): place() keeps clear of them. */
+  private standing: readonly Blocker[] = [];
+
   place(car: Car, heroes: readonly InTheWay[], min: number, max: number): boolean {
     const r = this.rng;
     for (let tries = 0; tries < 14; tries++) {
@@ -269,6 +274,8 @@ export class Traffic {
       for (const h of heroes) near = Math.min(near, Math.hypot(h.x - P[0], h.z - P[1]));
       if (near < min || (heroes.length && near > max)) continue;
       if (this.cars.some((o) => o !== car && o.gone <= 0 && Math.hypot(o.x - P[0], o.z - P[1]) < 16)) continue;
+      // Nor on top of a car somebody left standing in the lane.
+      if (this.standing.some((o) => Math.hypot(o.x - P[0], o.z - P[1]) < 12)) continue;
       this.release(car);
       car.edge = e.id; car.s = s; car.prev = -1; car.next = car.next2 = -1; car.v = 0; car.lat = car.latTo = 0;
       car.blocked = car.waited = car.far = car.dwell = 0; car.asked = 0; car.servedEdge = -1; car.frozen = car.gooed = 0;
@@ -292,6 +299,19 @@ export class Traffic {
     if (car.health > 0) return false;
     car.gone = this.rng.range(24, 40);
     car.v = 0; car.active = false;
+    this.release(car);
+    return true;
+  }
+
+  /**
+   * A hero takes this car for themselves: it leaves the lanes where it stands (whoever draws it hands the hero a car of
+   * their own in its place) and, like one that was blown up, a fresh one joins the traffic somewhere out of sight later.
+   * False if it was not on the road to be taken.
+   */
+  take(car: Car): boolean {
+    if (car.gone > 0) return false;
+    car.gone = this.rng.range(18, 30);
+    car.v = 0; car.active = false; car.braking = false; car.dwell = 0;
     this.release(car);
     return true;
   }
@@ -357,10 +377,12 @@ export class Traffic {
   }
 
   /**
-   * One step for every car within `range` metres of a hero. Cars brake for `onFoot` and for the heroes; the rest stand
+   * One step for every car within `range` metres of a hero. Cars brake for `onFoot`, for the heroes and for `blockers`
+   * (cars left standing in the road, which they edge round after a moment, as they do round a hero); the rest stand
    * where they are, and one that has been out of reach for a while is moved to a street nearer the action (out of sight).
    */
-  step(dt: number, heroes: readonly InTheWay[], onFoot: readonly OnFoot[], range = 220): readonly TrafficEvent[] {
+  step(dt: number, heroes: readonly InTheWay[], onFoot: readonly OnFoot[], range = 220, blockers: readonly Blocker[] = []): readonly TrafficEvent[] {
+    this.standing = blockers;
     const edges = this.net.edges, cars = this.cars;
     this.events.length = 0;
     for (const car of cars) {
@@ -436,7 +458,7 @@ export class Traffic {
 
       // Look along the route for anything in the way.
       const reach = (car.v * car.v) / (2 * BRAKE) + 7, steps = Math.min(16, Math.ceil(reach / 1.3));
-      let gap = Infinity, heroAhead: InTheWay | null = null;
+      let gap = Infinity, heroAhead: { x: number; z: number; r: number; riding: boolean } | null = null, parkedAhead = false;
       scan: for (let k = 0; k <= steps; k++) {
         const d = half + 0.5 + k * 1.3;
         this.probe(car, d, P);
@@ -457,6 +479,16 @@ export class Traffic {
           const room = ox * P[2] + oz * P[3] < -0.8 ? -0.15 : 0.3;
           if (Math.hypot(o.x + ox * t - px, o.z + oz * t - pz) < hw + o.spec.wide / 2 + room) { gap = k * 1.3 - 0.6; break scan; }
         }
+        for (const o of blockers) {
+          if (Math.abs(o.x - px) > 8 || Math.abs(o.z - pz) > 8) continue;
+          const ox = Math.sin(o.yaw), oz = Math.cos(o.yaw), ol = Math.max(0, o.len / 2 - o.wide / 2);
+          const t = Math.max(-ol, Math.min(ol, (px - o.x) * ox + (pz - o.z) * oz));
+          if (Math.hypot(o.x + ox * t - px, o.z + oz * t - pz) < hw + o.wide / 2 + 0.3) {
+            // Round it like round somebody standing there: by its nearest point, as wide as it lies across the lane.
+            gap = k * 1.3 - 0.6; heroAhead = { x: o.x + ox * t, z: o.z + oz * t, r: o.wide / 2, riding: false }; parkedAhead = true;
+            break scan;
+          }
+        }
         for (const w of onFoot) {
           if (w.dead) continue;
           const b = w.body;
@@ -472,7 +504,8 @@ export class Traffic {
       for (const h of heroes) if (this.touches(car, h)) onTop = true;
       if (heroAhead || onTop) {
         car.blocked += dt;
-        if (car.blocked > 2 && car.honked > 3.4) { car.honked = 0; this.events.push({ type: 'honk', car }); }
+        // (Nobody leans on the horn at an empty car for long.)
+        if (car.blocked > 2 && car.honked > 3.4 && !(parkedAhead && car.blocked > 7)) { car.honked = 0; this.events.push({ type: 'honk', car }); }
         if (heroAhead && car.blocked > 2.6 && e.kind === 'lane' && toEnd > 16 && Math.abs(car.latTo) < 0.1 && !pullIn) {
           const [rx, rz] = right(Math.sin(car.yaw), Math.cos(car.yaw));
           const side = (heroAhead.x - car.x) * rx + (heroAhead.z - car.z) * rz + car.lat + this.bias(car), need = hw + (heroAhead.riding ? 1.3 : heroAhead.r) + 0.75;
@@ -488,6 +521,10 @@ export class Traffic {
           for (const h of heroes) {
             const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw), ahead = (h.x - car.x) * fx + (h.z - car.z) * fz;
             if (ahead > -half - 1.2 && ahead < 14 && Math.abs((h.x - car.x) * -fz + (h.z - car.z) * fx + car.lat + this.bias(car)) < hw + 1.2) clear = false;
+          }
+          for (const o of blockers) {
+            const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw), ahead = (o.x - car.x) * fx + (o.z - car.z) * fz, reach = o.len / 2;
+            if (ahead > -half - reach - 1.2 && ahead < 14 + reach && Math.abs((o.x - car.x) * -fz + (o.z - car.z) * fx + car.lat + this.bias(car)) < hw + reach + 0.6) clear = false;
           }
           if (clear) car.latTo = 0;
         }
@@ -520,7 +557,7 @@ export class Traffic {
       }
 
       // Wedged for good (two queues facing each other, say) with nobody near to see: start again somewhere else.
-      if (car.v < 0.15 && car.dwell <= 0 && !heroAhead && !onTop && car.frozen <= 0) car.waited += dt; else car.waited = 0;
+      if (car.v < 0.15 && car.dwell <= 0 && (!heroAhead || parkedAhead) && !onTop && car.frozen <= 0) car.waited += dt; else car.waited = 0;
       if (car.waited > 45) {
         let near = Infinity;
         for (const h of heroes) near = Math.min(near, Math.hypot(h.x - car.x, h.z - car.z));

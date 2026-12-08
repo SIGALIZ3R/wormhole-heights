@@ -23,7 +23,18 @@ const warp = (page: Page, i: number, x: number, y: number, z: number): Promise<v
 const look = (page: Page, yaw: number, pitch: number): Promise<void> =>
   page.evaluate(([yaw, pitch]) => (window as unknown as { __wh: Wh }).__wh.look(yaw!, pitch!), [yaw, pitch]);
 /** Holds a key down for a while. */
-const hold = async (page: Page, key: string, ms: number): Promise<void> => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
+const steps = (page: Page): Promise<number> => page.evaluate(() => (__wh as unknown as { steps: number }).steps);
+/**
+ * Holds a key for `ms` of the wall clock and, on a machine too slow to keep up, for longer: until the game itself has
+ * lived through most of that time (60 steps a second), so a frame that takes a second does not swallow the whole hold.
+ */
+const hold = async (page: Page, key: string, ms: number): Promise<void> => {
+  const from = await steps(page);
+  await page.keyboard.down(key);
+  await page.waitForTimeout(ms);
+  for (let i = 0; i < 80 && (await steps(page)) - from < ms * 0.06 * 0.85; i++) await page.waitForTimeout(100);
+  await page.keyboard.up(key);
+};
 
 /** A field north of Dull Street with nothing on it: room to fire portals and to shoot. */
 const FIELD = { x: -118, z: -40 };
@@ -33,9 +44,9 @@ async function boot(page: Page, button = 'start'): Promise<void> {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByTestId(button).click();
-  await expect(page.getByTestId('active-name').first()).toHaveText('Mick');
+  await expect(page.getByTestId('active-name').first()).toHaveText('Bram');
 }
-/** Both heroes to the empty field, Mick looking along +z. */
+/** Both heroes to the empty field, Bram looking along +z. */
 async function toField(page: Page, pitch = 0.5): Promise<void> {
   expect(await page.evaluate(([x, z]) => (window as unknown as { __wh: Wh }).__wh.solidAt(x!, -1, z!, 9, 6), [FIELD.x, FIELD.z]), 'the field is no longer empty').toBe(0);
   await warp(page, 0, FIELD.x, 0.2, FIELD.z);
@@ -48,7 +59,7 @@ test('boot in the garage, walk out, switch character', async ({ page }) => {
   await boot(page);
   const before = await peek(page);
   expect(before.players[0]!.x).toBeCloseTo(13, 0);
-  expect(before.players.map((p) => p.id)).toEqual(['mick', 'forty']);
+  expect(before.players.map((p) => p.id)).toEqual(['bram', 'pip']);
   expect(before.npcs, 'the town is populated').toBeGreaterThan(40);
   await hold(page, 'KeyW', 2000);
   const after = await peek(page);
@@ -56,9 +67,9 @@ test('boot in the garage, walk out, switch character', async ({ page }) => {
   expect(after.players[1]!.z).toBeGreaterThan(before.players[1]!.z + 2); // the companion tags along
 
   await page.keyboard.press('Tab');
-  await expect(page.getByTestId('active-name').first()).toHaveText('Forty');
+  await expect(page.getByTestId('active-name').first()).toHaveText('Pip');
   const swapped = await peek(page);
-  expect(swapped.active).toBe('forty');
+  expect(swapped.active).toBe('pip');
   expect(swapped.mission).toBe(1); // the first mission is "switch character"
 });
 
@@ -176,7 +187,7 @@ test('two players with no gamepad: the 2 players button, shared keyboard, two vi
   await boot(page, 'start-coop');
   await expect.poll(async () => (await peek(page)).coop).toBe(true);
   expect((await peek(page)).seats).toBe(2);
-  await expect(page.getByTestId('active-name')).toHaveText(['Mick', 'Forty']);
+  await expect(page.getByTestId('active-name')).toHaveText(['Bram', 'Pip']);
   // Player two on the right-hand keys walks on their own; player one stays put.
   const before = await peek(page);
   await hold(page, 'KeyI', 1200);
@@ -200,7 +211,7 @@ test('two-player split-screen with the 2 key, and back', async ({ page }) => {
   await page.keyboard.press('Digit2', { delay: 60 });
   await expect.poll(async () => (await peek(page)).coop).toBe(true);
   expect((await peek(page)).seats).toBe(2);
-  await expect(page.getByTestId('active-name')).toHaveText(['Mick', 'Forty']);
+  await expect(page.getByTestId('active-name')).toHaveText(['Bram', 'Pip']);
   const before = (await peek(page)).players[1]!;
   await hold(page, 'KeyI', 1200);
   const after = (await peek(page)).players[1]!;
@@ -335,4 +346,256 @@ test('Start over wipes the save', async ({ page }) => {
   await reset.click();
   await expect(page.getByTestId('start').first()).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('wormhole:save:v1'))).toBeNull();
+});
+
+// --- Rides: flying off the ground, and every car on the street ---------------------------------------------------------
+interface Ride { kind: string; x: number; y: number; z: number; yaw: number; speed: number; health: number; riders: number }
+interface Streets {
+  rides: Ride[]; parked: Box[]; traffic: Box[]; npcs: number; players: P[];
+  cars: { id: number; kind: number; x: number; z: number; yaw: number; v: number; len: number; wide: number }[];
+  parkedCars: { x: number; y: number; z: number; yaw: number; kind: string }[];
+  streetCar(i: number): { kind: string; parked: boolean; id: number } | null;
+  road(x: number, z: number): boolean; solidAt(x: number, y: number, z: number, r?: number, h?: number): number;
+  warp(i: number, x: number, y: number, z: number): void; look(yaw: number, pitch: number): void;
+}
+const ROAD_CARS = ['sedan', 'hatchback', 'pickup', 'van', 'taxi', 'police', 'bus', 'icecream'];
+
+test('getting on a broom is taking off, and a sink key that sticks cannot pin it down', async ({ page }) => {
+  await boot(page);
+  const broom = await page.evaluate(() => __wh.rides.find((r) => r.kind === 'broom' && Math.hypot(r.x, r.z) < 40)!);
+  await warp(page, 0, broom.x - 0.9, 0.3, broom.z - 0.6);
+  await page.waitForTimeout(300);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await peek(page)).players[0]!.riding).toBe('broom');
+  // No key held: it lifts itself clear of the lawn, so nobody sits on a broom that looks dead.
+  await expect.poll(async () => (await page.evaluate((s) => (window as unknown as { __wh: Streets }).__wh.rides.find((r) => r.kind === s)!.y, 'broom')) - broom.y, { timeout: 8000 }).toBeGreaterThan(0.7);
+  // A Mac never reports a key let go while Command is held (Cmd+C, a screenshot shortcut): C used to stay "held" for good,
+  // and a held sink key cancelled Space. Here C goes down under Command and its key-up never comes.
+  await page.keyboard.down('Meta');
+  await page.keyboard.down('KeyC');
+  await page.keyboard.up('Meta');
+  const low = (await peek(page)).players[0]!.y;
+  await hold(page, 'Space', 2000);
+  expect((await peek(page)).players[0]!.y - low, 'Space climbs').toBeGreaterThan(8);
+  await page.keyboard.up('KeyC');
+  // The same with a plain C that is still down (two keys at once: the later one wins), and C still sinks afterwards.
+  await page.keyboard.down('KeyC');
+  await page.waitForTimeout(250);
+  const mid = (await peek(page)).players[0]!.y;
+  await hold(page, 'Space', 1200);
+  expect((await peek(page)).players[0]!.y - mid, 'Space beats an older C').toBeGreaterThan(4);
+  const high = (await peek(page)).players[0]!.y;
+  await page.waitForTimeout(1200); // Space is up again, C is still held
+  expect(high - (await peek(page)).players[0]!.y, 'C sinks').toBeGreaterThan(4);
+  await page.keyboard.up('KeyC');
+  // A broom goes where its rider looks: looking up and pushing on climbs with no climb key at all, level flight holds its height.
+  await page.waitForTimeout(600);
+  await look(page, 0, 0.24);
+  const level = (await peek(page)).players[0]!;
+  await hold(page, 'KeyW', 1000);
+  const flown = (await peek(page)).players[0]!;
+  expect(Math.abs(flown.y - level.y), 'level flight').toBeLessThan(1.5);
+  expect(flown.z - level.z, 'it flies forward').toBeGreaterThan(8);
+  await look(page, 0, -0.6);
+  await hold(page, 'KeyW', 1500);
+  expect((await peek(page)).players[0]!.y - flown.y, 'looking up climbs').toBeGreaterThan(6);
+  // Swapping heroes in the air hands over the stick: the broom does not sink away under them.
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('active-name').first()).toHaveText('Pip');
+  const handed = (await peek(page)).players[1]!.y;
+  await hold(page, 'Space', 1200);
+  expect((await peek(page)).players[1]!.y - handed, 'the other hero flies it').toBeGreaterThan(6);
+});
+
+test('steal a parked car and drive it', async ({ page }) => {
+  await boot(page);
+  // A car parked along a street near home, with open road in front of its nose.
+  const pc = await page.evaluate(() => {
+    const w = __wh as unknown as Streets;
+    return w.parkedCars
+      .filter((c) => w.road(c.x, c.z) && w.solidAt(c.x + Math.sin(c.yaw) * 9, c.y, c.z + Math.cos(c.yaw) * 9, 1.2, 1.5) === 0 && w.solidAt(c.x + Math.sin(c.yaw) * 16, c.y, c.z + Math.cos(c.yaw) * 16, 1.2, 1.5) === 0)
+      .sort((a, b) => Math.hypot(a.x, a.z - 30) - Math.hypot(b.x, b.z - 30))[0]!;
+  });
+  expect(pc, 'a parked car on a street').toBeTruthy();
+  expect(ROAD_CARS).toContain(pc.kind);
+  const before = await page.evaluate(() => ({ parked: (__wh as unknown as Streets).parked.length, rides: (__wh as unknown as Streets).rides.length }));
+  expect(await page.evaluate(([x, y, z]) => (__wh as unknown as Streets).solidAt(x!, y!, z!, 0.3, 1), [pc.x, pc.y, pc.z]), 'solid while parked').toBeGreaterThan(0);
+  // Stand at its left-hand door, the companion a step away.
+  const sx = pc.x + Math.cos(pc.yaw) * 1.6, sz = pc.z - Math.sin(pc.yaw) * 1.6;
+  await warp(page, 0, sx, pc.y + 0.3, sz);
+  await warp(page, 1, sx + Math.cos(pc.yaw) * 1.2, pc.y + 0.3, sz - Math.sin(pc.yaw) * 1.2);
+  await look(page, pc.yaw, 0.25);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (__wh as unknown as Streets).streetCar(0))).toMatchObject({ kind: pc.kind, parked: true });
+  await expect(page.locator('.wh-prompt').first()).toContainText('take');
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await peek(page)).players[0]!.riding).toBe(pc.kind);
+  await expect.poll(async () => (await peek(page)).players[1]!.riding, { message: 'the companion takes the passenger seat' }).toBe(pc.kind);
+  // The parked blocks became the car: one parked body fewer, one ride more, same place, same heading.
+  const mine = await page.evaluate(() => ({ parked: (__wh as unknown as Streets).parked.length, rides: (__wh as unknown as Streets).rides.length, car: (__wh as unknown as Streets).rides.find((r) => r.riders > 0)! }));
+  expect(mine.parked).toBe(before.parked - 1);
+  expect(mine.rides).toBe(before.rides + 1);
+  expect(Math.hypot(mine.car.x - pc.x, mine.car.z - pc.z)).toBeLessThan(0.3);
+  expect(Math.cos(mine.car.yaw - pc.yaw)).toBeGreaterThan(0.99);
+  await expect(page.locator('.wh-prompt').first()).toContainText('handbrake');
+  await hold(page, 'KeyW', 2200);
+  const drove = await page.evaluate(() => (__wh as unknown as Streets).rides.find((r) => r.riders > 0)!);
+  expect(Math.hypot(drove.x - pc.x, drove.z - pc.z), 'it drives').toBeGreaterThan(8);
+  // Nothing of it is left where it stood.
+  expect(await page.evaluate(([x, y, z]) => (__wh as unknown as Streets).solidAt(x!, y!, z!, 0.3, 1), [pc.x, pc.y, pc.z]), 'no ghost copy').toBe(0);
+  // Steering turns it, and the handbrake stops it.
+  await page.keyboard.down('KeyW'); await page.keyboard.down('KeyD');
+  await page.waitForTimeout(900);
+  await page.keyboard.up('KeyW'); await page.keyboard.up('KeyD');
+  const turned = await page.evaluate(() => (__wh as unknown as Streets).rides.find((r) => r.riders > 0)!);
+  expect(Math.abs(Math.sin(turned.yaw - drove.yaw)), 'it steers').toBeGreaterThan(0.1);
+  await hold(page, 'Space', 1500);
+  await expect.poll(async () => Math.abs((await page.evaluate(() => (__wh as unknown as Streets).rides.find((r) => r.riders > 0)!)).speed)).toBeLessThan(0.3);
+  // Get out: it stays where it was left, and it is solid.
+  const left = await page.evaluate(() => (__wh as unknown as Streets).rides.find((r) => r.riders > 0)!);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await peek(page)).players[0]!.riding).toBeNull();
+  await page.waitForTimeout(400);
+  const still = await page.evaluate((k) => (__wh as unknown as Streets).rides.filter((r) => r.kind === k && r.riders === 0), pc.kind);
+  expect(still.some((r) => Math.hypot(r.x - left.x, r.z - left.z) < 0.5), 'the car is where it was left').toBe(true);
+  expect(await page.evaluate(([x, y, z]) => (__wh as unknown as Streets).solidAt(x!, y!, z!, 0.3, 1), [left.x, left.y, left.z]), 'and solid').toBeGreaterThan(0);
+  expect((await peek(page)).players[1]!.riding, 'the companion got out too').toBeNull();
+});
+
+test('stop a traffic car and take it', async ({ page }) => {
+  test.setTimeout(240_000);
+  await boot(page);
+  const before = await page.evaluate(() => ({ cars: (__wh as unknown as Streets).cars.length, npcs: (__wh as unknown as Streets).npcs, rides: (__wh as unknown as Streets).rides.length }));
+  expect(before.cars).toBeGreaterThan(5);
+  // Step out in front of the nearest moving car (again, if it turned off before it got here) until one has stopped at arm's length.
+  const got = await page.evaluate(async () => {
+    const w = __wh as unknown as Streets;
+    for (let tries = 0; tries < 10; tries++) {
+      const p = w.players[0]!;
+      const car = w.cars.filter((c) => c.v > 2).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+      if (!car) { await new Promise((r) => setTimeout(r, 500)); continue; }
+      const ax = car.x + Math.sin(car.yaw) * 9, az = car.z + Math.cos(car.yaw) * 9;
+      if (!w.road(ax, az)) { await new Promise((r) => setTimeout(r, 500)); continue; }
+      w.warp(0, ax, 0.4, az); w.warp(1, ax + Math.cos(car.yaw) * 5, 0.4, az - Math.sin(car.yaw) * 5);
+      w.look(car.yaw + Math.PI, 0.2);
+      // (Long enough for a slow machine, where a second of the game takes several.)
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        const c = w.streetCar(0), now = w.cars.find((k) => k.id === car.id);
+        if (c && !c.parked && now && now.v < 0.2) return { id: c.id, kind: c.kind, x: now.x, z: now.z, yaw: now.yaw };
+      }
+    }
+    return null;
+  });
+  expect(got, 'a car stopped for the hero in the road').toBeTruthy();
+  expect(ROAD_CARS).toContain(got!.kind);
+  await expect(page.locator('.wh-prompt').first()).toContainText('take');
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await peek(page)).players[0]!.riding).toBe(got!.kind);
+  const after = await page.evaluate(() => ({ cars: (__wh as unknown as Streets).cars, npcs: (__wh as unknown as Streets).npcs, rides: (__wh as unknown as Streets).rides, boxes: (__wh as unknown as Streets).traffic }));
+  // It left the traffic (no copy drives on, no box of its own is left in the road), and its driver is out on the street.
+  expect(after.cars.some((c) => c.id === got!.id)).toBe(false);
+  expect(after.cars.length).toBe(before.cars - 1);
+  expect(after.boxes.some((b) => Math.hypot(b.x - got!.x, b.z - got!.z) < 1)).toBe(false);
+  expect(after.npcs).toBe(before.npcs + 1);
+  const mine = after.rides.find((r) => r.riders > 0)!;
+  expect(mine.kind).toBe(got!.kind);
+  expect(Math.hypot(mine.x - got!.x, mine.z - got!.z)).toBeLessThan(0.5);
+  // Drive it away: back the way the hero was facing is the car's own way forward.
+  await look(page, got!.yaw, 0.25);
+  await hold(page, 'KeyW', 2500);
+  const drove = await page.evaluate(() => (__wh as unknown as Streets).rides.find((r) => r.riders > 0)!);
+  expect(Math.hypot(drove.x - got!.x, drove.z - got!.z), 'it drives').toBeGreaterThan(8);
+  // The rest of the traffic copes: nobody is inside it, and the others keep driving.
+  await page.waitForTimeout(1500);
+  // (Each traffic car as the rectangle it is, not the square box round it: a car turning beside ours is not on top of it.)
+  const world = await page.evaluate(() => { const w = __wh as unknown as Streets; return { car: w.rides.find((r) => r.riders > 0)!, cars: w.cars, moving: w.cars.filter((c) => c.v > 1).length }; });
+  const inside = world.cars.filter((c) => {
+    const dx = world.car.x - c.x, dz = world.car.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), s = dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw);
+    return Math.abs(f) < c.len / 2 && Math.abs(s) < c.wide / 2;
+  });
+  expect(inside, 'no traffic car on top of it').toEqual([]);
+  expect(world.moving).toBeGreaterThan(0);
+});
+
+interface Bunker extends Wh {
+  floors: { id: number; label: string; name: string; x: number; y: number; z: number; lift: { x: number; y: number; z: number; yaw: number } }[];
+  garageLift: { x: number; y: number; z: number; yaw: number };
+  lifts: ({ phase: 'pick' | 'ride'; from: number; sel: number; shown: number } | null)[];
+}
+const lifts = (page: Page): Promise<Bunker['lifts']> => page.evaluate(() => (__wh as unknown as Bunker).lifts);
+/**
+ * With the floor picker open, scrolls until floor `want` is lit: a notch down is a floor down. (W and S step it too, and
+ * are what a player uses, but a held key repeats, and on the software renderer one slow frame can hold a tap that long.)
+ */
+async function dial(page: Page, want: number): Promise<void> {
+  // (A notch can land a slow frame late: the floor has to be lit twice running before it counts.)
+  let held = 0;
+  for (let tries = 0; tries < 40 && held < 2; tries++) {
+    const sel = (await lifts(page))[0]?.sel;
+    if (sel === want) held++;
+    else { held = 0; await page.mouse.wheel(0, sel !== undefined && sel > want ? -100 : 100); }
+    await page.waitForTimeout(500);
+  }
+  expect((await lifts(page))[0]?.sel, 'the picker reached the floor').toBe(want);
+}
+
+test('take the lift from the garage down to a bunker floor, walk out, and ride back up', async ({ page }) => {
+  test.setTimeout(150_000);
+  await boot(page);
+  const { garage, floors } = await page.evaluate(() => ({ garage: (__wh as unknown as Bunker).garageLift, floors: (__wh as unknown as Bunker).floors }));
+  expect(floors.length).toBe(10);
+  const f3 = floors[2]!;
+  // Into the cabin at the back of the garage: E is the lift's now.
+  await warp(page, 0, garage.x, garage.y + 0.1, garage.z);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.wh-prompt').first()).toContainText('lift');
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await lifts(page))[0]?.phase).toBe('pick');
+  await expect(page.locator('.wh-wheel.on')).toHaveCount(1);
+  await expect(page.locator('.wh-wheel.on')).toContainText('Greenhouse');
+  // S held steps down the ring (and keeps stepping); the rest of the way by scrolling.
+  await page.keyboard.down('KeyS');
+  await expect.poll(async () => (await lifts(page))[0]?.sel, { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.keyboard.up('KeyS');
+  await dial(page, 3);
+  await page.keyboard.press('KeyE');
+  // Doors, the ride, doors: both heroes are on the floor, the companion just outside the door.
+  await expect.poll(async () => (await peek(page)).players[0]!.dim, { timeout: 30_000 }).toBe(f3.name);
+  await expect.poll(async () => (await lifts(page))[0], { timeout: 30_000 }).toBeNull();
+  const down = await peek(page);
+  expect(Math.hypot(down.players[0]!.x - f3.lift.x, down.players[0]!.z - f3.lift.z)).toBeLessThan(1.5);
+  expect(down.players[1]!.dim, 'the companion came down too').toBe(f3.name);
+  // Straight out of the cabin into the hall.
+  await look(page, f3.lift.yaw, 0.1);
+  await hold(page, 'KeyW', 1500);
+  const out = (await peek(page)).players[0]!;
+  expect(out.z - down.players[0]!.z, 'walked out into the hall').toBeGreaterThan(3);
+  expect(out.dim).toBe(f3.name);
+  // And back: into the cabin, up three, out in the garage.
+  await warp(page, 0, f3.lift.x, f3.lift.y + 0.1, f3.lift.z);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await lifts(page))[0]?.phase).toBe('pick');
+  expect((await lifts(page))[0]!.from).toBe(3);
+  await dial(page, 0);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await peek(page)).players[0]!.dim, { timeout: 30_000 }).toBe('');
+  await expect.poll(async () => (await lifts(page))[0], { timeout: 30_000 }).toBeNull();
+  const up = await peek(page);
+  expect(Math.hypot(up.players[0]!.x - garage.x, up.players[0]!.z - garage.z)).toBeLessThan(1.5);
+  expect(up.players[1]!.dim).toBe('');
+  expect(Math.hypot(up.players[1]!.x - garage.x, up.players[1]!.z - garage.z), 'the companion is back in the garage').toBeLessThan(6);
+});
+
+test('the companion turns up beside a hero it cannot walk to (upstairs in the house)', async ({ page }) => {
+  await boot(page);
+  // Bram on the upstairs landing, Pip left in the hall below with a floor between them.
+  await warp(page, 1, 6, 0.3, 5.9);
+  await warp(page, 0, 7.7, 3.8, -1.3);
+  await page.waitForTimeout(300);
+  expect((await peek(page)).players[0]!.y, 'the landing holds a hero').toBeGreaterThan(3.4);
+  await expect.poll(async () => (await peek(page)).players[1]!.y, { timeout: 30_000, message: 'the companion caught up' }).toBeGreaterThan(3.4);
+  const p = (await peek(page)).players;
+  expect(Math.hypot(p[0]!.x - p[1]!.x, p[0]!.z - p[1]!.z)).toBeLessThan(3);
 });

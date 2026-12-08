@@ -1,6 +1,6 @@
 import { Rng } from '../core/rng';
 import type { Block } from './blocks';
-import { BENCH_SEATS, CAR_COLORS, G, P, STREETS, at, bench, car, lamp, road, spot, strip, type Q, type Spot, type Street } from './kit';
+import { BENCH_SEATS, CAR_COLORS, G, P, STREETS, at, bench, car, lamp, road, shade, spot, strip, type Q, type Spot, type Street } from './kit';
 import { C } from './palette';
 import { groundHeight } from './terrain';
 
@@ -112,6 +112,7 @@ export function streetTree(r: Rng): Block[] {
   return [
     P(0, 0.002, 0, 1.3, 0.012, 0.74, C.metalDark, T), P(0, 0.004, 0, 0.5, 0.014, 0.5, C.woodDark, cylT),
     P(0, 0, 0, 0.26, h, 0.26, C.trunk, { shape: 'cyl' }), P(0, h - 0.55, 0, w, w * 0.82, w, leaf, { shape: 'sphere', ghost: true }), P(0.4, h + w * 0.32, -0.3, w * 0.62, w * 0.56, w * 0.62, leaf, { shape: 'sphere', ghost: true }),
+    P(-w * 0.34, h - 0.1, w * 0.22, w * 0.56, w * 0.5, w * 0.56, shade(leaf, -0.16), ball), P(w * 0.3, h + 0.1, w * 0.3, w * 0.52, w * 0.46, w * 0.52, leaf, ball), P(-0.15, h + w * 0.42, 0.2, w * 0.5, w * 0.4, w * 0.5, shade(leaf, 0.14), ball),
     P(-0.34, 0, 0, 0.05, 1.2, 0.05, C.wood, T), P(0.34, 0, 0, 0.05, 1.2, 0.05, C.wood, T), P(0, 1.02, 0, 0.72, 0.05, 0.03, C.black, T),
   ];
 }
@@ -426,6 +427,8 @@ export function movingTruck(): Block[] {
     o.push(P(s * 0.58, 0.72, 3.15, 0.3, 0.16, 0.04, C.lamp, L), P(s * 0.6, 0.5, -3.36, 0.24, 0.2, 0.03, C.red, T), P(s * 0.7, 0.2, -3.9, 0.06, 0.3, 1.1, C.metalDark, T));
   }
   o.push(P(0, 0.72, -3.355, 1.5, 2.06, 0.02, C.black, T), P(0, 0.44, -3.95, 1.6, 0.08, 1.1, C.metal, D), P(0, 2.9, -3.3, 1.78, 0.2, 0.2, C.metalDark, T), P(0.2, 0.52, -3.95, 0.9, 1.5, 0.5, C.woodDark, D), P(0.2, 0.9, -4.21, 0.03, 0.3, 0.02, C.yellow, T), P(0.2, 0.52, -4.205, 0.02, 1.5, 0.01, C.black, T));
+  // It works: found by these tags (the box first, the cab second) and driven as it stands, wardrobe and all.
+  o.forEach((k, i) => (k.tag = i ? 'part' : 'car:lorry'));
   return o;
 }
 
@@ -484,6 +487,7 @@ const PAINT = [...CAR_COLORS, C.black, C.wallTeal, C.tangerine, C.wallBlue, C.he
 function tarped(): Block[] {
   const o: Block[] = [P(0, 0.2, 0, 1.78, 0.86, 4.3, C.wallGrey, { shape: 'round' }), P(0, 0.96, -0.2, 1.62, 0.52, 2.4, C.wallGrey, { shape: 'round' }), P(0, 0.7, 1.1, 1.8, 0.04, 0.05, C.black, T), P(0, 0.7, -1.5, 1.8, 0.04, 0.05, C.black, T)];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) o.push(P(sx * 0.78, 0, sz * 1.3, 0.26, 0.5, 0.66, C.tyre, ball));
+  o.forEach((k, i) => (k.tag = i ? 'part' : 'car:tarped')); // under the sheet it still runs (sim/vehicles.ts findParkedCars)
   return o;
 }
 
@@ -775,7 +779,7 @@ export function streetLife(rng: Rng, standing: Block[] = [], doors: readonly { x
     if (wide) {
       if (rng.next() < 0.3) { // a hoop beside the drive, the board over it
         const side = rng.next() < 0.5 ? -1 : 1;
-        for (const e of [side, -side]) { const [x, z] = W(s, u + e * (len + 0.5), sd * 9.4); if (put(hoop(), x, z, s.axis === 'x' ? (e > 0 ? 3 : 1) : e > 0 ? 2 : 0, 0, 0.02)) break; }
+        for (const e of [side, -side]) { const [x, z] = W(s, u + e * (len + 0.5), sd * 9.4); if (put(hoop(), x, z, s.axis === 'x' ? (e > 0 ? 3 : 1) : e > 0 ? 2 : 0, 0, 0.02, true)) break; }
       }
       if (rng.next() < 0.25) out.push(...at(chalk(rng, rng.int(0, 2)), cx, cz, kq, 0.065));
       if (rng.next() < 0.45) { const [x, z] = W(s, u + (rng.next() < 0.5 ? -1 : 1) * (len + rng.range(1, 3)), sd * rng.range(7.6, 10)); put(toy(rng, rng.int(0, 5)), x, z, rng.int(0, 3) as Q, 0, 0.1); }

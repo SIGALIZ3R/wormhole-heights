@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../../src/core/rng';
-import { LANE_OFF, ROADS, Traffic, along, buildLanes, type Car, type CarSpec, type InTheWay } from '../../src/sim/traffic';
+import { LANE_OFF, ROADS, Traffic, along, buildLanes, type Blocker, type Car, type CarSpec, type InTheWay } from '../../src/sim/traffic';
 
 const CAR: CarSpec = { len: 4.2, wide: 1.9, high: 1.5, bus: false, pace: 1 };
 const BUS: CarSpec = { len: 8.3, wide: 2.5, high: 3.1, bus: true, pace: 0.8 };
@@ -146,5 +146,87 @@ describe('traffic', () => {
     expect(dwelt).toBeGreaterThan(3.5);
     expect(lat).toBeGreaterThan(1.2);
     expect(bus.edge !== e.id || bus.s > 60).toBe(true);
+  });
+});
+
+describe('cars the heroes take and leave', () => {
+  it('a taken car is off the road at once and a fresh one joins the traffic later, out of sight', () => {
+    const t = new Traffic(buildLanes(), new Rng(11)), car = t.add(CAR), other = t.add(CAR);
+    const hero: InTheWay = { ...HERO, x: car.x, z: car.z, riding: true };
+    expect(t.take(car)).toBe(true);
+    expect(car.gone).toBeGreaterThan(0);
+    expect(car.active).toBe(false);
+    expect(t.take(car)).toBe(false); // not twice
+    const x = car.x, z = car.z;
+    let back = false;
+    for (let i = 0; i < 40 * 30 && !back; i++) {
+      back = t.step(1 / 30, [hero], []).some((ev) => ev.type === 'moved' && ev.car === car);
+      if (!back) expect([car.x, car.z]).toEqual([x, z]); // while it is away nothing of it drives on
+    }
+    expect(back).toBe(true);
+    expect(car.gone).toBe(0);
+    expect(Math.hypot(car.x - hero.x, car.z - hero.z)).toBeGreaterThan(90);
+    expect(other.gone).toBe(0);
+  });
+
+  it('a car taken while it holds a junction gives the junction back, and the rest drive on', () => {
+    const t = new Traffic(buildLanes(), new Rng(4));
+    for (let i = 0; i < 14; i++) t.add(CAR);
+    const far: InTheWay = { ...HERO, y: 500 };
+    let holder: Car | undefined;
+    for (let i = 0; i < 120 * 30 && !holder; i++) { t.step(1 / 30, [far], [], 2000); holder = t.cars.find((c) => c.holds >= 0); }
+    expect(holder).toBeTruthy();
+    const j = holder!.holds;
+    expect(t.take(holder!)).toBe(true);
+    expect(holder!.holds).toBe(-1);
+    // Somebody else gets that junction afterwards: nobody waits for a car that is no longer there.
+    let again = false;
+    const from = t.cars.map((c) => [c.x, c.z]);
+    for (let i = 0; i < 240 * 30; i++) { t.step(1 / 30, [far], [], 2000); again ||= t.cars.some((c) => c !== holder && c.holds === j); }
+    expect(again).toBe(true);
+    t.cars.forEach((c, i) => { if (c !== holder) expect(Math.hypot(c.x - from[i]![0]!, c.z - from[i]![1]!), `car ${i}`).toBeGreaterThan(1); });
+  });
+
+  it('stops for a car left standing in its lane, then goes round it without touching', () => {
+    const t = new Traffic(buildLanes(), new Rng(3)), car = t.add(CAR);
+    const P = [0, 0, 0, 0], e = t.net.edges.find((l) => l.kind === 'lane' && l.len > 90)!;
+    car.edge = e.id; car.s = 6; car.next = car.next2 = -1; car.prev = -1;
+    along(e, 42, P);
+    const left: Blocker = { x: P[0], z: P[1], yaw: Math.atan2(P[2], P[3]), len: 4.4, wide: 1.8 };
+    const ghost = { x: left.x, z: left.z, yaw: left.yaw, spec: { ...CAR, len: left.len, wide: left.wide } } as Car;
+    const far: InTheWay = { ...HERO, y: 500 };
+    let stopped = false, touched = false, honks = 0;
+    t.step(1 / 30, [far], [], 2000, [left]);
+    for (let i = 0; i < 40 * 30; i++) {
+      for (const ev of t.step(1 / 30, [far], [], 2000, [left])) if (ev.type === 'honk') honks++;
+      const ahead = (left.x - car.x) * Math.sin(car.yaw) + (left.z - car.z) * Math.cos(car.yaw);
+      if (car.v === 0 && ahead > 0 && ahead < 10) stopped = true;
+      touched ||= overlap(car, ghost);
+    }
+    expect(stopped).toBe(true);
+    expect(touched).toBe(false);
+    expect(car.edge !== e.id || car.s > 52).toBe(true); // past it
+    expect(honks).toBeGreaterThan(0);
+    expect(honks).toBeLessThan(4); // and nobody leans on the horn at an empty car
+  });
+
+  it('with no way round (one standing across both lanes) it waits, and is moved on once nobody is near', () => {
+    const t = new Traffic(buildLanes(), new Rng(8)), car = t.add(CAR);
+    const P = [0, 0, 0, 0], e = t.net.edges.find((l) => l.kind === 'lane' && l.len > 90)!;
+    car.edge = e.id; car.s = 6; car.next = car.next2 = -1; car.prev = -1;
+    along(e, 42, P);
+    // A bus left broadside across the street.
+    const across: Blocker = { x: P[0] + P[3] * LANE_OFF, z: P[1] - P[2] * LANE_OFF, yaw: Math.atan2(P[2], P[3]) + Math.PI / 2, len: 9, wide: 2.5 };
+    const ghost = { x: across.x, z: across.z, yaw: across.yaw, spec: { ...BUS, len: across.len, wide: across.wide } } as Car;
+    const near: InTheWay = { ...HERO, x: P[0] + 20, z: P[1] + 20, y: 0 };
+    for (let i = 0; i < 30 * 30; i++) { t.step(1 / 30, [near], [], 2000, [across]); expect(overlap(car, ghost)).toBe(false); }
+    expect(car.edge).toBe(e.id);
+    expect(car.v).toBe(0);
+    expect(car.s).toBeLessThan(42);
+    // The heroes wander off: the stuck car starts again somewhere else.
+    const away: InTheWay = { ...HERO, x: P[0] + 120, z: P[1] + 120 };
+    let moved = false;
+    for (let i = 0; i < 60 * 30 && !moved; i++) moved = t.step(1 / 30, [away], [], 2000, [across]).some((ev) => ev.type === 'moved' && ev.car === car);
+    expect(moved).toBe(true);
   });
 });

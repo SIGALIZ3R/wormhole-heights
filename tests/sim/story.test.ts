@@ -68,11 +68,11 @@ describe('the prologue', () => {
     expect('say' in before && /hold Z/i.test(before.say)).toBe(true);
   });
 
-  it('only ever has Mick, Forty or the radio speak, in short lines', () => {
+  it('only ever has Bram, Pip or the radio speak, in short lines', () => {
     for (const ch of CHAPTERS) {
       for (const b of ch.beats) {
         if (!('say' in b)) { expect(b.count).toBeGreaterThan(0); continue; }
-        expect(['mick', 'forty', 'radio']).toContain(b.who);
+        expect(['bram', 'pip', 'radio']).toContain(b.who);
         expect(b.say.length).toBeGreaterThan(5);
         expect(b.say.length).toBeLessThan(130);
       }

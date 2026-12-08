@@ -4,7 +4,7 @@ import { STEP_HEIGHT } from '../../src/sim/collide';
 import type { Block } from '../../src/world/blocks';
 import { SETBACK, buildHome, home, homeRooms, previewHomes, type HomeInfo, type HomePlan } from '../../src/world/homes';
 
-/** The taller, wider hero: Mick. If he fits, Forty does. */
+/** The taller, wider hero: Bram. If he fits, Pip does. */
 const R = 0.3, TALL = 1.95, CELL = 0.25, EDGE = 1.5;
 /** No home may be more than this many blocks; the town as a whole should average about 150. */
 const MOST = 220, AVERAGE = 165;
@@ -31,7 +31,7 @@ PLANS.forEach((plan, i) => {
 });
 
 /**
- * Where a body of Mick's size can walk from the sidewalk: a flood over (cell, height it stands at), with the game's rules:
+ * Where a body of Bram's size can walk from the sidewalk: a flood over (cell, height it stands at), with the game's rules:
  * ledges up to STEP_HEIGHT are walked up, anything higher that overlaps the body stops it, any drop is taken.
  * `fences` are extra walls (x0, x1, z0, z1) no one can pass. Returns a test: is (x, z) reached, standing at about y?
  */
@@ -129,6 +129,22 @@ describe('homes', () => {
       const dims = [b.w, b.h, b.d].sort((p, q) => p - q);
       // Flat things (rugs, pictures, curtains, duvets, floor finishes) and foliage may be ghosts; a solid-looking lump may not.
       if (dims[0] > 0.42 && b.shape !== 'sphere' && b.shape !== 'cone' && b.shape !== 'dome') throw new Error(`${c.name}: a ghost ${b.w} x ${b.h} x ${b.d} at ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`);
+    }
+  });
+
+  it('finishes every home indoors and out with paint that is never bumped into, and lights every room', () => {
+    for (const c of cases) {
+      const fin = c.info.extras, indoors = fin.filter((b) => b.inside);
+      expect(indoors.length, c.name).toBeGreaterThan(30);
+      for (const b of indoors) expect(b.ghost, `${c.name}: solid finish indoors`).toBe(true);
+      const all = [...c.info.blocks, ...fin];
+      for (const rm of c.info.rooms) {
+        if (rm.kind === 'garage' || rm.kind === 'yard') continue;
+        const cx = (rm.x0 + rm.x1) / 2, cz = (rm.z0 + rm.z1) / 2;
+        expect(all.some((b) => b.glow && Math.abs(b.x - cx) < 0.06 && Math.abs(b.z - cz) < 0.06 && b.y > rm.y + 2.3 && b.y < rm.y + 3), `${c.name}: no ceiling light in the ${rm.kind}`).toBe(true);
+        // A skirting board runs along at least one wall of every room.
+        expect(indoors.some((b) => b.h > 0.1 && b.h < 0.12 && Math.abs(b.y - (rm.y + 0.075)) < 0.01 && b.x > rm.x0 - 0.05 && b.x < rm.x1 + 0.05 && b.z > rm.z0 - 0.05 && b.z < rm.z1 + 0.05), `${c.name}: no skirting in the ${rm.kind}`).toBe(true);
+      }
     }
   });
 

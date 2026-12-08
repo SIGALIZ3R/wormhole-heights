@@ -6,35 +6,58 @@ import { C } from './palette';
 export const HOUSE_FLOOR = 0.25;
 /** Where the game starts: in the garage lab, facing the open door. */
 export const SPAWN = { x: 13, y: HOUSE_FLOOR, z: 1 };
+/**
+ * THE LIFT TO THE BUNKER. Whoever rebuilds this file: this export must survive, and the patch it names must stay free.
+ * The cabin stands against the garage's back (north) wall with its doorway facing +z, towards the street: (x, z) is
+ * the middle of its floor, w by d its footprint, h its height. The cabin itself is built by world/bunker.ts, not here.
+ * Keep x 15.8..17.7, z -5.85..-4.15 empty from floor to ceiling, and a metre of clear floor in front of its door
+ * (z -4.15..-3.1); the car bay and SPAWN are well clear of it. Anything left wholly inside the footprint is dropped
+ * when the world is put together (bunker.ts clearLiftShaft).
+ */
+export const HOUSE_LIFT = { x: 16.75, z: -5, yaw: 0, w: 1.9, d: 1.7, h: 2.7 } as const;
 
-/** Muted house colours: sage siding, off-white trim, charcoal shingles, lived-in interiors. */
+/** Muted house colours: pale sage siding, off-white trim, charcoal shingles, and a different mid-value wall colour in every room. */
 const K = {
-  siding: 0xa9b8a6, trim: 0xece6d8, shingle: 0x57525f, brick: 0xa5644e, door: 0x8a4a40, glass: 0x9cc3cf, deck: 0x9a8468,
-  plaster: 0xe4dccb, living: 0xd3c3a3, kitchen: 0xd9d2b4, tile: 0xbfd2cc, boy: 0x9fb3c4, doc: 0xb4a892, lab: 0xa8a49c,
-  oak: 0xb48a5c, oakDark: 0x9a7248, walnut: 0x6e4a33, lino: 0xd2cdbf, carpet: 0x9a9384, carpetBlue: 0x7f8c9c, slab: 0x8f8d94,
+  siding: 0xb4c0ad, lap: 0x97a590, trim: 0xece6d8, shingle: 0x57525f, brick: 0xa5644e, door: 0x8a4a40, glass: 0x9cc3cf, deck: 0x9a8468, shutter: 0x4d6072,
+  plaster: 0xd6cab2, living: 0xc7b287, entry: 0xcb9f93, kitchen: 0x9dae88, dining: 0xd2c08f, tile: 0xa9c6c4, lab: 0xa8a49c,
+  teen: 0xc59fb2, boy: 0x8ea3b9, parents: 0xd5bb78, den: 0xb56f58, doc: 0xa39a86, landing: 0xcbbda3, mintWall: 0xa6c3ae,
+  oak: 0xb48a5c, oakDark: 0x9a7248, walnut: 0x6e4a33, lino: 0xd2cdbf, carpet: 0x9a9384, carpetBlue: 0x7f8c9c, carpetRose: 0xb08f97, slab: 0x8f8d94,
   sofa: 0x5d7c82, rust: 0x9c5a48, mustard: 0xc09a45, cabinet: 0x74887f, stone: 0xd8d2c4, steel: 0xb3b9bd, enamel: 0xf1eee6,
   navy: 0x4c6584, taupe: 0x7b6a5b, linen: 0xe9e2d2, ink: 0x2a2833, cork: 0xb98f5f, hazard: 0xd9b23c, leaf: 0x5f8f62, leafLight: 0x6fa070,
   mint: 0x86c7a0, rose: 0xd9879f, slate: 0x4d6072, shade: 0x3a3340, board: 0x3f5a4c, chalk: 0xdfe6d8, copper: 0xc47a3d, coffee: 0x5a3d2b,
-  soot: 0x6d6862, machine: 0x5f8a86, drawer: 0x6a7482, lilac: 0xc9b8ff,
+  soot: 0x6d6862, machine: 0x5f8a86, drawer: 0x6a7482, lilac: 0xc9b8ff, olive: 0x6b7a4f, plum: 0x7a5673,
 } as const;
 /** What a shelf of books looks like from across a room. */
 const BOOKS = [K.rust, K.navy, K.mustard, K.sofa, K.taupe, K.linen, K.slate, K.brick, K.leaf, K.rose, K.walnut] as const;
 
-/** Wall centre lines. House x W..E, z N..S; garage x E..GE, z N..GS. The street is on the +z side. */
-const W = -8.5, E = 8.5, N = -6, S = 5.5, GE = 18.5, GS = 6;
-/** Inner partitions: hallway z HN..HS, entry hall x LE..KW, bathroom x BATH..BW, back hall x BW..BE. */
-const HN = -1.8, HS = 0, LE = -2, KW = 1, BATH = -3.5, BW = -0.5, BE = 1.5;
-/** Room height, wall thickness, and how far a wall's painted face stands off its centre line. */
-const H = 3.1, T = 0.2, FACE = T / 2 + 0.025;
-/** Clear height of every doorway: Mick is 1.95 m and should not have to duck in his own house. */
+/** Wall centre lines. House x W..E, z N..S, two storeys; garage x E..GE, z GN..GS, one storey. The street is on the +z side. */
+const W = -8.5, E = 8.5, N = -8.5, S = 5.5, GN = -6, GE = 18.5, GS = 6;
+/** Ground floor partitions: front rooms | back rooms at z MID; living | entry at x LX; dining | hall at DX; hall | kitchen at KX; bathroom | hall at z BZ. */
+const MID = 0, LX = 1, DX = -2.5, KX = 2, BZ = -5;
+/** Upper floor: the corridor runs z CN..CS; teenager | kid at TX, kid | landing at LDX; parents | bathroom at PX, bathroom | den at BX, den | professor at MX; bathroom | laundry nook at z UBZ. */
+const CS = 0.2, CN = -1.8, TX = -2.5, LDX = 3.5, PX = -3, BX = 0, MX = 3.5, UBZ = -4.3;
+/** Room height, the slab between the storeys, wall thickness, and how far a wall's painted face stands off its centre line. */
+const H = 3.2, SLAB = 0.25, T = 0.2, FACE = T / 2 + 0.025;
+/** Clear height of every doorway: Bram is 1.95 m and should not have to duck in his own house. */
 const DOOR = 2.4;
 const f = HOUSE_FLOOR;
+/** Top of the upper floor. */
+export const HOUSE_UPPER = f + H + SLAB;
+const U = HOUSE_UPPER;
+/**
+ * The staircase: a straight flight up the east wall of the entry hall, x x0..x1, its foot at z `foot`, climbing north.
+ * `steps` treads of `tread` metres, each `rise` higher than the last; one more rise lands on the upper floor.
+ */
+export const HOUSE_STAIRS = { x0: 6.9, x1: 8.4, foot: 4.2, tread: 0.36, steps: 11, rise: (H + SLAB) / 12 } as const;
+const ST = HOUSE_STAIRS, STAIR_TOP = ST.foot - ST.steps * ST.tread;
 
 type Put = (x: number, y: number, z: number, w: number, h: number, d: number, color: number, extra?: Partial<Block>) => Block;
 /** Quarter turns: a prefab built facing +z ends up facing +z, +x, -z, -x. */
 type Q = 0 | 1 | 2 | 3;
 /** A patch of colour on a picture: offset from the middle of its bottom edge, size, colour, shape. */
 type Blob = readonly [du: number, dy: number, w: number, h: number, color: number, shape?: Shape];
+/** A door or window in a wall. `leaf`: which side of the wall the open door leaf stands on; `fold`: laid flat along the wall on that side of the gap; `cur`: curtain colour. */
+type Opening = Gap & { leaf?: 1 | -1; fold?: 1 | -1; cur?: number; shut?: boolean };
 
 const g = { ghost: true } as const;
 const lit = { ghost: true, glow: true } as const;
@@ -46,10 +69,10 @@ const lt = (shape: Shape): Partial<Block> => ({ shape, ghost: true, glow: true }
  * The furniture kit. Everything is solid unless it is flat on the floor, flush on a wall, or too small to notice walking through:
  * a body that can stand somewhere must not be able to stand inside what it sees there.
  */
-function kit(b: Block[]) {
-  const r = new Rng(1955);
+function kit(b: Block[], base: number = f, seed = 1955) {
+  const r = new Rng(seed);
   /** Block standing on the house floor, raised by `y`. */
-  const F: Put = (x, y, z, w, h, d, color, extra) => { const k = onFloor(x, f + y, z, w, h, d, color, extra); b.push(k); return k; };
+  const F: Put = (x, y, z, w, h, d, color, extra) => { const k = onFloor(x, base + y, z, w, h, d, color, extra); b.push(k); return k; };
   /** Block standing on the lawn (absolute height). */
   const A: Put = (x, y, z, w, h, d, color, extra) => { const k = onFloor(x, y, z, w, h, d, color, extra); b.push(k); return k; };
   /** F in a prefab's own frame, stood at (cx, cz) and turned: u runs along its front (to the right as you face it), v out of it. */
@@ -75,7 +98,7 @@ function kit(b: Block[]) {
     p(0, 0.48, -0.2, 0.44, 0.52, 0.05, color, so('round'));
     for (const su of [-0.18, 0.18]) for (const sv of [-0.18, 0.18]) p(su, 0, sv, 0.045, 0.42, 0.045, legs, gh('cyl'));
   };
-  /** Flask of something that glows. Mick leaves one in every room. */
+  /** Flask of something that glows. Bram leaves one in every room. */
   const flask = (x: number, y: number, z: number, color: number, s = 1): void => {
     F(x, y, z, 0.22 * s, 0.2 * s, 0.22 * s, color, lt('sphere'));
     F(x, y + 0.16 * s, z, 0.08 * s, 0.2 * s, 0.08 * s, K.glass, gh('cyl'));
@@ -159,563 +182,697 @@ function kit(b: Block[]) {
   return { b, r, F, A, at, art, table, chair, flask, mug, jar, plant, spiky, ceilingLight, spines, bookcase, pile, screen, scribble, cable };
 }
 type Kit = ReturnType<typeof kit>;
+type Room = [from: number, to: number, color: number];
+const door = (from: number, width = 1.4): Opening => ({ from, to: from + width, top: DOOR });
+const arch = (from: number, to: number): Opening => ({ from, to, top: 2.6 });
+const win = (from: number, width: number, cur?: number, bottom = 0.9, head = 2.35): Opening => ({ from, to: from + width, top: head, bottom, cur });
+/** The same colour in shadow. */
+const dim = (c: number, k = 0.8): number => { const ch = (s: number): number => Math.min(255, Math.round(((c >> s) & 255) * k)); return (ch(16) << 16) | (ch(8) << 8) | ch(0); };
 
-/** Slabs, walls with their doors and windows, ceilings, roof, porch deck: everything that is seen from the street. */
-function shell({ b, F }: Kit): void {
-  const top = f + H + 0.2; // roof base
-  const paint = { ghost: true, inside: true } as const;
+/** Wall-building helpers for one storey standing on `base`. */
+function storey(b: Block[], base: number) {
+  const paint = { ghost: true, inside: true } as const, ins = { inside: true } as const, trimOut = { ghost: true, detail: true } as const;
+  /** Block on this storey's floor; decoration unless told otherwise. */
+  const P: Put = (x, y, z, w, h, d, color, extra = g) => { const k = onFloor(x, base + y, z, w, h, d, color, extra); b.push(k); return k; };
   /** Box lying in a wall plane: `mid`/`len` run along the wall, `thick` across it. */
   const flat = (axis: 'x' | 'z', at: number, mid: number, y: number, len: number, h: number, thick: number, color: number, extra: Partial<Block> = g): Block =>
-    axis === 'x' ? F(mid, y, at, len, h, thick, color, extra) : F(at, y, mid, thick, h, len, color, extra);
-  /** `fold` lays the open leaf flat along the wall on that side of the gap instead of standing it square to the wall. */
-  const door = (from: number, width = 1.4, fold: 0 | 1 | -1 = 0): Gap & { fold: 0 | 1 | -1 } => ({ from, to: from + width, top: DOOR, fold });
-  const win = (from: number, width: number, bottom = 0.95, head = 2.3): Gap => ({ from, to: from + width, top: head, bottom });
-  const arch: Gap = { from: 1.5, to: 4, top: 2.55 };
-
-  /** Frames for every gap, a pane you cannot climb through in every window, and an open door (it collides) on `leaf`'s side of each doorway. */
-  const dress = (axis: 'x' | 'z', at: number, gaps: Gap[], leaf: 0 | 1 | -1 = 0, leafColor: number = K.trim): void => {
+    axis === 'x' ? P(mid, y, at, len, h, thick, color, extra) : P(at, y, mid, thick, h, len, color, extra);
+  /**
+   * Frames for every gap. Windows are open: a sill, a cross of glazing bars, curtains drawn back on the room side (they collide, so
+   * nothing stands inside them) and, on the street front, shutters. Doors that have a leaf get it standing open (it collides).
+   */
+  const dress = (axis: 'x' | 'z', at: number, gaps: Opening[], inside: 1 | -1 | 0, leafColor: number = K.trim, shutters = false): void => {
     for (const o of gaps) {
       const mid = (o.from + o.to) / 2, len = o.to - o.from, y0 = o.bottom ?? 0, h = o.top - y0;
       flat(axis, at, mid, o.top, len + 0.2, 0.09, T + 0.1, K.trim);
       for (const e of [o.from - 0.05, o.to + 0.05]) flat(axis, at, e, y0, 0.09, h, T + 0.1, K.trim);
       if (o.bottom) {
         flat(axis, at, mid, y0 - 0.07, len + 0.3, 0.07, T + 0.22, K.trim);
-        flat(axis, at, mid, y0, len, h, 0.05, K.glass, {});
-        flat(axis, at, mid, y0, 0.05, h, 0.09, K.trim);
-        if (len > 1.5) flat(axis, at, mid, y0 + h / 2, len, 0.05, 0.09, K.trim);
-      } else if (leaf && len < 2) {
-        // Swung right back beside the opening, so the whole width of the doorway stays clear.
-        const far = at + leaf * (len / 2 + T / 2), knob = far + leaf * (len / 2 - 0.15), hinge = o.from - 0.04;
-        const fold = (o as Gap & { fold?: number }).fold ?? 0;
-        if (fold) {
-          const along = fold < 0 ? o.from - 0.06 - len / 2 : o.to + 0.06 + len / 2, off = at + leaf * (T / 2 + 0.06);
-          if (axis === 'x') { F(along, 0, off, len, o.top - 0.02, 0.06, leafColor); F(along + fold * (len / 2 - 0.15), 1, off + leaf * 0.06, 0.08, 0.08, 0.1, K.mustard, g); }
-          else { F(off, 0, along, 0.06, o.top - 0.02, len, leafColor); F(off + leaf * 0.06, 1, along + fold * (len / 2 - 0.15), 0.1, 0.08, 0.08, K.mustard, g); }
-        } else if (axis === 'x') { F(hinge, 0, far, 0.06, o.top - 0.02, len, leafColor); F(hinge, 1, knob, 0.16, 0.08, 0.08, K.mustard, g); }
-        else { F(far, 0, hinge, len, o.top - 0.02, 0.06, leafColor); F(knob, 1, hinge, 0.08, 0.08, 0.16, K.mustard, g); }
+        flat(axis, at, mid, y0, 0.05, h, 0.07, K.trim);
+        flat(axis, at, mid, y0 + h * 0.55, len, 0.05, 0.07, K.trim);
+        if (inside && o.cur !== undefined) {
+          const c = at + inside * (T / 2 + 0.06), pw = Math.min(0.5, len * 0.3);
+          for (const s of [-1, 1]) flat(axis, c, (s < 0 ? o.from : o.to) - s * (0.24 - pw / 2), y0 - 0.15, pw, h + 0.25, 0.07, o.cur, ins);
+          flat(axis, c, mid, o.top + 0.12, len + 0.6, 0.04, 0.05, K.walnut, paint);
+        }
+        if (inside && shutters) for (const s of [-1, 1]) flat(axis, at - inside * (T / 2 + 0.03), s < 0 ? o.from - 0.3 : o.to + 0.3, y0, 0.36, h, 0.04, K.shutter, trimOut);
+      } else if (o.leaf) {
+        const leaf = o.leaf;
+        if (o.fold) {
+          const along = o.fold < 0 ? o.from - 0.06 - len / 2 : o.to + 0.06 + len / 2, off = at + leaf * (T / 2 + 0.06);
+          flat(axis, off, along, 0, len, o.top - 0.02, 0.06, leafColor, ins);
+          flat(axis, off + leaf * 0.06, along + o.fold * (len / 2 - 0.15), 1, 0.08, 0.08, 0.1, K.mustard, paint);
+        } else {
+          // Swung right back, square to the wall beside the opening, so the whole width of the doorway stays clear.
+          const far = at + leaf * (len / 2 + T / 2), knob = far + leaf * (len / 2 - 0.15), hinge = o.from - 0.04;
+          if (axis === 'x') { P(hinge, 0, far, 0.06, o.top - 0.02, len, leafColor, ins); P(hinge, 1, knob, 0.16, 0.08, 0.08, K.mustard, paint); }
+          else { P(far, 0, hinge, len, o.top - 0.02, 0.06, leafColor, ins); P(knob, 1, hinge, 0.08, 0.08, 0.16, K.mustard, paint); }
+        }
       }
     }
   };
-  /** Thin coloured skin on one face of a wall, one colour per room, with the wall's gaps cut out. */
-  const skin = (axis: 'x' | 'z', at: number, side: 1 | -1, gaps: Gap[], rooms: [number, number, number][]): void => {
+  /** One face of a wall painted in each room's colour, with a skirting board along the floor and a band of shadow under the ceiling. */
+  const skin = (axis: 'x' | 'z', at: number, side: 1 | -1, gaps: Opening[], rooms: Room[]): void => {
     for (const [a, z, color] of rooms) {
       const cut = gaps.filter((o) => o.to > a && o.from < z).map((o) => ({ ...o, from: Math.max(o.from, a), to: Math.min(o.to, z) }));
-      b.push(...wall(axis, at + side * (T / 2 + 0.012), a, z, f, H, 0.024, color, cut, paint));
+      b.push(...wall(axis, at + side * (T / 2 + 0.012), a, z, base, H, 0.024, color, cut, paint));
+      b.push(...wall(axis, at + side * (T / 2 + 0.03), a, z, base, 0.12, 0.03, K.trim, cut.filter((o) => !o.bottom).map((o) => ({ ...o, top: 1 })), paint));
+      b.push(...wall(axis, at + side * (T / 2 + 0.028), a, z, base + H - 0.14, 0.14, 0.02, dim(color), [], paint));
     }
   };
-  const outer = (axis: 'x' | 'z', at: number, a: number, z: number, gaps: Gap[], inside: 1 | -1, rooms: [number, number, number][]): void => {
-    b.push(...wall(axis, at, a, z, f, H, T, K.siding, gaps));
+  /** Lapped siding: a shadow line every 0.4 m, broken at the doors and windows. */
+  const laps = (axis: 'x' | 'z', at: number, a: number, z: number, gaps: Opening[]): void => {
+    for (let y = 0.4; y < H - 0.05; y += 0.4) {
+      let cursor = a;
+      const run = (to: number): void => { if (to - cursor > 0.05) flat(axis, at, (cursor + to) / 2, y, to - cursor, 0.025, 0.016, K.lap, trimOut); };
+      for (const o of [...gaps].sort((p, q) => p.from - q.from)) {
+        if (y < (o.bottom ?? 0) - 0.1 || y > o.top + 0.1) continue;
+        run(o.from - 0.1);
+        cursor = o.to + 0.1;
+      }
+      run(z);
+    }
+  };
+  const outer = (axis: 'x' | 'z', at: number, a: number, z: number, gaps: Opening[], inside: 1 | -1, rooms: Room[], shutters = false): void => {
+    b.push(...wall(axis, at, a, z, base, H, T, K.siding, gaps));
     skin(axis, at, inside, gaps, rooms);
-    dress(axis, at, gaps, inside, K.door);
+    dress(axis, at, gaps, inside, K.door, shutters);
+    laps(axis, at - inside * (T / 2 + 0.008), a, z, gaps);
   };
-  const inner = (axis: 'x' | 'z', at: number, a: number, z: number, gaps: Gap[] = [], leaf: 0 | 1 | -1 = 0): void => {
-    b.push(...wall(axis, at, a, z, f, H, T, K.plaster, gaps));
-    dress(axis, at, gaps, leaf);
+  /** A partition: `neg` are the rooms on its -x or -z side, `pos` those on the other. */
+  const inner = (axis: 'x' | 'z', at: number, a: number, z: number, gaps: Opening[], neg: Room[], pos: Room[]): void => {
+    b.push(...wall(axis, at, a, z, base, H, T, K.plaster, gaps, ins));
+    skin(axis, at, -1, gaps, neg);
+    skin(axis, at, 1, gaps, pos);
+    dress(axis, at, gaps, 0);
   };
-  const floor = (x0: number, x1: number, z0: number, z1: number, color: number): void => {
-    b.push(box((x0 + x1) / 2, f + 0.01, (z0 + z1) / 2, x1 - x0, 0.02, z1 - z0, color, paint));
+  /** Floor finish; `boards` lays planks along that axis. */
+  const floor = (x0: number, x1: number, z0: number, z1: number, color: number, boards?: 'x' | 'z'): void => {
+    b.push(box((x0 + x1) / 2, base + 0.01, (z0 + z1) / 2, x1 - x0, 0.02, z1 - z0, color, paint));
+    if (boards === 'x') for (let z = z0 + 0.7; z < z1 - 0.3; z += 0.7) b.push(box((x0 + x1) / 2, base + 0.021, z, x1 - x0 - 0.2, 0.004, 0.03, dim(color, 0.86), paint));
+    if (boards === 'z') for (let x = x0 + 0.7; x < x1 - 0.3; x += 0.7) b.push(box(x, base + 0.021, (z0 + z1) / 2, 0.03, 0.004, z1 - z0 - 0.2, dim(color, 0.86), paint));
   };
+  const tiles = (x0: number, x1: number, z0: number, z1: number, size: number, color: number): void => {
+    const nx = Math.round((x1 - x0 - T) / size), nz = Math.round((z1 - z0 - T) / size), sx = (x1 - x0 - T) / nx, sz = (z1 - z0 - T) / nz;
+    for (let i = 0; i < nx; i++) for (let j = (i % 2); j < nz; j += 2) b.push(box(x0 + T / 2 + (i + 0.5) * sx, base + 0.022, z0 + T / 2 + (j + 0.5) * sz, sx, 0.004, sz, color, paint));
+  };
+  return { P, flat, dress, skin, laps, outer, inner, floor, tiles };
+}
 
-  // --- Slabs, floors, ceilings ---------------------------------------------------
-  b.push(box(0, f / 2, (N + S) / 2, E - W + T, f, S - N + T, C.concrete)); // house slab
-  b.push(box((E + GE) / 2, f / 2, (N + GS) / 2, GE - E + T, f, GS - N + T, C.concrete)); // garage slab
-  floor(W, LE, HS, S, K.oak); // living room
-  floor(LE, KW, HN, S, K.oak); // entry hall
-  floor(W, LE, HN, HS, K.oak); floor(KW, E, HN, HS, K.oak); // hallway
-  floor(KW, E, HS, S, K.lino); // kitchen
-  floor(W, BATH, N, HN, K.carpetBlue); // Forty
-  floor(BATH, BW, N, HN, K.tile); // bathroom
-  floor(BW, BE, N, HN, K.lino); // back hall
-  floor(BE, E, N, HN, K.carpet); // Mick
-  floor(E, GE, N, GS, K.slab); // garage
-  for (let x = KW + 0.4; x < 7.5; x += 1.2) for (let z = HS + 0.4; z < 4.5; z += 1.2) b.push(box(x, f + 0.022, z, 0.6, 0.004, 0.6, K.stone, paint), box(x + 0.6, f + 0.022, z + 0.6, 0.6, 0.004, 0.6, K.stone, paint)); // checkered lino
-  for (let x = BATH + 0.35; x < BW - 0.2; x += 0.5) for (let z = N + 0.35; z < HN - 0.2; z += 0.5) if ((Math.round(x * 2) + Math.round(z * 2)) % 2) b.push(box(x, f + 0.022, z, 0.5, 0.004, 0.5, 0xa9c2bb, paint)); // bathroom tiles
-  b.push(box(0, f + H + 0.1, 0.3, 17.8, 0.2, 13.4, K.trim)); // ceiling, soffit and porch ceiling in one
-  b.push(box(13.9, f + H + 0.1, 0.05, 10, 0.2, 12.9, K.trim));
+/** Slabs, walls with their doors and windows, the stairs, ceilings, roofs, porch: the building without its furniture. */
+function shell(b: Block[]): void {
+  const G = storey(b, f), UP = storey(b, U);
+  const top1 = f + H + 0.2, top2 = U + H + 0.2, ins = { inside: true } as const, paint = { ghost: true, inside: true } as const;
+  const A = (x: number, y0: number, z: number, w: number, h: number, d: number, color: number, extra: Partial<Block> = {}): void => { b.push(onFloor(x, y0, z, w, h, d, color, extra)); };
 
-  // --- Roof: gable along x over the house, front-facing gable over the garage -----
-  b.push({ x: 0, y: top + 1.3, z: 0.3, w: 17.8, h: 2.6, d: 13.4, color: K.shingle, shape: 'prismX' });
-  b.push({ x: 0, y: top + 1.2, z: 0.3, w: 17.84, h: 2.4, d: 12.4, color: K.siding, shape: 'prismX', ghost: true }); // siding shows in the gable ends
-  b.push({ x: 13.6, y: top + 1.15, z: 0.05, w: 10.6, h: 2.3, d: 12.9, color: K.shingle, shape: 'prismZ' });
-  b.push({ x: 13.6, y: top + 1.05, z: 0.05, w: 9.7, h: 2.1, d: 12.94, color: K.siding, shape: 'prismZ', ghost: true });
-  b.push(box(-8.78, (top + 3.3) / 2, 4.3, 0.44, top + 3.3, 1.1, K.brick)); // chimney stack up the west gable
-  b.push(box(-8.78, top + 3.36, 4.3, 0.6, 0.12, 1.3, K.stone, g), box(-8.78, top + 3.55, 4.3, 0.34, 0.3, 0.34, K.ink, gh('cyl')));
+  // --- Slabs and floors ------------------------------------------------------------
+  b.push(box(0, f / 2, (N + S) / 2, E - W + T, f, S - N + T, C.concrete));
+  b.push(box((E + GE) / 2, f / 2, (GN + GS) / 2, GE - E + T, f, GS - GN + T, C.concrete));
+  G.floor(W, LX, MID, S, K.oak, 'x'); G.floor(LX, E, MID, S, K.oakDark, 'z'); G.floor(W, DX, N, MID, K.oak, 'z'); G.floor(DX, KX, BZ, MID, K.oakDark, 'z');
+  G.floor(DX, KX, N, BZ, K.tile); G.tiles(DX, KX, N, BZ, 0.5, 0x8fb0ad);
+  G.floor(KX, E, N, MID, K.lino); G.tiles(KX, E, N, MID, 0.6, 0xb9b4a2);
+  G.floor(E, GE, GN, GS, K.slab);
+  // The slab between the storeys, with the stairwell left out of it. Its edge is the band board the street sees.
+  const ms = f + H + SLAB / 2;
+  b.push(box((W - 0.12 + ST.x0) / 2, ms, (N + S) / 2, ST.x0 - W + 0.12, SLAB, S - N + 0.24, K.trim));
+  b.push(box((ST.x0 + E + 0.12) / 2, ms, (N - 0.12 + STAIR_TOP) / 2, E + 0.12 - ST.x0, SLAB, STAIR_TOP - N + 0.12, K.trim));
+  b.push(box((ST.x0 + E + 0.12) / 2, ms, S + 0.01, E + 0.12 - ST.x0, SLAB, T + 0.02, K.trim), box(E + 0.01, ms, (STAIR_TOP + S) / 2, T + 0.02, SLAB, S - STAIR_TOP, K.trim)); // flush with the walls inside: no ledge to stand on over the stairs
+  UP.floor(W, TX, CS, S, K.carpetRose); UP.floor(TX, LDX, CS, S, K.carpetBlue); UP.floor(LDX, ST.x0, CS, S, K.oak, 'z');
+  UP.floor(W, E, CN, CS, K.oak, 'x'); UP.floor(ST.x0, E, CS, STAIR_TOP, K.oak);
+  UP.floor(W, PX, N, CN, K.carpet); UP.floor(PX, BX, N, UBZ, K.tile); UP.tiles(PX, BX, N, UBZ, 0.5, 0x8fb0ad); UP.floor(PX, BX, UBZ, CN, K.lino);
+  UP.floor(BX, MX, N, CN, K.oakDark, 'z'); UP.floor(MX, E, N, CN, K.oak, 'x');
+  b.push(box(0, U + H + 0.1, (N + S) / 2, 18.2, 0.2, 15.2, K.trim)); // upper ceiling and soffit
+  b.push(box(13.9, top1 - 0.1, 0.05, 10, 0.2, 12.9, K.trim)); // garage ceiling and soffit
+
+  // --- Roofs: a gable along x over the house, a cross gable over the entry bay, a dormer, the garage's own gable ---
+  const mz = (N + S) / 2;
+  b.push({ x: 0, y: top2 + 1.7, z: mz, w: 18.2, h: 3.4, d: 15.2, color: K.shingle, shape: 'prismX' });
+  b.push({ x: 0, y: top2 + 1.6, z: mz, w: 18.24, h: 3.2, d: 14.2, color: K.siding, shape: 'prismX', ghost: true }); // siding shows in the gable ends
+  b.push({ x: 4.75, y: top2 + 1.35, z: 2.3, w: 8.9, h: 2.7, d: 7.6, color: K.shingle, shape: 'prismZ' });
+  b.push({ x: 4.75, y: top2 + 1.25, z: 2.3, w: 8.1, h: 2.5, d: 7.64, color: K.siding, shape: 'prismZ', ghost: true });
+  A(4.75, top2 + 0.7, 6.13, 1.0, 1.0, 0.04, K.trim, gh('sphere')); A(4.75, top2 + 0.8, 6.15, 0.8, 0.8, 0.04, K.shade, gh('sphere')); // attic vent
+  A(4.75, top2 + 0.76, 6.17, 0.05, 0.88, 0.03, K.trim, g); A(4.75, top2 + 1.175, 6.17, 0.88, 0.05, 0.03, K.trim, g);
+  A(-4, top2 + 0.4, 3.9, 2.2, 1.7, 2.4, K.siding); // dormer
+  b.push({ x: -4, y: top2 + 2.5, z: 3.85, w: 2.7, h: 0.8, d: 2.7, color: K.shingle, shape: 'prismZ' });
+  A(-4, top2 + 0.95, 5.11, 1.3, 1.0, 0.03, K.trim, g); A(-4, top2 + 1.02, 5.125, 1.16, 0.86, 0.03, K.glass, g); A(-4, top2 + 1.02, 5.14, 0.05, 0.86, 0.03, K.trim, g); A(-4, top2 + 1.42, 5.14, 1.16, 0.05, 0.03, K.trim, g);
+  b.push({ x: 13.76, y: top1 + 1.15, z: 0.05, w: 10.28, h: 2.3, d: 12.9, color: K.shingle, shape: 'prismZ' }); // starts clear of the stairwell: roofs collide as boxes
+  b.push({ x: 13.76, y: top1 + 1.05, z: 0.05, w: 9.4, h: 2.1, d: 12.94, color: K.siding, shape: 'prismZ', ghost: true });
+  // Chimney up the west gable, gutters and downpipes, corner boards.
+  A(-8.8, 0, 2.75, 0.44, top2 + 4.3, 1.3, K.brick);
+  A(-8.8, top2 + 4.3, 2.75, 0.6, 0.12, 1.5, K.stone, g); A(-8.8, top2 + 4.42, 2.75, 0.34, 0.3, 0.34, K.ink, gh('cyl'));
+  for (let y = 0.5; y < top2 + 4.2; y += 0.5) A(-9.025, y, 2.75, 0.01, 0.03, 1.3, 0x8a5240, { ghost: true, detail: true });
+  A(-4.4, top2 - 0.16, 6.16, 9.5, 0.14, 0.16, K.trim, g); A(0, top2 - 0.16, -9.16, 18.2, 0.14, 0.16, K.trim, g); A(18.96, top1 - 0.16, 0.05, 0.16, 0.14, 12.9, K.trim, g);
+  for (const [x, z] of [[-8.72, 5.72], [-8.72, -8.72], [8.72, -8.72]] as const) A(x, 0, z, 0.11, top2 - 0.1, 0.11, K.trim, gh('cyl'));
+  for (const [x, z] of [[W, S], [W, N], [E, N]] as const) A(x + Math.sign(x) * 0.07, 0, z + Math.sign(z) * 0.07, 0.2, top2 - 0.2, 0.2, K.trim, g);
+  for (const [x, z] of [[GE, GS], [GE, GN], [E, GS]] as const) A(x + (x > 10 ? 0.07 : -0.07), 0, z + Math.sign(z) * 0.07, 0.2, top1 - 0.2, 0.2, K.trim, g);
   // What the neighbours complain about: a vent stack, a dish on a mast and a home-made aerial, all on the garage roof.
-  b.push(box(16.6, top + 1.3, -3, 0.7, 1.6, 0.7, C.metalDark, so('cyl')), box(16.6, top + 2.2, -3, 1.0, 0.25, 1.0, C.metal, so('dome')));
-  b.push(box(10.6, top + 2.2, -3.6, 0.14, 3.6, 0.14, C.metal, so('cyl')), box(10.6, top + 3.3, -3.6, 1.3, 0.35, 1.3, K.steel, so('dome')), box(10.6, top + 4.1, -3.6, 0.3, 0.3, 0.3, C.lime, lt('sphere')));
-  b.push(box(14.2, top + 3.0, 2.2, 0.1, 2.4, 0.1, C.metalDark, so('cyl')));
-  for (let k = 0; k < 4; k++) b.push(box(14.2, top + 3.2 + k * 0.32, 2.2, 1.5 - k * 0.3, 0.05, 0.05, C.metal, g), box(14.2, top + 3.36 + k * 0.32, 2.2, 0.05, 0.05, 1.1 - k * 0.2, C.metal, g));
+  b.push(box(16.6, top1 + 1.3, -3, 0.7, 1.6, 0.7, C.metalDark, so('cyl')), box(16.6, top1 + 2.2, -3, 1.0, 0.25, 1.0, C.metal, so('dome')));
+  b.push(box(10.6, top1 + 2.2, -3.6, 0.14, 3.6, 0.14, C.metal, so('cyl')), box(10.6, top1 + 3.3, -3.6, 1.3, 0.35, 1.3, K.steel, so('dome')), box(10.6, top1 + 4.1, -3.6, 0.3, 0.3, 0.3, C.lime, lt('sphere')));
+  b.push(box(14.2, top1 + 3.0, 2.2, 0.1, 2.4, 0.1, C.metalDark, so('cyl')));
+  for (let k = 0; k < 4; k++) b.push(box(14.2, top1 + 3.2 + k * 0.32, 2.2, 1.5 - k * 0.3, 0.05, 0.05, C.metal, g), box(14.2, top1 + 3.36 + k * 0.32, 2.2, 0.05, 0.05, 1.1 - k * 0.2, C.metal, g));
   // A weathervane on the ridge. It has not pointed downwind in years.
-  b.push(box(-3, top + 2.95, 0.3, 0.06, 0.9, 0.06, C.metalDark, gh('cyl')), box(-3, top + 3.25, 0.3, 0.7, 0.04, 0.04, C.metalDark, g), box(-3, top + 3.46, 0.3, 0.44, 0.09, 0.03, K.copper, gh('sphere')), box(-3, top + 3.53, 0.3, 0.2, 0.14, 0.03, K.copper, gh('sphere')));
+  b.push(box(-3, top2 + 3.8, mz, 0.06, 0.9, 0.06, C.metalDark, gh('cyl')), box(-3, top2 + 4.1, mz, 0.7, 0.04, 0.04, C.metalDark, g), box(-3, top2 + 4.3, mz, 0.4, 0.09, 0.03, K.copper, gh('sphere')));
 
-  // --- Outer walls ---------------------------------------------------------------
-  outer('x', S, W, E, [win(-7, 3.2, 0.7), door(-1.25, 1.5), win(2.9, 2.2, 1.05), win(6.3, 1.2, 1.05)], -1, [[W, LE, K.living], [LE, KW, K.plaster], [KW, E, K.kitchen]]);
-  outer('x', N, W, E, [win(-7.2, 1.8), win(-2.5, 0.9, 1.5, 2.2), door(-0.2), win(4, 2)], 1, [[W, BATH, K.boy], [BATH, BW, K.tile], [BW, BE, K.plaster], [BE, E, K.doc]]);
-  outer('z', W, N, S, [win(-4.9, 1.6, 1.1), win(-1.35, 0.9), win(1.1, 1.8, 0.8)], 1, [[N, HN, K.boy], [HN, HS, K.plaster], [HS, S, K.living]]);
-  // Shared wall, with the door from the hallway into the garage lab.
-  const toGarage = [door(-1.6)];
-  b.push(...wall('z', E, N, GS, f, H, T, K.plaster, toGarage));
-  skin('z', E, -1, toGarage, [[N, HN, K.doc], [HS, S, K.kitchen]]);
-  skin('z', E, 1, toGarage, [[N, GS, K.lab]]);
-  dress('z', E, toGarage, 1, K.steel);
+  // --- Ground floor walls ----------------------------------------------------------
+  G.outer('x', S, W, E, [win(-7.2, 2.4, K.rust), win(-3.4, 2.4, K.rust), { ...door(1.8), leaf: -1 }, win(4.6, 1.6, K.linen)], -1, [[W, LX, K.living], [LX, E, K.entry]], true);
+  G.outer('x', N, W, E, [{ ...door(-6.3, 1.6), leaf: 1, fold: -1 }, win(-4.2, 1.2, K.mustard), win(-0.5, 1.0, undefined, 1.5, 2.3), { ...door(2.6), leaf: 1 }, win(5, 2.4, undefined, 1.15)], 1, [[W, DX, K.dining], [DX, KX, K.tile], [KX, E, K.kitchen]]);
+  G.outer('z', W, N, S, [win(-7, 2, K.mustard), win(-3.5, 2, K.mustard), win(0.5, 1.1, K.rust), win(3.9, 1.1, K.rust)], 1, [[N, MID, K.dining], [MID, S, K.living]]);
+  G.outer('z', E, N, GN - T / 2, [win(-7.9, 1.3, undefined, 1.15)], -1, [[N, GN, K.kitchen]]);
+  // Shared wall, with the door from the kitchen into the garage lab.
+  const toGarage: Opening[] = [{ ...door(-1.6), leaf: 1 }];
+  b.push(...wall('z', E, GN - T / 2, GS, f, H, T, K.plaster, toGarage));
+  G.skin('z', E, -1, toGarage, [[GN, MID, K.kitchen], [MID, S, K.entry]]);
+  G.skin('z', E, 1, toGarage, [[GN, GS, K.lab]]);
+  G.dress('z', E, toGarage, 0, K.steel);
   // Garage: wide open to the street, one window east.
-  outer('x', GS, E, GE, [{ from: 10, to: 17, top: 2.6 }], -1, [[E, GE, K.lab]]);
-  outer('x', N, E, GE, [], 1, [[E, GE, K.lab]]);
-  outer('z', GE, N, GS, [win(2.6, 2, 1.1)], -1, [[N, GS, K.lab]]);
-  F(13.5, 2.72, 3.4, 6.9, 0.07, 4.8, K.trim); // the garage door itself, run up under the ceiling (solid: you can get up there off a crate)
-  for (let z = 1.4; z < 5.8; z += 0.8) F(13.5, 2.7, z, 6.9, 0.02, 0.05, K.steel, g);
-  for (const x of [10.02, 16.98]) { F(x, 2.62, 3.4, 0.07, 0.07, 5, C.metalDark, g); F(x, 0, 5.82, 0.07, 2.62, 0.07, C.metalDark, g); }
-  F(13.5, 2.79, 0.7, 0.3, 0.2, 0.5, C.metalDark, g); // opener
+  G.outer('x', GS, E, GE, [{ from: 10, to: 17, top: 2.6 }], -1, [[E, GE, K.lab]]);
+  G.outer('x', GN, E, GE, [], 1, [[E, GE, K.lab]]);
+  G.outer('z', GE, GN, GS, [win(2.6, 2, undefined, 1.1, 2.3)], -1, [[GN, GS, K.lab]]);
+  G.P(13.5, 2.72, 3.4, 6.9, 0.07, 4.8, K.trim, {}); // the garage door itself, run up under the ceiling (solid: you can get up there off a crate)
+  for (let z = 1.4; z < 5.8; z += 0.8) G.P(13.5, 2.7, z, 6.9, 0.02, 0.05, K.steel);
+  for (const x of [10.02, 16.98]) { G.P(x, 2.62, 3.4, 0.07, 0.07, 5, C.metalDark); G.P(x, 0, 5.82, 0.07, 2.62, 0.07, C.metalDark); }
+  G.P(13.5, 2.79, 0.7, 0.3, 0.2, 0.5, C.metalDark); // opener
+  G.inner('x', MID, W, E, [arch(-6.5, -4.5), arch(-1.5, 0.5), door(3.6)], [[W, DX, K.dining], [DX, KX, K.plaster], [KX, E, K.kitchen]], [[W, LX, K.living], [LX, E, K.entry]]);
+  G.inner('z', LX, MID, S, [arch(1.5, 4)], [[MID, S, K.living]], [[MID, S, K.entry]]);
+  G.inner('z', DX, N, MID, [door(-3.2)], [[N, MID, K.dining]], [[N, BZ, K.tile], [BZ, MID, K.plaster]]);
+  G.inner('z', KX, N, MID, [door(-3.2)], [[N, BZ, K.tile], [BZ, MID, K.plaster]], [[N, MID, K.kitchen]]);
+  G.inner('x', BZ, DX, KX, [{ ...door(-1.0), leaf: -1, fold: 1 }], [[DX, KX, K.tile]], [[DX, KX, K.plaster]]);
 
-  // --- Inner walls ---------------------------------------------------------------
-  inner('x', HS, W, LE); // TV wall
-  inner('x', HS, KW, E); // kitchen counter wall
-  inner('z', LE, HS, S, [arch]); // entry <-> living room
-  inner('z', KW, HS, S, [arch]); // entry <-> kitchen
-  inner('x', HN, W, BW, [door(-5.4, 1.4, -1), door(-2.7)], -1); // Forty's room, bathroom
-  inner('x', HN, BE, E, [door(2.3)], -1); // Mick's room
-  inner('z', BATH, N, HN);
-  inner('z', BW, N, HN);
-  inner('z', BE, N, HN);
+  // --- Upper floor walls -----------------------------------------------------------
+  UP.outer('x', S, W, E, [win(-6.7, 2.4, K.plum), win(-0.7, 2.4, K.navy), win(4.4, 1.6, K.linen)], -1, [[W, TX, K.teen], [TX, LDX, K.boy], [LDX, E, K.landing]], true);
+  UP.outer('x', N, W, E, [win(-7, 2.4, K.linen), win(-2, 1.0, undefined, 1.5, 2.3), win(1, 1.6, K.mustard), win(5, 2, K.olive)], 1, [[W, PX, K.parents], [PX, BX, K.mintWall], [BX, MX, K.den], [MX, E, K.doc]]);
+  UP.outer('z', W, N, S, [win(-6.2, 2, K.linen), win(-1.4, 1.2, K.linen), win(0.6, 1.2, K.plum), win(3.7, 1.2, K.plum)], 1, [[N, CN, K.parents], [CN, CS, K.landing], [CS, S, K.teen]]);
+  UP.outer('z', E, N, S, [win(-6.5, 1.8, K.olive), win(-1.4, 1.2), win(1.8, 1.4)], -1, [[N, CN, K.doc], [CN, S, K.landing]]);
+  UP.inner('x', CS, W, LDX, [{ ...door(-6), leaf: -1, fold: 1 }, { ...door(-0.2), leaf: -1, fold: 1 }], [[W, LDX, K.landing]], [[W, TX, K.teen], [TX, LDX, K.boy]]);
+  UP.inner('x', CN, W, PX, [{ ...door(-6.5), leaf: 1, fold: 1 }], [[W, PX, K.parents]], [[W, PX, K.landing]]);
+  UP.inner('x', CN, BX, E, [{ ...door(1.05), leaf: 1, fold: 1 }, { ...door(5), leaf: 1, fold: 1 }], [[BX, MX, K.den], [MX, E, K.doc]], [[BX, E, K.landing]]);
+  UP.inner('z', TX, CS, S, [], [[CS, S, K.teen]], [[CS, S, K.boy]]);
+  UP.inner('z', LDX, CS, S, [], [[CS, S, K.boy]], [[CS, S, K.landing]]);
+  UP.inner('z', PX, N, CN, [], [[N, CN, K.parents]], [[N, UBZ, K.mintWall], [UBZ, CN, K.landing]]);
+  UP.inner('z', BX, N, CN, [], [[N, UBZ, K.mintWall], [UBZ, CN, K.landing]], [[N, CN, K.den]]);
+  UP.inner('z', MX, N, CN, [], [[N, CN, K.den]], [[N, CN, K.doc]]);
+  UP.inner('x', UBZ, PX, BX, [door(-2.2)], [[PX, BX, K.mintWall]], [[PX, BX, K.landing]]);
 
-  // --- Porch deck, posts and rails; the back stoop ----------------------------------
-  b.push(box(0, f / 2, 6.3, 17.2, f, 1.4, K.deck)); // porch deck under the front eave
+  // --- Stairs: solid treads (a cupboard under them), a handrail on the open side, a rail round the stairwell upstairs ---
+  const sx = (ST.x0 + ST.x1) / 2, sw = ST.x1 - ST.x0;
+  for (let i = 1; i <= ST.steps; i++) {
+    const z = ST.foot - (i - 0.5) * ST.tread, top = i * ST.rise;
+    A(sx, f, z, sw, top, ST.tread, K.oakDark, ins);
+    A(sx, f + top - 0.03, z + ST.tread / 2 - 0.02, sw, 0.035, 0.05, K.oak, paint); // nosing
+    A(ST.x0 - 0.04, f + top + 0.86, z, 0.08, 0.1, ST.tread + 0.02, K.walnut, ins); // handrail
+    A(ST.x0 - 0.04, f + top, z, 0.04, 0.86, 0.04, K.trim, paint);
+    A(ST.x0 - 0.012, f, z, 0.012, top, ST.tread, K.plaster, paint); // the plastered side of the flight
+  }
+  A(ST.x0 - 0.04, f, ST.foot + 0.08, 0.14, 1.25, 0.14, K.walnut, ins); A(ST.x0 - 0.04, f + 1.25, ST.foot + 0.08, 0.2, 0.2, 0.2, K.walnut, { ...paint, shape: 'sphere' }); // newel post
+  A(ST.x0 - 0.02, f + 0.06, 2.0, 0.02, 1.2, 0.8, K.trim, paint); A(ST.x0 - 0.03, f + 0.6, 2.3, 0.03, 0.06, 0.06, K.mustard, paint); // cupboard door under the stairs
+  A(ST.x0 - 0.04, U + 0.86, (STAIR_TOP + S) / 2, 0.08, 0.1, S - STAIR_TOP - 0.1, K.walnut, ins);
+  A(ST.x0 - 0.04, U, (STAIR_TOP + S) / 2, 0.06, 0.1, S - STAIR_TOP - 0.1, K.walnut, ins);
+  for (let z = STAIR_TOP + 0.06; z < S - 0.2; z += 0.28) A(ST.x0 - 0.04, U + 0.1, z, 0.04, 0.76, 0.04, K.trim, paint);
+  A(ST.x0 - 0.04, U, STAIR_TOP + 0.02, 0.14, 1.1, 0.14, K.walnut, ins);
+
+  // --- Front porch: deck, posts and rails, its own little roof, a step down to the path ---
+  b.push(box(0, f / 2, 6.3, 17.2, f, 1.4, K.deck));
   for (let x = -8.2; x < 8.5; x += 0.6) b.push(box(x, f + 0.006, 6.3, 0.03, 0.012, 1.4, K.walnut, g));
-  const posts = [-8.4, -5.2, -1.9, 0.9, 4.7, 8.4];
-  for (const x of posts) { F(x, 0, 6.8, 0.2, H, 0.2, K.trim, so('cyl')); F(x, 0, 6.8, 0.3, 0.14, 0.3, K.trim, g); F(x, H - 0.14, 6.8, 0.3, 0.14, 0.3, K.trim, g); }
+  b.push(box(-0.05, top1 - 0.1, 6.45, 17.5, 0.2, 1.9, K.trim), { x: -0.05, y: top1 + 0.3, z: 6.52, w: 17.7, h: 0.6, d: 1.8, color: K.shingle, shape: 'prismX' });
+  const posts = [-8.4, -5.0, -1.6, 1.3, 3.7, 6.1, 8.2];
+  for (const x of posts) { G.P(x, 0, 6.8, 0.2, H, 0.2, K.trim, so('cyl')); G.P(x, 0, 6.8, 0.3, 0.14, 0.3, K.trim); G.P(x, H - 0.14, 6.8, 0.3, 0.14, 0.3, K.trim); }
   for (let i = 0; i < posts.length - 1; i++) {
     const a = posts[i]!, z = posts[i + 1]!;
-    if (a === -1.9) continue; // the way up from the front path
-    F((a + z) / 2, 0.82, 6.8, z - a, 0.08, 0.1, K.trim);
-    for (let x = a + 0.3; x < z - 0.1; x += 0.3) F(x, 0.1, 6.8, 0.05, 0.72, 0.05, K.trim, g);
+    if (a === 1.3) continue; // the way up from the front path
+    G.P((a + z) / 2, 0.82, 6.8, z - a, 0.08, 0.1, K.trim, {});
+    for (let x = a + 0.3; x < z - 0.1; x += 0.3) G.P(x, 0.1, 6.8, 0.05, 0.72, 0.05, K.trim);
   }
-  F(-8.4, 0.82, 6.2, 0.1, 0.08, 1.2, K.trim);
-  for (let z = 5.8; z < 6.7; z += 0.3) F(-8.4, 0.1, z, 0.05, 0.72, 0.05, K.trim, g);
-  b.push(box(0.5, 0.06, -6.55, 2.4, 0.12, 0.9, C.concrete)); // back stoop
+  G.P(-8.4, 0.82, 6.2, 0.1, 0.08, 1.2, K.trim, {});
+  for (let z = 5.8; z < 6.7; z += 0.3) G.P(-8.4, 0.1, z, 0.05, 0.72, 0.05, K.trim);
+  b.push(box(2.5, 0.06, 7.25, 2.2, 0.12, 0.5, C.concrete));
+  b.push(box(3.3, 0.06, -8.95, 1.8, 0.12, 0.7, C.concrete), box(-5.5, 0.06, -8.95, 2.0, 0.12, 0.7, C.concrete)); // back steps
 }
 
-/** Living room (x -8.4..-2.1, z 0.1..5.4): sofa facing the TV on the hall wall, an armchair by the window, a fire going. */
-function living({ F, at, art, flask, mug, plant, bookcase, ceilingLight }: Kit): void {
-  const n = at(-5.2, HS + FACE, 0), w = at(W + FACE, 2.75, 1), e = at(LE - FACE, 2.75, 3), s = at(-5.25, S - FACE, 2);
-  F(-5.0, 0.012, 2.45, 4.6, 0.02, 3.3, K.rust, g); F(-5.0, 0.014, 2.45, 4.2, 0.02, 2.9, 0xc9b79a, g); // rug
-  for (const z of [1.35, 3.55]) F(-5.0, 0.016, z, 3.8, 0.02, 0.12, K.sofa, g);
+/** Whole pieces of furniture, each built against the wall behind the frame `p` (u along the wall, v out into the room). */
+function furniture({ F, art }: Kit) {
+  const bed = (p: Put, w: number, cover: number, frame: number = K.walnut, len = 2.1): void => {
+    p(0, 0, 0.06, w + 0.1, 1.05, 0.12, frame, so('round'));
+    p(0, 0, len / 2 + 0.12, w, 0.3, len, frame);
+    p(0, 0.3, len / 2 + 0.12, w - 0.06, 0.22, len - 0.04, K.linen, so('round'));
+    p(0, 0.5, len * 0.64 + 0.12, w + 0.02, 0.1, len * 0.7, cover, gh('round'));
+    p(0, 0.5, len * 0.31 + 0.12, w + 0.02, 0.06, 0.12, K.enamel, gh('round')); // the sheet folded back
+    for (const u of w > 1.3 ? [-w / 4, w / 4] : [0]) p(u, 0.52, 0.4, Math.min(0.62, w / 2 - 0.1), 0.13, 0.36, K.enamel, gh('round'));
+  };
+  const stand = (p: Put, u: number, color: number = K.walnut, shade: number = K.linen): void => {
+    p(u, 0, 0.26, 0.5, 0.55, 0.46, color);
+    p(u, 0.3, 0.494, 0.4, 0.02, 0.008, K.shade, g); p(u, 0.4, 0.5, 0.05, 0.05, 0.02, K.mustard, gh('sphere'));
+    p(u, 0.55, 0.26, 0.1, 0.24, 0.1, K.stone, gh('cyl')); p(u, 0.76, 0.26, 0.3, 0.22, 0.3, shade, lt('cone'));
+  };
+  const wardrobe = (p: Put, u: number, w: number, color: number, h = 2.15): void => {
+    p(u, 0, 0.32, w, h, 0.64, color);
+    p(u, 0.08, 0.644, 0.02, h - 0.16, 0.008, K.shade, g);
+    for (const s of [-0.08, 0.08]) p(u + s, h * 0.48, 0.65, 0.03, 0.22, 0.03, K.mustard, g);
+    p(u, h, 0.32, w + 0.06, 0.05, 0.7, dim(color), g);
+  };
+  const dresser = (p: Put, u: number, w: number, color: number, h = 0.92, n = 3): void => {
+    p(u, 0, 0.26, w, h, 0.52, color);
+    const step = (h - 0.1) / n;
+    for (let i = 0; i < n; i++) {
+      p(u, 0.08 + i * step, 0.524, w - 0.1, step - 0.05, 0.008, dim(color, 0.88), g);
+      for (const s of w > 1 ? [-w / 4, w / 4] : [0]) p(u + s, 0.03 + (i + 0.5) * step, 0.535, 0.05, 0.05, 0.02, K.mustard, gh('sphere'));
+    }
+  };
+  const desk = (p: Put, u: number, w: number, color: number): void => {
+    p(u, 0.7, 0.36, w, 0.06, 0.72, color);
+    for (const s of [-1, 1]) p(u + s * (w / 2 - 0.03), 0, 0.36, 0.06, 0.7, 0.68, color);
+    p(u + w / 2 - 0.28, 0.26, 0.36, 0.46, 0.44, 0.66, color);
+    for (const y of [0.3, 0.5]) p(u + w / 2 - 0.28, y, 0.694, 0.4, 0.16, 0.008, dim(color, 0.88), g);
+  };
+  /** Sofa or (narrow) armchair with its back to the frame. */
+  const sofa = (p: Put, w: number, color: number, cushion: number = dim(color, 1.12)): void => {
+    p(0, 0, 0.58, w - 0.5, 0.42, 0.9, color, so('round'));
+    p(0, 0.2, 0.16, w, 0.72, 0.32, color, so('round'));
+    for (const s of [-1, 1]) p(s * (w / 2 - 0.15), 0, 0.55, 0.3, 0.64, 1.0, color, so('round'));
+    const n = Math.max(1, Math.round((w - 0.6) / 0.8)), cw = (w - 0.6) / n;
+    for (let i = 0; i < n; i++) p(-(w - 0.6) / 2 + (i + 0.5) * cw, 0.42, 0.62, cw - 0.04, 0.1, 0.78, cushion, gh('round'));
+  };
+  const rug = (x: number, z: number, w: number, d: number, c1: number, c2: number, shape: Shape = 'box'): void => {
+    F(x, 0.012, z, w, 0.02, d, c1, gh(shape)); F(x, 0.014, z, w - 0.36, 0.02, d - 0.36, c2, gh(shape));
+  };
+  const floorLamp = (x: number, z: number, shade: number = K.linen): void => {
+    F(x, 0, z, 0.3, 0.05, 0.3, K.ink, gh('cyl')); F(x, 0, z, 0.05, 1.5, 0.05, K.ink, gh('cyl')); F(x, 1.46, z, 0.4, 0.34, 0.4, shade, lt('cone'));
+  };
+  const tv = (p: Put, u: number, y: number, w: number, h: number, glow = 0x6aa3a8): void => {
+    p(u, y, 0.06, w, h, 0.08, K.ink); p(u, y + 0.06, 0.104, w - 0.12, h - 0.12, 0.012, glow, lit);
+  };
+  const basket = (x: number, z: number, color: number = K.linen): void => {
+    F(x, 0, z, 0.5, 0.48, 0.5, K.cork, so('cyl')); F(x, 0.42, z, 0.4, 0.16, 0.4, color, gh('sphere')); F(x + 0.1, 0.5, z - 0.06, 0.24, 0.12, 0.2, K.rose, gh('round'));
+  };
+  /** Clothes left where they fell. */
+  const heap = (x: number, z: number, c1: number, c2: number): void => {
+    F(x, 0.012, z, 0.56, 0.1, 0.44, c1, gh('round')); F(x + 0.14, 0.06, z + 0.08, 0.34, 0.1, 0.3, c2, gh('round'));
+  };
+  const crates = (x: number, z: number, n: number): void => {
+    for (let i = 0; i < n; i++) { F(x + (i % 2) * 0.06, i * 0.5, z, 0.62 - i * 0.06, 0.5, 0.56 - i * 0.04, K.cork); F(x + (i % 2) * 0.06, i * 0.5 + 0.44, z, 0.64 - i * 0.06, 0.07, 0.1, K.linen, g); }
+  };
+  const toilet = (p: Put, u: number): void => {
+    p(u, 0.38, 0.13, 0.48, 0.5, 0.22, K.enamel, so('round')); p(u, 0, 0.45, 0.4, 0.42, 0.58, K.enamel, so('round'));
+    p(u, 0.42, 0.47, 0.42, 0.04, 0.5, K.linen, gh('round')); p(u + 0.18, 0.74, 0.25, 0.06, 0.04, 0.03, K.steel, g);
+  };
+  const vanity = (p: Put, u: number, w: number, color: number = K.cabinet): void => {
+    p(u, 0, 0.29, w, 0.84, 0.56, color); p(u, 0.84, 0.3, w + 0.04, 0.05, 0.6, K.stone, g);
+    p(u, 0.86, 0.3, 0.5, 0.04, 0.36, K.enamel, gh('round')); p(u, 0.89, 0.08, 0.04, 0.2, 0.04, K.steel, gh('cyl')); p(u, 1.06, 0.14, 0.04, 0.04, 0.14, K.steel, g);
+    for (const s of [-1, 1]) p(u + s * w / 4, 0.1, 0.574, w / 2 - 0.08, 0.64, 0.008, dim(color, 0.88), g);
+    art(p, u, 1.25, w - 0.3, 0.8, 0xc4dcdf, K.trim, [[-0.12, 0.2, 0.05, 0.4, K.enamel]]); // mirror
+    p(u + w / 2 - 0.15, 0.89, 0.3, 0.07, 0.14, 0.07, K.mint, gh('cyl')); p(u - w / 2 + 0.16, 0.89, 0.34, 0.1, 0.05, 0.07, K.rose, gh('round'));
+  };
+  const plate = (x: number, y: number, z: number, c: number = K.enamel): void => { F(x, y, z, 0.26, 0.015, 0.26, c, gh('cyl')); F(x, y + 0.012, z, 0.17, 0.008, 0.17, dim(c, 0.92), gh('cyl')); };
+  /** A row of small things along a shelf or a table: every other one a different shape. */
+  const knick = (p: Put, u0: number, u1: number, y: number, v: number, colors: readonly number[]): void => {
+    const n = colors.length;
+    colors.forEach((c, i) => { const s = 0.09 + ((i * 7) % 4) * 0.03; p(u0 + (u1 - u0) * (n === 1 ? 0.5 : i / (n - 1)), y, v, s, s * (1 + (i % 3) * 0.5), s, c, gh((['cyl', 'box', 'sphere', 'cone'] as const)[i % 4]!)); });
+  };
+  return { bed, stand, wardrobe, dresser, desk, sofa, rug, floorLamp, tv, basket, heap, crates, toilet, vanity, plate, knick };
+}
+type Furn = ReturnType<typeof furniture>;
+/** An abstract portrait for a family photo: a head and shoulders in two colours. */
+const portrait = (shirt: number, hair: number): readonly Blob[] => [[0, 0.04, 0.26, 0.16, shirt, 'round'], [0, 0.2, 0.14, 0.14, 0xe2b79a, 'sphere'], [0, 0.29, 0.15, 0.07, hair, 'round']];
 
-  // TV wall: the set is left on, the console under it has two controllers out and a record on the turntable.
-  F(-5.2, 0, 0.42, 2.8, 0.48, 0.5, K.walnut, so('round'));
-  for (const u of [-0.68, 0.68]) { n(u, 0.08, 0.548, 1.25, 0.32, 0.012, K.oakDark, g); n(u * 0.12, 0.22, 0.558, 0.04, 0.04, 0.02, K.mustard, gh('sphere')); }
-  n(0, 0.78, 0.06, 2.3, 1.3, 0.08, K.ink);
-  n(0, 0.84, 0.104, 2.14, 1.18, 0.012, 0x6aa3a8, lit);
-  n(0, 0.84, 0.112, 2.14, 0.42, 0.008, 0x4f8a80, lit); n(0.6, 1.5, 0.112, 0.34, 0.34, 0.008, 0xf2d98a, lt('sphere')); // a weather map nobody is watching
-  n(-0.55, 0.96, 0.118, 0.5, 0.46, 0.008, 0x3d5a74, lt('round')); n(-0.55, 1.4, 0.118, 0.26, 0.3, 0.008, 0xe2b79a, lt('sphere'));
-  n(0, 0.84, 0.122, 2.14, 0.1, 0.008, C.tangerine, lit);
-  for (const x of [-6.85, -3.55]) { F(x, 0, 0.36, 0.3, 0.95, 0.32, K.ink, so('round')); F(x, 0.56, 0.525, 0.2, 0.2, 0.012, K.slate, gh('sphere')); F(x, 0.24, 0.525, 0.16, 0.16, 0.012, K.slate, gh('sphere')); }
-  F(-6.1, 0.48, 0.45, 0.36, 0.08, 0.26, K.enamel, gh('round')); F(-6.0, 0.5, 0.585, 0.03, 0.03, 0.012, C.lime, lit); // console
-  F(-6.1, 0.014, 1.0, 0.03, 0.012, 0.75, K.ink, g);
-  F(-6.2, 0.03, 1.42, 0.16, 0.04, 0.1, K.ink, gh('round')); F(-5.75, 0.03, 1.5, 0.16, 0.04, 0.1, K.enamel, gh('round')); // controllers
-  F(-4.35, 0.48, 0.45, 0.42, 0.1, 0.34, K.walnut, g); F(-4.38, 0.58, 0.45, 0.28, 0.015, 0.28, K.ink, gh('cyl')); F(-4.38, 0.596, 0.45, 0.09, 0.006, 0.09, K.rust, gh('cyl'));
-  for (let i = 0; i < 6; i++) F(-4.04 + i * 0.022, 0.48, 0.45, 0.016, 0.3, 0.3, BOOKS[(i * 3) % BOOKS.length]!, g); // records
-
+/** Living room (ground, x -8.4..0.9, z 0.1..5.4): the sofa faces the TV between the two arches, a fire on the west wall, books by the windows. */
+function living(k: Kit, m: Furn): void {
+  const { F, at, art, table, flask, mug, plant, bookcase, pile, ceilingLight } = k;
+  const n = at(-3, MID + FACE, 0), w = at(W + FACE, 2.75, 1);
+  m.rug(-3, 2.4, 5.0, 3.6, K.rust, 0xc4ad8a);
+  for (const z of [1.2, 3.6]) F(-3, 0.016, z, 4.2, 0.02, 0.1, K.sofa, g);
+  // TV wall: the set is left on; console under it, speakers either side.
+  n(0, 0, 0.27, 2.0, 0.5, 0.5, K.walnut, so('round'));
+  for (const u of [-0.5, 0.5]) { n(u, 0.08, 0.524, 0.9, 0.34, 0.008, K.oakDark, g); n(u * 0.2, 0.24, 0.534, 0.04, 0.04, 0.02, K.mustard, gh('sphere')); }
+  m.tv(n, 0, 0.8, 2.0, 1.15);
+  n(0.5, 1.5, 0.116, 0.3, 0.3, 0.008, 0xf2d98a, lt('sphere')); n(0, 0.86, 0.116, 1.88, 0.36, 0.008, 0x4f8a80, lit); n(0, 0.86, 0.12, 1.88, 0.08, 0.008, C.tangerine, lit);
+  n(-0.7, 0.5, 0.3, 0.34, 0.07, 0.24, K.enamel, gh('round')); n(-0.62, 0.52, 0.425, 0.03, 0.03, 0.01, C.lime, lit);
+  for (const [x, c] of [[-3.5, K.ink], [-3.05, K.enamel]] as const) F(x, 0.03, 1.1, 0.16, 0.04, 0.1, c, gh('round'));
+  for (const u of [-1.28, 1.28]) { n(u, 0, 0.2, 0.3, 1.0, 0.3, K.ink, so('round')); n(u, 0.6, 0.354, 0.2, 0.2, 0.01, K.slate, gh('sphere')); n(u, 0.28, 0.354, 0.16, 0.16, 0.01, K.slate, gh('sphere')); }
   // Sofa, coffee table, armchair.
-  F(-5.0, 0, 3.5, 2.6, 0.44, 0.95, K.sofa, so('round'));
-  F(-5.0, 0.3, 4.0, 3.1, 0.68, 0.32, K.sofa, so('round'));
-  for (const x of [-6.42, -3.58]) F(x, 0, 3.55, 0.34, 0.66, 1.12, K.sofa, so('round'));
-  for (const x of [-5.85, -5.0, -4.15]) F(x, 0.4, 3.45, 0.82, 0.14, 0.82, 0x6b8b91, gh('round'));
-  F(-6.0, 0.54, 3.72, 0.4, 0.36, 0.18, K.mustard, gh('round')); F(-4.3, 0.54, 3.72, 0.4, 0.34, 0.18, K.rust, gh('round'));
-  F(-3.58, 0.66, 3.5, 0.4, 0.05, 0.9, K.linen, gh('round')); F(-3.388, 0.2, 3.5, 0.04, 0.48, 0.8, K.linen, gh('round')); // a blanket over the arm
-  F(-5.0, 0, 2.15, 1.5, 0.38, 0.65, K.walnut, so('round')); // coffee table
-  F(-5.38, 0.38, 2.15, 0.36, 0.035, 0.36, K.enamel, g); F(-5.38, 0.416, 2.15, 0.2, 0.006, 0.2, K.rust, gh('cyl')); // last night's pizza box
-  mug(-4.78, 0.38, 2.0); mug(-4.55, 0.38, 2.32, K.mustard, false);
-  F(-5.0, 0.38, 2.36, 0.05, 0.02, 0.17, K.ink, g); F(-4.68, 0.38, 2.12, 0.3, 0.012, 0.22, K.slate, g); F(-4.66, 0.392, 2.13, 0.3, 0.012, 0.22, K.rose, g);
-  F(-7.7, 0, 1.6, 0.95, 0.44, 0.95, K.mustard, so('round')); F(-8.1, 0.3, 1.6, 0.26, 0.75, 0.95, K.mustard, so('round')); // armchair
-  for (const dz of [-0.4, 0.4]) F(-7.68, 0.3, 1.6 + dz, 0.8, 0.3, 0.17, K.mustard, so('round'));
-  F(-7.62, 0.44, 1.6, 0.4, 0.02, 0.5, K.linen, g); // the paper, folded to the crossword
-  F(-7.75, 0, 2.62, 0.45, 0.5, 0.45, K.walnut, so('cyl')); // side table and its lamp
-  F(-7.75, 0.5, 2.62, 0.1, 0.26, 0.1, K.steel, gh('cyl')); F(-7.75, 0.72, 2.62, 0.32, 0.24, 0.32, K.linen, lt('cone')); mug(-7.6, 0.5, 2.5, K.rust);
-
-  // Fireplace under the chimney: brick surround and breast, a mantel of family things, logs to hand.
-  const fp = at(-7.9, 4.3, 1);
-  F(-8.15, 0, 4.3, 0.5, 1.3, 1.7, K.brick); F(-8.22, 1.38, 4.3, 0.36, H - 1.38, 1.3, K.brick);
-  F(-8.08, 1.3, 4.3, 0.66, 0.08, 1.9, K.walnut); F(-7.68, 0, 4.3, 0.44, 0.05, 1.5, K.stone);
-  fp(0, 0.06, 0.006, 0.9, 0.56, 0.012, K.ink, g); fp(0, 0.44, 0.006, 0.9, 0.38, 0.012, K.ink, gh('sphere'));
-  fp(0, 0.1, 0.02, 0.46, 0.44, 0.012, C.tangerine, lt('cone')); fp(0.04, 0.1, 0.03, 0.24, 0.26, 0.012, C.yellow, lt('cone')); fp(-0.2, 0.1, 0.024, 0.2, 0.24, 0.012, C.tangerine, lt('cone'));
-  fp(0, 0.05, 0.06, 0.62, 0.09, 0.09, K.walnut, gh('round')); fp(0.1, 0.12, 0.05, 0.5, 0.08, 0.08, K.oakDark, gh('round'));
-  F(-8.08, 1.38, 4.3, 0.12, 0.26, 0.22, K.walnut, gh('round')); F(-8.015, 1.46, 4.3, 0.012, 0.14, 0.14, K.enamel, gh('sphere')); // mantel clock
-  for (const [z, c] of [[3.62, K.mustard], [3.86, K.steel], [4.72, K.walnut]] as const) { F(-8.08, 1.38, z, 0.03, 0.2, 0.16, c, g); F(-8.062, 1.4, z, 0.012, 0.16, 0.12, 0x8aa39a, g); }
-  flask(-8.05, 1.38, 5.0, C.lime, 0.8);
-  art(at(-8.04, 4.3, 1), 0, 1.78, 0.9, 0.66, 0x8aa39a, K.walnut, [[0, 0, 0.9, 0.22, 0x6f8f6a], [-0.18, 0.14, 0.5, 0.3, 0x5f7f62, 'sphere'], [0.24, 0.4, 0.16, 0.16, 0xf2d98a, 'sphere']]);
-  F(-8.08, 0, 3.15, 0.46, 0.4, 0.46, K.cork, so('cyl'));
-  for (const [dx, dz] of [[-0.08, 0.06], [0.1, -0.04], [0, -0.1]] as const) F(-8.08 + dx, 0.34, 3.15 + dz, 0.12, 0.2, 0.12, K.walnut, gh('cyl'));
-
-  bookcase(e, -1.97, 1.25, 2.15, K.walnut);
-  F(-2.33, 2.15, 0.6, 0.26, 0.26, 0.26, K.sofa, gh('sphere')); F(-2.33, 2.15, 0.6, 0.12, 0.05, 0.12, K.walnut, gh('cyl')); // a globe nobody can reach
-  F(-2.55, 0, 5.0, 0.3, 0.04, 0.3, K.ink, gh('cyl')); F(-2.55, 0.04, 5.0, 0.05, 1.55, 0.05, K.ink, gh('cyl')); F(-2.55, 1.55, 5.0, 0.4, 0.36, 0.4, K.linen, lt('cone')); // floor lamp
-  plant(-7.9, 0.62);
-  art(n, -2.2, 1.7, 0.46, 0.6, 0x8aa39a); art(n, -2.2, 2.42, 0.46, 0.3, K.mustard);
-  n(1.85, 1.66, 0.02, 0.44, 0.44, 0.03, K.ink, gh('sphere')); n(1.85, 1.69, 0.034, 0.38, 0.38, 0.012, K.enamel, gh('sphere')); // clock
-  n(1.85, 1.87, 0.044, 0.02, 0.14, 0.008, K.ink, g); n(1.9, 1.87, 0.044, 0.1, 0.02, 0.008, K.ink, g);
-  // The family portrait: one tall, one small, both squinting.
-  art(e, 1.95, 1.25, 0.8, 0.9, 0x7d8fa6, K.walnut, [[-0.14, 0, 0.3, 0.5, K.shade, 'round'], [-0.14, 0.5, 0.2, 0.24, 0xe2b79a, 'sphere'], [0.2, 0, 0.24, 0.3, C.tangerine, 'round'], [0.2, 0.3, 0.22, 0.24, 0xe2b79a, 'sphere']]);
-  for (const u of [1.97, -1.67]) s(u, 0.3, 0.03, 0.4, 2.2, 0.06, K.rust, gh('round')); // curtains
-  s(0.15, 2.5, 0.05, 3.9, 0.04, 0.04, K.walnut, g);
-  for (const u of [1.82, -0.32]) w(u, 0.4, 0.03, 0.3, 2.1, 0.06, K.rust, gh('round'));
-  w(0.75, 2.5, 0.05, 2.5, 0.04, 0.04, K.walnut, g);
-  // Ceiling fan, and the robot vacuum that has been stuck in this corner since Tuesday.
-  F(-5, H - 0.3, 2.5, 0.05, 0.3, 0.05, K.steel, gh('cyl')); F(-5, H - 0.42, 2.5, 0.26, 0.14, 0.26, K.walnut, gh('cyl'));
-  F(-5, H - 0.36, 2.5, 2.3, 0.025, 0.16, K.walnut, g); F(-5, H - 0.36, 2.5, 0.16, 0.025, 2.3, K.walnut, g); F(-5, H - 0.56, 2.5, 0.3, 0.14, 0.3, K.linen, lt('sphere'));
-  F(-2.42, 0, 4.4, 0.34, 0.09, 0.34, K.ink, gh('cyl')); F(-2.42, 0.09, 4.33, 0.05, 0.012, 0.05, C.red, lt('cyl')); F(-2.5, 0.09, 4.46, 0.2, 0.03, 0.09, K.enamel, gh('round'));
-  ceilingLight(-3.2, 1.2, 0.5);
+  const sf = at(-3, 3.95, 2);
+  m.sofa(sf, 2.8, K.sofa);
+  sf(-0.9, 0.52, 0.5, 0.36, 0.3, 0.14, K.mustard, gh('round')); sf(1.25, 0.64, 0.6, 0.34, 0.03, 0.7, K.rose, g); // a cushion, a blanket over the arm
+  table(-3, 2.05, 1.4, 0.7, 0.42, K.walnut);
+  mug(-3.4, 0.42, 2.0, K.rust); pile(-2.6, 0.42, 2.1, 3); F(-3.0, 0.42, 1.85, 0.05, 0.02, 0.16, K.ink, g); F(-3.05, 0.42, 2.2, 0.26, 0.08, 0.26, K.mustard, gh('dome'));
+  m.sofa(at(-6.0, 2.45, 1), 1.3, K.rust);
+  F(-1.15, 0, 3.3, 0.5, 0.55, 0.5, K.walnut, so('cyl')); F(-1.15, 0.55, 3.3, 0.1, 0.24, 0.1, K.stone, gh('cyl')); F(-1.15, 0.76, 3.3, 0.32, 0.24, 0.32, K.mustard, lt('cone'));
+  m.floorLamp(-5.2, 4.6);
+  // Fireplace with a fire going, the mantel and what has gathered on it.
+  w(0, 0, 0.2, 1.8, 1.3, 0.4, K.brick); w(0, 0, 0.404, 0.9, 0.75, 0.008, K.shade, g); w(0, 0.04, 0.41, 0.5, 0.3, 0.008, C.tangerine, lit); w(0.05, 0.06, 0.416, 0.2, 0.4, 0.008, K.hazard, lt('cone'));
+  w(0, 0, 0.6, 1.8, 0.06, 0.4, K.stone, g); w(0, 1.3, 0.25, 2.1, 0.08, 0.5, K.walnut);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) w(-0.66 + i * 0.44 + (j % 2) * 0.2, 0.86 + j * 0.14, 0.404, 0.36, 0.015, 0.008, 0x8a5240, g);
+  w(0, 1.38, 0.25, 0.2, 0.26, 0.1, K.walnut, g); w(0, 1.45, 0.304, 0.14, 0.14, 0.01, K.enamel, gh('sphere'));
+  w(-0.6, 1.38, 0.2, 0.18, 0.24, 0.03, K.mustard, g); w(0.62, 1.38, 0.2, 0.2, 0.18, 0.03, K.walnut, g); w(0.85, 1.38, 0.25, 0.08, 0.2, 0.08, K.navy, gh('cyl'));
+  flask(-8.12, 1.38, 3.6, C.lime, 0.7);
+  art(w, 0, 1.8, 1.2, 0.8, 0x7fa0a8, K.walnut, [[0, 0.06, 1.0, 0.25, K.leaf], [0.25, 0.44, 0.2, 0.2, 0xf2d98a, 'sphere'], [-0.3, 0.26, 0.4, 0.3, K.slate, 'cone']]);
+  w(1.25, 0, 0.3, 0.4, 0.36, 0.4, K.cork, so('cyl')); w(1.25, 0.3, 0.3, 0.3, 0.14, 0.3, K.walnut, gh('sphere'));
+  // Books by the windows, family on the wall, a plant in the corner.
+  bookcase(at(-4.1, S - FACE, 2), 0, 0.8, 2.2, K.walnut);
+  art(at(-0.05, S - FACE, 2), 0, 1.2, 1.1, 0.9, 0xb9a98a, K.walnut, [[0, 0.08, 0.9, 0.26, K.sofa], [-0.2, 0.34, 0.36, 0.3, K.rust, 'prismX'], [0.25, 0.34, 0.2, 0.4, K.leaf, 'cone'], [0.3, 0.66, 0.12, 0.12, 0xf2d98a, 'sphere']]);
+  const ph = at(-7.5, MID + FACE, 0);
+  art(ph, -0.4, 1.55, 0.36, 0.46, K.linen, K.walnut, portrait(K.navy, K.linen)); art(ph, 0.1, 1.75, 0.36, 0.46, 0xd7c9a8, K.mustard, portrait(K.rust, K.walnut));
+  art(ph, 0.1, 1.15, 0.36, 0.46, K.linen, K.ink, portrait(K.mustard, K.rust)); art(ph, 0.6, 1.5, 0.36, 0.46, 0xc9d4c0, K.walnut, portrait(K.rose, K.mustard));
+  plant(-7.85, 0.65, 0.8); plant(0.42, 0.55, 0.62, K.stone);
+  for (const [x, z, c] of [[-4.6, 1.3, C.red], [-4.4, 1.05, C.blue], [-4.75, 0.95, K.mustard]] as const) F(x, 0.03, z, 0.14, 0.14, 0.14, c, g); // somebody's blocks
+  ceilingLight(-3.5, 2.6);
 }
 
-/** Entry hall (x -1.9..0.9, z 0..5.4): somewhere to drop shoes, keys and the mail. */
-function entry({ F, at, art, mug, ceilingLight }: Kit): void {
-  const e = at(KW - FACE, 2.75, 3), w = at(LE + FACE, 2.75, 1);
-  F(-0.5, 0.012, 4.7, 1.3, 0.02, 0.8, K.taupe, g); F(-0.5, 0.012, 1.4, 1.1, 0.02, 3.4, K.navy, g); // mat, runner
-  for (const dx of [-0.42, 0.42]) F(-0.5 + dx, 0.014, 1.4, 0.06, 0.02, 3.4, K.mustard, g);
-  F(0.66, 0, 4.75, 0.4, 0.42, 1.1, K.walnut, so('round')); F(0.66, 0.42, 4.75, 0.36, 0.06, 1.0, K.rust, gh('round')); // shoe bench
-  for (const [z, c] of [[4.4, K.ink], [4.62, K.ink], [5.0, C.tangerine], [5.16, C.tangerine]] as const) F(0.3, 0, z, 0.24, 0.08, 0.1, c, gh('round')); // two pairs kicked off
-  e(2.0, 1.6, 0.02, 1.1, 0.08, 0.03, K.walnut, g);
-  for (const u of [1.6, 2.0, 2.4]) e(u, 1.57, 0.06, 0.05, 0.05, 0.08, K.ink, g);
-  e(1.6, 0.85, 0.11, 0.3, 0.75, 0.2, K.taupe, gh('round')); e(2.4, 0.95, 0.11, 0.28, 0.65, 0.2, K.navy, gh('round')); // coats
-  F(0.66, 0.48, 5.05, 0.26, 0.16, 0.26, C.teal, gh('dome')); // a skate helmet
-  // Console table under the mirror: keys, three days of mail, a lamp.
-  F(0.66, 0.74, 0.75, 0.4, 0.05, 1.1, K.walnut);
-  for (const dz of [-0.48, 0.48]) for (const dx of [-0.14, 0.14]) F(0.66 + dx, 0, 0.75 + dz, 0.05, 0.74, 0.05, K.walnut, gh('cyl'));
-  F(0.66, 0.79, 0.5, 0.18, 0.05, 0.18, K.sofa, gh('cyl')); F(0.66, 0.83, 0.5, 0.08, 0.02, 0.05, K.mustard, g);
-  for (let i = 0; i < 4; i++) F(0.64 + i * 0.012, 0.79 + i * 0.012, 0.86 + i * 0.015, 0.2, 0.012, 0.28, i % 2 ? K.linen : K.enamel, g);
-  F(0.72, 0.79, 1.14, 0.1, 0.2, 0.1, K.steel, gh('cyl')); F(0.72, 0.96, 1.14, 0.26, 0.2, 0.26, K.linen, lt('cone')); mug(0.6, 0.79, 1.02, K.mustard, false);
-  e(-2.0, 1.25, 0.02, 0.64, 0.64, 0.03, K.mustard, gh('sphere')); e(-2.0, 1.29, 0.034, 0.56, 0.56, 0.012, K.glass, gh('sphere')); e(-2.1, 1.62, 0.042, 0.2, 0.06, 0.006, K.enamel, gh('sphere'));
-  art(w, -1.95, 0.7, 0.5, 1.5, K.glass, K.mustard, [[0.1, 1.0, 0.1, 0.36, K.enamel, 'round']]); // long mirror by the door
-  art(w, 2.0, 1.5, 0.5, 0.4, 0x8aa39a); art(w, 2.0, 1.0, 0.3, 0.36, K.mustard); art(w, 2.4, 1.08, 0.3, 0.3, 0x7d8fa6);
-  F(-1.68, 0, 5.12, 0.28, 0.55, 0.28, K.steel, so('cyl')); F(-1.72, 0.3, 5.1, 0.05, 0.75, 0.05, K.navy, gh('cyl')); F(-1.63, 0.3, 5.16, 0.05, 0.6, 0.05, K.rust, gh('cyl')); // umbrellas
-  F(-1.5, 0.05, 2.9, 0.2, 0.03, 0.74, K.rust, gh('round')); // skateboard left where it stopped
-  for (const dz of [-0.24, 0.24]) for (const dx of [-0.08, 0.08]) F(-1.5 + dx, 0, 2.9 + dz, 0.04, 0.05, 0.07, K.enamel, gh('sphere'));
-  ceilingLight(-0.5, 2.8);
-}
-
-/** Kitchen-diner (x 1.1..8.4, z 0.1..5.4): counters on two walls, an island, breakfast still on the table by the window. */
-function kitchen({ F, at, art, table, chair, flask, mug, ceilingLight }: Kit): void {
-  const n = at(4.75, HS + FACE, 0), s = at(4.75, S - FACE, 2), wv = at(KW + FACE, 2.75, 1);
-  // Cabinets, cooker, worktops. Wall cabinets collide too: you can stand on a counter.
-  F(3.83, 0, 0.44, 0.77, 0.9, 0.62, K.cabinet); F(6.67, 0, 0.44, 3.37, 0.9, 0.62, K.cabinet); F(8.07, 0, 2.02, 0.62, 0.9, 2.5, K.cabinet);
-  F(3.83, 0.9, 0.46, 0.8, 0.05, 0.68, K.stone); F(6.685, 0.9, 0.46, 3.37, 0.05, 0.68, K.stone); F(8.05, 0.9, 2.02, 0.68, 0.05, 2.5, K.stone);
-  F(3.83, 1.5, 0.31, 0.77, 0.8, 0.36, K.cabinet); F(6.67, 1.5, 0.31, 3.37, 0.8, 0.36, K.cabinet);
-  for (let x = 5.3; x < 8.2; x += 0.56) { n(x - 4.75, 0.6, 0.634, 0.03, 0.14, 0.02, K.steel, g); n(x - 4.75 + 0.28, 0.05, 0.628, 0.012, 0.82, 0.006, K.shade, g); n(x - 4.75, 1.58, 0.374, 0.03, 0.14, 0.02, K.steel, g); n(x - 4.75 + 0.28, 1.52, 0.368, 0.012, 0.76, 0.006, K.shade, g); }
-  for (const z of [1.2, 2.0, 2.8]) F(7.752, 0.6, z, 0.02, 0.14, 0.03, K.steel, g);
-  n(1.92, 0.95, 0.006, 3.4, 0.55, 0.012, K.tile, g); n(-0.92, 0.95, 0.006, 0.8, 0.55, 0.012, K.tile, g); // splashback
-  F(4.6, 0, 0.45, 0.76, 0.92, 0.64, K.enamel); // cooker
-  n(-0.15, 0.2, 0.648, 0.56, 0.36, 0.012, K.ink, g); n(-0.15, 0.66, 0.66, 0.5, 0.03, 0.03, K.steel, g);
-  for (let i = 0; i < 4; i++) n(-0.39 + i * 0.16, 0.78, 0.652, 0.05, 0.05, 0.02, K.ink, gh('sphere'));
-  F(4.6, 0.92, 0.45, 0.72, 0.015, 0.58, K.ink, g);
-  for (const x of [4.42, 4.78]) for (const z of [0.3, 0.58]) F(x, 0.936, z, 0.2, 0.008, 0.2, K.taupe, gh('cyl'));
-  F(4.42, 0.944, 0.3, 0.24, 0.16, 0.24, K.steel, gh('cyl')); F(4.42, 1.104, 0.3, 0.26, 0.03, 0.26, K.steel, gh('cyl')); F(4.42, 1.134, 0.3, 0.05, 0.04, 0.05, K.ink, gh('sphere'));
-  F(4.78, 0.944, 0.58, 0.26, 0.04, 0.26, K.ink, gh('cyl')); F(4.78, 0.955, 0.8, 0.03, 0.02, 0.2, K.ink, g); F(4.78, 0.975, 0.58, 0.16, 0.012, 0.14, K.enamel, gh('cyl')); F(4.79, 0.985, 0.58, 0.06, 0.02, 0.06, C.yellow, gh('sphere')); // an egg, abandoned
-  F(4.6, 1.6, 0.36, 0.8, 0.3, 0.46, K.steel); F(4.6, 1.9, 0.26, 0.3, H - 1.9, 0.26, K.steel); // hood
-  // Sink full of dishes, rack, coffee machine (the only appliance that gets serviced).
-  F(6.2, 0.935, 0.46, 0.7, 0.02, 0.44, K.steel, g); F(6.2, 0.94, 0.46, 0.56, 0.02, 0.32, K.slate, g);
-  F(6.2, 0.95, 0.2, 0.04, 0.26, 0.04, K.steel, gh('cyl')); F(6.2, 1.19, 0.28, 0.04, 0.04, 0.2, K.steel, g);
-  for (let i = 0; i < 4; i++) F(6.08 + i * 0.012, 0.96 + i * 0.022, 0.46, 0.2, 0.02, 0.2, i % 2 ? K.sofa : K.enamel, gh('cyl'));
-  mug(6.34, 0.96, 0.5, K.rust, false);
-  F(6.98, 0.95, 0.46, 0.42, 0.04, 0.3, K.steel, g);
-  for (let i = 0; i < 4; i++) F(6.84 + i * 0.08, 0.99, 0.46, 0.016, 0.2, 0.2, K.enamel, gh('sphere'));
-  F(6.62, 0.95, 0.24, 0.07, 0.16, 0.07, C.teal, gh('cyl')); F(6.52, 0.95, 0.62, 0.1, 0.03, 0.07, C.yellow, gh('round'));
-  F(5.45, 0.95, 0.38, 0.26, 0.36, 0.3, K.ink, gh('round')); F(5.45, 0.97, 0.52, 0.14, 0.14, 0.12, K.coffee, gh('cyl')); F(5.53, 1.24, 0.535, 0.03, 0.03, 0.012, C.red, lit);
-  mug(5.14, 0.95, 0.5); mug(5.24, 0.95, 0.36, C.tangerine); mug(5.74, 0.95, 0.44, K.sofa, false);
-  n(2.9, 1.2, 0.04, 0.6, 0.03, 0.07, K.walnut, g);
-  for (let i = 0; i < 5; i++) n(2.66 + i * 0.12, 1.23, 0.04, 0.07, 0.1, 0.06, [K.rust, K.mustard, K.leaf, K.enamel, K.brick][i]!, gh('cyl'));
-  F(7.72, 0.95, 0.4, 0.12, 0.26, 0.12, K.enamel, gh('cyl')); F(7.4, 0.95, 0.3, 0.14, 0.2, 0.1, K.walnut, g); // paper towel, knife block
-  // East counter: toaster, kettle, microwave, fruit.
-  F(8.08, 0.95, 1.1, 0.26, 0.2, 0.36, K.steel, gh('round')); F(8.08, 1.13, 1.04, 0.14, 0.08, 0.03, K.oak, g); F(8.08, 1.13, 1.16, 0.14, 0.06, 0.03, K.oak, g);
-  F(8.08, 0.95, 1.7, 0.2, 0.24, 0.2, K.rust, gh('cyl')); F(8.08, 1.19, 1.7, 0.08, 0.04, 0.08, K.ink, gh('sphere'));
-  F(8.1, 0.95, 2.5, 0.46, 0.3, 0.56, K.enamel); F(7.866, 1.0, 2.44, 0.012, 0.2, 0.36, K.ink, g); F(7.866, 1.14, 2.7, 0.012, 0.04, 0.1, C.lime, lit);
-  F(8.05, 0.95, 3.05, 0.3, 0.1, 0.3, K.cork, gh('cyl'));
-  for (const [dx, dz, c] of [[-0.06, 0, C.red], [0.07, 0.04, K.mustard], [0, -0.08, C.tangerine], [0.02, 0.06, K.leafLight]] as const) F(8.05 + dx, 1.02, 3.05 + dz, 0.12, 0.12, 0.12, c, gh('sphere'));
-  // Fridge: magnets, a shopping list, Forty's drawing of the saucer. Pantry beside it.
-  const fr = at(7.55, 3.87, 3);
-  F(7.95, 0, 3.87, 0.8, 1.95, 0.84, K.enamel, so('round'));
-  fr(0, 1.25, 0.004, 0.8, 0.015, 0.008, K.shade, g); fr(0.3, 1.36, 0.03, 0.03, 0.4, 0.04, K.steel, g); fr(0.3, 0.72, 0.03, 0.03, 0.4, 0.04, K.steel, g);
-  fr(-0.14, 1.44, 0.006, 0.28, 0.22, 0.01, K.linen, g); fr(-0.14, 1.5, 0.012, 0.18, 0.05, 0.006, K.steel, gh('sphere')); fr(-0.14, 1.54, 0.012, 0.08, 0.06, 0.006, C.portal, gh('sphere')); fr(-0.22, 1.6, 0.012, 0.05, 0.05, 0.006, C.yellow, gh('sphere'));
-  fr(0.08, 1.5, 0.006, 0.12, 0.3, 0.01, K.enamel, g);
-  for (const [u, y, c] of [[-0.14, 1.67, C.red], [0.08, 1.81, C.blue], [-0.3, 1.34, C.yellow], [0.02, 1.36, C.tangerine]] as const) fr(u, y, 0.014, 0.04, 0.04, 0.012, c, gh('sphere'));
-  F(7.9, 1.95, 3.7, 0.08, 0.3, 0.2, C.tangerine, g); F(7.95, 1.95, 4.05, 0.34, 0.16, 0.3, K.cork, gh('round'));
-  F(8.05, 0, 4.88, 0.6, 2.15, 0.98, K.cabinet); F(7.746, 0.08, 4.88, 0.008, 2.0, 0.012, K.shade, g);
-  for (const z of [4.8, 4.96]) F(7.74, 1.0, z, 0.02, 0.3, 0.03, K.steel, g);
-  // Island: solid block, overhanging stone top, two pendants, a stool at the end.
-  F(5.55, 0, 2.45, 1.6, 0.9, 0.7, K.walnut, so('round')); F(5.55, 0.9, 2.45, 1.74, 0.06, 0.8, K.stone, so('round')); // kept slim: 1.25 m of aisle on three sides
-  F(4.35, 0, 2.45, 0.36, 0.64, 0.36, K.rust, so('cyl'));
-  F(6.05, 0.96, 2.3, 0.26, 0.32, 0.18, K.cork, gh('round')); F(6.02, 1.26, 2.3, 0.16, 0.14, 0.14, K.leafLight, gh('sphere')); F(6.12, 1.2, 2.3, 0.06, 0.24, 0.06, K.oak, gh('round')); // groceries
-  F(5.2, 0.96, 2.5, 0.3, 0.1, 0.3, K.cork, gh('cyl'));
-  for (const [dx, dz, c] of [[-0.05, 0.02, K.mustard], [0.06, -0.03, C.red], [0.01, 0.07, K.mustard]] as const) F(5.2 + dx, 1.03, 2.5 + dz, 0.12, 0.12, 0.12, c, gh('sphere'));
-  flask(5.72, 0.96, 2.72, C.lime, 0.8);
-  F(5.55, 0.96, 2.2, 0.34, 0.02, 0.22, K.oak, g); F(5.5, 0.98, 2.2, 0.1, 0.09, 0.1, C.red, gh('sphere')); F(5.68, 0.98, 2.24, 0.16, 0.012, 0.03, K.steel, g);
-  for (const x of [5.15, 6.05]) { F(x, 2.08, 2.45, 0.02, H - 2.08, 0.02, K.ink, gh('cyl')); F(x, 1.86, 2.45, 0.34, 0.24, 0.34, K.mustard, lt('dome')); }
-  // Dining table: bench under the window, a chair at each end, breakfast as it was left.
-  table(4, 4.55, 1.9, 0.9, 0.75, K.oak, K.walnut);
-  F(4, 0, 5.15, 1.9, 0.48, 0.4, K.walnut, so('round')); F(4, 0.48, 5.15, 1.8, 0.06, 0.36, K.rust, gh('round'));
-  chair(at(2.72, 4.55, 1), K.walnut); chair(at(5.28, 4.55, 3), K.walnut);
-  for (const x of [3.45, 4.5]) { F(x, 0.75, 4.48, 0.4, 0.008, 0.3, K.sofa, g); F(x, 0.758, 4.48, 0.17, 0.06, 0.17, K.enamel, gh('cyl')); F(x + 0.16, 0.758, 4.52, 0.02, 0.012, 0.14, K.steel, g); }
-  F(3.95, 0.75, 4.78, 0.2, 0.3, 0.07, C.tangerine, g); F(3.95, 0.86, 4.742, 0.12, 0.12, 0.006, C.yellow, gh('sphere')); // cereal
-  F(4.24, 0.75, 4.74, 0.08, 0.2, 0.08, K.enamel, g); F(4.24, 0.95, 4.74, 0.08, 0.05, 0.08, C.blue, gh('prismX'));
-  F(4.74, 0.751, 4.3, 0.3, 0.006, 0.2, K.enamel, gh('cyl')); // spilt milk; nobody is crying
-  F(3.95, 0.75, 4.32, 0.1, 0.16, 0.1, K.sofa, gh('cyl')); F(3.95, 0.9, 4.32, 0.05, 0.14, 0.05, K.leaf, gh('cyl')); F(3.95, 1.02, 4.32, 0.12, 0.1, 0.12, K.rose, gh('sphere'));
-  F(3.2, 0.75, 4.76, 0.22, 0.008, 0.3, K.enamel, g); F(3.24, 0.76, 4.84, 0.09, 0.004, 0.09, C.red, gh('cyl')); // homework, marked
-  F(4.0, 2.1, 4.55, 0.02, H - 2.1, 0.02, K.ink, gh('cyl')); F(4.0, 1.86, 4.55, 0.4, 0.26, 0.4, K.linen, lt('dome'));
-  F(3.05, 0, 0.42, 0.4, 0.6, 0.4, K.steel, so('cyl')); F(3.05, 0.6, 0.42, 0.42, 0.04, 0.42, K.ink, gh('cyl')); // pedal bin
-  F(6.2, 0.012, 1.25, 1.3, 0.02, 0.6, K.sofa, gh('round'));
-  // Walls: clock, noticeboard, short curtains.
-  wv(1.95, 1.6, 0.02, 0.46, 0.46, 0.03, K.ink, gh('sphere')); wv(1.95, 1.63, 0.034, 0.4, 0.4, 0.012, K.enamel, gh('sphere')); wv(1.95, 1.82, 0.044, 0.02, 0.16, 0.008, K.ink, g); wv(2.0, 1.82, 0.044, 0.12, 0.02, 0.008, K.ink, g);
-  art(wv, -1.95, 1.15, 0.86, 0.9, K.cork, K.walnut, [[-0.24, 0.52, 0.22, 0.28, K.enamel], [0.06, 0.48, 0.2, 0.2, C.yellow], [0.26, 0.12, 0.2, 0.3, K.enamel], [-0.2, 0.1, 0.3, 0.24, K.rose], [0.28, 0.6, 0.16, 0.2, K.mint], [-0.24, 0.78, 0.04, 0.04, C.red, 'sphere'], [0.06, 0.66, 0.04, 0.04, C.blue, 'sphere']]);
-  s(0.75, 2.3, 0.03, 2.5, 0.26, 0.06, K.mustard, gh('round')); s(-2.15, 2.3, 0.03, 1.5, 0.26, 0.06, K.mustard, gh('round'));
-  ceilingLight(3.0, 2.2);
-}
-
-/** Hallway (z -1.7..-0.1): pictures, a runner and a growth chart; nothing to trip over. */
-function hallway({ F, at, art, ceilingLight }: Kit): void {
-  const hn = at(0, HN + FACE, 0), hs = at(0, HS - FACE, 2), he = at(E - FACE, -0.9, 3);
-  for (const x of [-5.0, 4.9]) { F(x, 0.012, -0.9, 5.6, 0.02, 0.9, K.rust, g); F(x, 0.014, -0.9, 5.2, 0.02, 0.6, 0xb0705c, g); }
-  ([[7.2, 0.5, 0.65, 0x8aa39a], [5.6, 0.44, 0.44, K.mustard], [4.2, 0.5, 0.65, 0x7d8fa6], [-3.0, 0.6, 0.5, K.rust], [-4.8, 0.44, 0.6, 0x8aa39a], [-6.6, 0.5, 0.5, K.linen]] as const).forEach(([u, w, h, c], i) => {
-    art(hs, u, 1.35 + (i % 2) * 0.1, w, h, c, i % 3 ? K.walnut : K.ink, [[0, 0, w, h * 0.3, K.taupe], [w * 0.1, h * 0.3, w * 0.3, h * 0.34, K.shade, 'sphere']]);
+/** Entry hall (ground, x 1.1..8.4, z 0.1..5.4): front door, the stairs up the east wall, somewhere to drop shoes, keys and the mail. */
+function entry(k: Kit, m: Furn): void {
+  const { F, at, art, flask, plant, ceilingLight } = k;
+  const n = at(2.3, MID + FACE, 0), s = at(5.4, S - FACE, 2), hooks = at(3.75, S - FACE, 2), e = at(E - FACE, 2.2, 3);
+  m.rug(3.7, 2.7, 1.5, 3.8, K.rust, 0xb98a6a);
+  n(0, 0, 0.2, 1.6, 0.8, 0.36, K.walnut, so('round'));
+  art(n, 0, 1.2, 0.9, 1.1, 0xc4dcdf, K.mustard, [[-0.2, 0.2, 0.06, 0.6, K.enamel]]);
+  n(-0.45, 0.8, 0.2, 0.24, 0.07, 0.24, K.rust, gh('dome')); n(0.3, 0.8, 0.2, 0.26, 0.03, 0.18, K.linen, g); n(0.34, 0.83, 0.22, 0.24, 0.02, 0.16, K.rose, g);
+  flask(2.9, 0.8, 0.32, K.lilac, 0.7);
+  s(0, 0, 0.24, 1.4, 0.44, 0.44, K.walnut, so('round')); s(0, 0.44, 0.24, 1.3, 0.06, 0.38, K.sofa, gh('round'));
+  for (const [x, c] of [[4.25, K.ink], [4.45, K.ink], [6.35, C.red], [6.55, C.red]] as const) F(x, 0.012, 5.05, 0.12, 0.09, 0.28, c, gh('round'));
+  hooks(0, 1.7, 0.03, 1.0, 0.08, 0.03, K.walnut, g);
+  hooks(-0.3, 0.8, 0.12, 0.4, 0.92, 0.2, K.navy, so('round')); hooks(0.12, 0.9, 0.12, 0.36, 0.82, 0.2, K.mustard, so('round')); hooks(0.4, 1.32, 0.1, 0.2, 0.4, 0.14, K.rose, gh('round'));
+  F(1.42, 0, 4.6, 0.26, 0.5, 0.26, K.slate, so('cyl')); F(1.4, 0.3, 4.6, 0.04, 0.6, 0.04, K.ink, gh('cyl')); F(1.46, 0.3, 4.64, 0.04, 0.5, 0.04, C.red, gh('cyl'));
+  // The family, climbing the stairs frame by frame.
+  ([[K.navy, K.linen], [K.rust, K.walnut], [K.mustard, K.rust], [K.rose, K.mustard]] as const).forEach(([shirt, hair], i) => {
+    const z = 3.7 - i * 0.9, y = ((ST.foot - z) / ST.tread) * ST.rise + 1.5;
+    art(e, z - 2.2, y, 0.4, 0.5, i % 2 ? 0xd7c9a8 : K.linen, i % 2 ? K.mustard : K.walnut, portrait(shirt, hair));
   });
-  // Pencil marks by Forty's door, one a year. The one near the top is Mick's, done once, for scale.
-  hn(-3.35, 0.6, 0.01, 0.22, 1.5, 0.012, K.linen, g);
-  for (const [y, c] of [[0.86, K.navy], [0.97, K.navy], [1.05, K.navy], [1.14, K.navy], [1.2, K.navy], [1.24, K.navy], [1.95, C.red]] as const) hn(-3.35, y, 0.018, 0.14, 0.014, 0.006, c, g);
-  // Framed patent, rejected: the stamp is the biggest thing on it.
-  art(hn, 5.6, 1.15, 1.1, 0.8, K.slate, K.steel, [[-0.2, 0.3, 0.36, 0.36, K.chalk, 'sphere'], [-0.2, 0.35, 0.26, 0.26, K.slate, 'sphere'], [0.12, 0.47, 0.3, 0.02, K.chalk], [0.26, 0.14, 0.34, 0.24, C.red, 'round']]);
-  hn(1.9, 1.4, 0.02, 0.12, 0.16, 0.04, K.enamel, g); hn(1.9, 1.5, 0.042, 0.03, 0.03, 0.008, C.lime, lit); // thermostat
-  hn(7.9, 0.9, 0.08, 0.14, 0.46, 0.14, C.red, gh('cyl')); hn(7.9, 1.36, 0.08, 0.06, 0.08, 0.06, K.ink, gh('cyl')); // extinguisher, by the lab door, well used
-  // Round the lab door: warning stripes and what the last bang left on the paint.
-  he(0.1, 2.72, 0.006, 1.1, 0.34, 0.008, K.soot, gh('sphere')); he(-0.5, 2.6, 0.006, 0.5, 0.3, 0.008, K.soot, gh('sphere'));
-  for (let i = 0; i < 7; i++) he(-0.6 + i * 0.2, 2.51, 0.012, 0.2, 0.12, 0.012, i % 2 ? K.ink : K.hazard, g);
-  F(2.6, H - 0.05, -0.9, 0.16, 0.05, 0.16, K.enamel, gh('cyl')); F(2.6, H - 0.06, -0.9, 0.03, 0.012, 0.03, C.red, lit); // smoke detector, tested weekly
-  F(-2.9, H - 0.012, -0.9, 0.9, 0.012, 0.7, K.trim, g); F(-2.9, H - 0.4, -0.6, 0.015, 0.4, 0.015, K.ink, g); // attic hatch
-  F(-2.2, 0.3, -0.142, 0.08, 0.1, 0.03, K.enamel, lit); // night light
-  F(6.4, 0, -0.5, 0.2, 0.04, 0.2, K.steel, gh('cyl')); F(6.4, 0.04, -0.5, 0.1, 0.05, 0.1, C.portal, lt('dome')); // toy saucer, parked
-  for (const x of [-5.5, -0.5, 5]) ceilingLight(x, -0.9, 0.5);
+  plant(6.15, 0.7, 0.8, K.stone);
+  ceilingLight(3.8, 2.75);
 }
 
-/** Forty's room (x -8.4..-3.6, z -5.9..-1.9): a bunk with a ladder you can climb, homework under the window, toys on the rug. */
-function fortyRoom({ F, at, art, chair, spines, screen, ceilingLight }: Kit): void {
-  const n = at(-6.0, N + FACE, 0), s = at(-6.0, HN - FACE, 2), w = at(W + FACE, -3.9, 1), e = at(BATH - FACE, -3.9, 3);
-  F(-6.3, 0.012, -3.75, 2.3, 0.02, 2.3, 0x66788c, gh('cyl')); F(-6.3, 0.014, -3.75, 1.7, 0.02, 1.7, 0x7a8ea4, gh('cyl')); // round rug
-
-  // Bunk against the bathroom wall: he sleeps below; the top is a fort, and Mick does not fit up there.
-  F(-4.2, 0, -4.8, 1.1, 0.3, 2.1, K.oak); F(-4.2, 0.3, -4.8, 1.0, 0.2, 2.0, K.linen, so('round'));
-  F(-4.2, 1.38, -4.8, 1.1, 0.12, 2.1, K.oak); F(-4.2, 1.5, -4.8, 1.0, 0.18, 2.0, K.linen, so('round'));
-  for (const sx of [-0.52, 0.52]) for (const sz of [-1.02, 1.02]) F(-4.2 + sx, 0, -4.8 + sz, 0.08, 1.98, 0.08, K.oak, g);
-  F(-4.74, 1.68, -5.05, 0.05, 0.26, 1.5, K.oak, g); F(-4.2, 1.5, -5.83, 1.1, 0.46, 0.04, K.oak, g);
-  F(-4.2, 0.48, -4.5, 0.95, 0.12, 1.3, K.navy, gh('round')); F(-4.3, 0.5, -3.95, 0.7, 0.16, 0.3, K.navy, gh('round')); F(-4.2, 0.5, -5.5, 0.6, 0.12, 0.4, K.enamel, gh('round'));
-  F(-3.95, 0.62, -5.5, 0.2, 0.2, 0.18, K.cork, gh('sphere')); F(-3.95, 0.8, -5.5, 0.14, 0.14, 0.14, K.cork, gh('sphere')); // a bear, older than he is
-  F(-4.2, 1.66, -4.9, 0.95, 0.1, 1.4, C.teal, gh('round')); F(-4.2, 1.68, -5.52, 0.55, 0.12, 0.36, K.enamel, gh('round'));
-  F(-4.4, 1.77, -4.3, 0.24, 0.012, 0.3, C.red, g); F(-4.1, 1.77, -4.45, 0.24, 0.012, 0.3, C.yellow, g); F(-3.9, 1.77, -4.1, 0.2, 0.06, 0.06, K.steel, gh('round')); F(-3.9, 1.78, -3.99, 0.05, 0.05, 0.02, K.linen, lit); // comics and a torch
-  const bk = at(-4.75, -4.8, 3);
-  for (const u of [-0.5, 0.5]) { bk(u, 0.04, 0.004, 0.9, 0.22, 0.008, K.oakDark, g); bk(u, 0.13, 0.012, 0.16, 0.03, 0.02, K.walnut, g); }
-  // The ladder leans, so each rung starts a little further in: that is what lets you walk up it.
-  for (let k = 0; k < 4; k++) {
-    const z = -3.3 - k * 0.13;
-    F(-3.94, 0.34 + k * 0.4, z, 0.5, 0.06, 0.16, K.oak);
-    for (const dx of [-0.27, 0.27]) F(-3.94 + dx, Math.max(0, k * 0.4 - 0.06), z, 0.04, k ? 0.46 : 0.4, 0.05, K.oak, g);
+/** Dining room (ground, x -8.4..-2.6, z -8.4..-0.1): the table is set, the sideboard is full, the garden is through the glass door. */
+function dining(k: Kit, m: Furn): void {
+  const { F, at, art, table, chair, mug, plant, bookcase, ceilingLight } = k;
+  m.rug(-5.5, -4.6, 3.4, 4.6, K.navy, 0xb7b094);
+  table(-5.5, -4.6, 1.25, 2.7, 0.76, K.walnut);
+  F(-5.5, 0.76, -4.6, 0.5, 0.012, 2.7, K.mustard, g); // runner
+  for (const z of [-5.5, -4.6, -3.7]) {
+    chair(at(-6.4, z, 1), K.navy, K.walnut); chair(at(-4.6, z, 3), K.navy, K.walnut);
+    for (const x of [-5.9, -5.1]) { F(x, 0.76, z, 0.4, 0.008, 0.3, K.sofa, g); m.plate(x, 0.77, z); F(x + (x < -5.5 ? 0.12 : -0.12), 0.77, z - 0.2, 0.06, 0.12, 0.06, K.glass, gh('cyl')); F(x, 0.77, z + 0.2, 0.02, 0.01, 0.18, K.steel, g); }
   }
-
-  // Desk under the window: homework half done, a papier-mache volcano that works rather too well.
-  F(-6.55, 0.7, -5.52, 1.8, 0.05, 0.66, K.oak); F(-7.2, 0, -5.52, 0.46, 0.7, 0.6, K.oak);
-  for (const z of [-5.78, -5.26]) F(-5.72, 0, z, 0.06, 0.7, 0.06, K.steel, gh('cyl'));
-  for (const y of [0.1, 0.4]) { F(-7.2, y, -5.216, 0.38, 0.24, 0.008, K.oakDark, g); F(-7.2, y + 0.12, -5.205, 0.12, 0.03, 0.02, K.steel, g); }
-  screen(at(-7.05, -5.62, 0), 0, 0.75, 0, 0.56, 0.4, K.mint);
-  F(-7.05, 0.75, -5.36, 0.4, 0.02, 0.13, K.ink, g);
-  F(-6.35, 0.75, -5.42, 0.36, 0.012, 0.26, K.enamel, g); F(-6.35, 0.764, -5.42, 0.012, 0.004, 0.26, K.steel, g);
-  for (let i = 0; i < 3; i++) { F(-6.44, 0.764, -5.5 + i * 0.07, 0.12, 0.003, 0.014, K.navy, g); F(-6.26, 0.764, -5.48 + i * 0.07, 0.1 - i * 0.02, 0.003, 0.014, K.navy, g); }
-  F(-6.1, 0.75, -5.3, 0.15, 0.012, 0.012, K.hazard, g);
-  F(-6.62, 0.75, -5.74, 0.12, 0.02, 0.12, C.teal, gh('cyl')); F(-6.62, 0.77, -5.74, 0.025, 0.3, 0.025, C.teal, gh('cyl')); F(-6.56, 1.05, -5.68, 0.2, 0.1, 0.16, C.teal, gh('round')); F(-6.54, 1.035, -5.64, 0.08, 0.02, 0.08, K.linen, lit);
-  F(-5.95, 0.75, -5.6, 0.38, 0.015, 0.32, K.leaf, g); F(-5.95, 0.765, -5.6, 0.3, 0.24, 0.3, K.taupe, gh('cone')); F(-5.95, 0.95, -5.6, 0.1, 0.08, 0.1, C.tangerine, lt('sphere')); F(-5.84, 0.84, -5.52, 0.05, 0.1, 0.05, C.tangerine, lt('sphere'));
-  F(-6.82, 0.75, -5.36, 0.08, 0.1, 0.08, K.rust, gh('cyl')); F(-6.82, 0.85, -5.36, 0.02, 0.08, 0.02, K.hazard, gh('cyl'));
-  chair(at(-6.45, -4.7, 2), C.teal, K.steel);
-  F(-6.95, 0.012, -4.25, 0.2, 0.006, 0.28, K.enamel, g); F(-6.9, 0.018, -4.33, 0.09, 0.004, 0.09, C.red, gh('cyl')); // the last test, under the chair
-  for (const [x, z] of [[-5.9, -4.95], [-5.82, -5.08], [-6.0, -5.12]] as const) F(x, 0, z, 0.08, 0.08, 0.08, K.enamel, gh('sphere'));
-
-  // Toy shelf under the west window, laundry in the corner.
-  const ts = at(-7.97, -4.1, 1);
-  F(-8.17, 0, -4.1, 0.4, 0.9, 1.7, K.enamel); F(-8.16, 0.9, -4.1, 0.44, 0.04, 1.76, K.oak, g);
-  for (const u of [-0.56, 0, 0.56]) for (const y of [0.06, 0.48]) ts(u, y, 0.004, 0.5, 0.36, 0.008, K.shade, g);
-  ts(-0.56, 0.08, 0.012, 0.26, 0.26, 0.012, C.red, gh('sphere'));
-  ts(-0.07, 0.06, 0.012, 0.14, 0.14, 0.012, C.yellow, g); ts(0.08, 0.06, 0.012, 0.14, 0.14, 0.012, C.blue, g); ts(0, 0.2, 0.012, 0.14, 0.14, 0.012, C.red, g);
-  ts(0.56, 0.06, 0.012, 0.18, 0.2, 0.012, K.steel, g); ts(0.56, 0.26, 0.012, 0.12, 0.1, 0.012, K.steel, g); ts(0.53, 0.29, 0.02, 0.03, 0.03, 0.008, C.red, lit);
-  spines(ts, -0.78, -0.34, 0.49, 0.012, 0.3);
-  ts(0, 0.48, 0.012, 0.3, 0.18, 0.012, K.leaf, gh('round')); ts(0.14, 0.6, 0.012, 0.08, 0.16, 0.012, K.leaf, gh('round'));
-  ts(0.56, 0.48, 0.012, 0.4, 0.2, 0.012, C.tangerine, gh('round'));
-  F(-8.15, 0.94, -3.5, 0.14, 0.34, 0.14, K.enamel, gh('cyl')); F(-8.15, 1.28, -3.5, 0.14, 0.16, 0.14, C.red, gh('cone')); // rocket
-  F(-8.15, 0.94, -4.1, 0.32, 0.28, 0.32, K.glass, gh('sphere')); F(-8.02, 1.06, -4.06, 0.03, 0.05, 0.08, C.tangerine, gh('sphere')); // fish bowl, fish
-  F(-8.15, 0.94, -4.7, 0.14, 0.06, 0.14, K.steel, gh('cyl')); F(-8.15, 1.0, -4.7, 0.1, 0.24, 0.1, K.rose, lt('cyl')); F(-8.15, 1.24, -4.7, 0.1, 0.06, 0.1, K.steel, gh('cone'));
-  F(-8.05, 0, -5.5, 0.5, 0.5, 0.5, K.cork, so('cyl')); F(-8.05, 0.46, -5.5, 0.46, 0.2, 0.46, K.navy, gh('dome')); F(-7.82, 0.3, -5.4, 0.06, 0.22, 0.12, K.enamel, gh('round'));
-
-  // Dresser with a drawer left out, beanbag in the corner the door hides.
-  const dr = at(-7.6, -2.45, 2);
-  F(-7.6, 0, -2.2, 1.4, 1.2, 0.5, K.oak, so('round'));
-  for (const y of [0.1, 0.84]) { dr(0, y, 0.004, 1.3, 0.3, 0.008, K.oakDark, g); for (const u of [-0.36, 0.36]) dr(u, y + 0.13, 0.014, 0.05, 0.05, 0.03, K.mustard, gh('sphere')); }
-  dr(0.36, 0.48, 0.004, 0.62, 0.3, 0.008, K.oakDark, g);
-  F(-7.25, 0.48, -2.6, 0.62, 0.26, 0.3, K.oakDark); F(-7.25, 0.72, -2.62, 0.5, 0.1, 0.24, C.tangerine, gh('round')); F(-7.05, 0.5, -2.77, 0.14, 0.24, 0.04, C.tangerine, gh('round'));
-  F(-7.9, 1.2, -2.2, 0.44, 0.22, 0.16, K.ink, gh('round'));
-  for (const dx of [-0.13, 0.13]) F(-7.9 + dx, 1.25, -2.286, 0.12, 0.12, 0.012, K.steel, gh('sphere'));
-  F(-7.3, 1.2, -2.15, 0.1, 0.03, 0.1, K.walnut, gh('cyl')); F(-7.3, 1.23, -2.15, 0.04, 0.08, 0.04, K.mustard, gh('cyl')); F(-7.3, 1.31, -2.15, 0.12, 0.1, 0.12, K.mustard, gh('sphere'));
-  F(-7.0, 1.2, -2.2, 0.2, 0.16, 0.14, K.rose, gh('sphere')); F(-6.92, 1.26, -2.2, 0.06, 0.06, 0.06, K.rose, gh('sphere'));
-  F(-6.42, 0, -2.5, 0.9, 0.55, 0.9, K.mustard, so('dome')); F(-6.37, 0.5, -2.5, 0.24, 0.012, 0.3, C.blue, g);
-
-  // What is out on the rug: a train on its loop, a tower, a saucer, a ball.
-  F(-6.5, 0.03, -3.9, 1.1, 0.012, 1.1, K.walnut, gh('cyl')); F(-6.5, 0.032, -3.9, 0.92, 0.012, 0.92, 0x7a8ea4, gh('cyl'));
-  F(-6.0, 0.042, -3.9, 0.08, 0.09, 0.18, C.red, g); F(-6.0, 0.13, -3.84, 0.05, 0.05, 0.05, K.ink, gh('cyl')); F(-6.03, 0.042, -3.68, 0.08, 0.07, 0.15, C.blue, g); F(-6.1, 0.042, -3.52, 0.08, 0.07, 0.14, C.yellow, g);
-  ([[C.yellow, 0, 0], [C.blue, 0.012, 0.01], [C.red, -0.01, 0.006], [C.lime, 0.006, -0.01]] as const).forEach(([c, dx, dz], i) => F(-5.6 + dx, i * 0.12, -3.2 + dz, 0.12, 0.12, 0.12, c, g));
-  for (const [x, z, c] of [[-5.3, -3.45, C.red], [-5.75, -2.95, C.blue], [-5.2, -3.0, C.yellow]] as const) F(x, 0, z, 0.12, 0.12, 0.12, c, g);
-  F(-6.9, 0, -3.05, 0.26, 0.05, 0.26, K.steel, gh('cyl')); F(-6.9, 0.05, -3.05, 0.14, 0.08, 0.14, C.portal, lt('dome'));
-  F(-5.35, 0, -4.4, 0.28, 0.28, 0.28, C.tangerine, gh('sphere'));
-
-  // Posters: a rocket, a ringed planet, a monster, a dinosaur. Glow stars over the bunk, planets on strings.
-  art(w, -1.3, 1.15, 0.8, 1.1, K.navy, K.ink, [[0, 0.3, 0.16, 0.44, K.enamel, 'round'], [0, 0.74, 0.16, 0.16, C.red, 'prismZ'], [0, 0.14, 0.12, 0.18, C.tangerine, 'sphere'], [-0.26, 0.82, 0.05, 0.05, K.hazard, 'sphere'], [0.24, 0.56, 0.05, 0.05, K.hazard, 'sphere'], [0.2, 0.92, 0.04, 0.04, K.enamel, 'sphere'], [-0.22, 0.4, 0.04, 0.04, K.enamel, 'sphere']]);
-  art(s, 1.95, 1.5, 0.7, 0.8, K.ink, K.ink, [[0, 0.22, 0.36, 0.36, K.mustard, 'sphere'], [0, 0.35, 0.62, 0.1, K.rose, 'sphere'], [-0.24, 0.66, 0.04, 0.04, K.enamel, 'sphere'], [0.22, 0.1, 0.04, 0.04, K.enamel, 'sphere']]);
-  art(s, 1.12, 1.55, 0.6, 0.7, C.teal, K.ink, [[0, 0.06, 0.4, 0.42, C.violet, 'round'], [-0.09, 0.3, 0.1, 0.1, K.enamel, 'sphere'], [0.09, 0.3, 0.1, 0.1, K.enamel, 'sphere'], [0, 0.12, 0.22, 0.06, K.enamel]]);
-  art(e, 1.3, 1.25, 0.7, 0.9, K.mustard, K.ink, [[-0.04, 0.14, 0.4, 0.26, K.leaf, 'round'], [0.14, 0.36, 0.12, 0.3, K.leaf, 'round'], [0.2, 0.62, 0.2, 0.12, K.leaf, 'round'], [-0.2, 0.1, 0.08, 0.14, K.leaf]]);
-  art(n, 0.94, 1.3, 0.46, 0.56, K.cork, K.oak, [[-0.08, 0.3, 0.2, 0.2, K.enamel], [0.1, 0.08, 0.16, 0.2, C.yellow], [-0.1, 0.06, 0.14, 0.14, K.rose]]);
-  for (const [x, z] of [[-4.5, -5.5], [-4.0, -5.2], [-4.4, -4.7], [-3.9, -4.3], [-4.6, -4.1], [-4.1, -3.6], [-5.0, -5.0], [-5.2, -4.2]] as const) F(x, H - 0.012, z, 0.08, 0.012, 0.08, C.lime, lt('cyl'));
-  F(-7.2, H - 0.5, -4.6, 0.02, 0.5, 0.02, K.ink, gh('cyl')); F(-7.2, H - 0.5, -4.6, 0.7, 0.015, 0.015, K.ink, g); F(-7.2, H - 0.5, -4.6, 0.015, 0.015, 0.7, K.ink, g);
-  for (const [dx, dz, sz, c] of [[-0.35, 0, 0.2, K.mustard], [0.35, 0, 0.14, C.blue], [0, -0.35, 0.16, C.red], [0, 0.35, 0.22, K.rose]] as const) { F(-7.2 + dx, H - 0.5 - 0.16 - sz, -4.6 + dz, sz, sz, sz, c, gh('sphere')); F(-7.2 + dx, H - 0.5 - 0.16, -4.6 + dz, 0.01, 0.16, 0.01, K.ink, g); }
-  // On the door, his side: keep out.
-  const dp = at(-5.41, -2.6, 1);
-  dp(0, 1.35, 0.004, 0.44, 0.3, 0.008, K.hazard, g);
-  for (const u of [-0.14, 0, 0.14]) dp(u, 1.35, 0.01, 0.06, 0.3, 0.006, K.ink, g);
-  F(-5.5, 0.05, -5.4, 0.2, 0.03, 0.74, K.rust, gh('round'));
-  for (const dz of [-0.24, 0.24]) for (const dx of [-0.08, 0.08]) F(-5.5 + dx, 0, -5.4 + dz, 0.04, 0.05, 0.07, K.enamel, gh('sphere'));
-  ceilingLight(-6.2, -3.2);
+  chair(at(-5.5, -6.3, 0), K.navy, K.walnut); chair(at(-5.5, -2.9, 2), K.navy, K.walnut);
+  F(-5.5, 0.772, -4.6, 0.36, 0.1, 0.36, K.stone, gh('dome')); for (const [dx, dz, c] of [[0, 0, C.red], [0.09, 0.05, K.mustard], [-0.08, 0.06, K.leafLight], [0.02, -0.09, C.tangerine]] as const) F(-5.5 + dx, 0.84, -4.6 + dz, 0.1, 0.1, 0.1, c, gh('sphere'));
+  for (const z of [-5.2, -4.0]) { F(-5.5, 0.772, z, 0.08, 0.02, 0.08, K.mustard, gh('cyl')); F(-5.5, 0.79, z, 0.03, 0.24, 0.03, K.enamel, gh('cyl')); F(-5.5, 1.03, z, 0.03, 0.05, 0.03, K.hazard, lt('cone')); }
+  F(-5.5, 0.772, -3.45, 0.34, 0.1, 0.24, K.rust, gh('round')); F(-5.5, 0.87, -3.45, 0.3, 0.03, 0.2, K.enamel, gh('round')); // the casserole
+  F(-5.5, 2.35, -4.6, 0.4, 0.3, 0.4, K.mustard, lt('cone')); F(-5.5, 2.65, -4.6, 0.02, H - 2.65, 0.02, K.ink, g);
+  // Sideboard between the west windows, dresser of plates on the hall wall.
+  const sb = at(W + FACE, -4.25, 1);
+  m.dresser(sb, 0, 1.4, K.walnut, 0.9, 2);
+  sb(-0.4, 0.9, 0.26, 0.2, 0.3, 0.2, K.navy, gh('cyl')); sb(0, 0.9, 0.26, 0.3, 0.06, 0.3, K.steel, gh('cyl')); sb(0.42, 0.9, 0.26, 0.12, 0.34, 0.12, K.leaf, gh('cyl'));
+  art(sb, 0, 1.5, 0.9, 0.7, 0xd9c7a0, K.walnut, [[0, 0.08, 0.3, 0.3, K.rust, 'cyl'], [0.02, 0.36, 0.4, 0.24, K.leaf, 'sphere'], [-0.1, 0.4, 0.1, 0.1, K.rose, 'sphere'], [0.14, 0.44, 0.1, 0.1, K.mustard, 'sphere']]);
+  bookcase(at(DX - FACE, -6.2, 3), 0, 1.8, 2.2, K.oakDark);
+  const sw = at(-3.5, MID - FACE, 2), se = at(-7.5, MID - FACE, 2);
+  art(sw, 0, 1.3, 1.2, 0.9, 0x8fa9a0, K.mustard, [[0, 0.08, 1.0, 0.3, K.navy], [-0.2, 0.36, 0.5, 0.3, K.linen, 'prismX'], [0.3, 0.5, 0.16, 0.16, 0xf2d98a, 'sphere']]);
+  art(se, 0, 1.4, 0.6, 0.8, K.linen, K.walnut, [[0, 0.1, 0.3, 0.5, K.leaf, 'cone'], [0, 0.06, 0.08, 0.12, K.walnut]]);
+  F(-3.15, 0, -0.75, 0.7, 0.8, 0.5, K.steel, so('round')); for (const [dx, c, h] of [[-0.2, K.leaf, 0.3], [0, K.rust, 0.26], [0.2, K.mustard, 0.22]] as const) F(-3.15 + dx, 0.8, -0.75, 0.08, h, 0.08, c, gh('cyl')); // drinks trolley
+  mug(-3.0, 0.8, -0.62);
+  plant(-7.85, -0.7, 0.85); plant(-7.9, -7.95, 0.7, K.stone);
+  F(-3.3, 0.012, -7.6, 0.5, 0.02, 0.36, K.taupe, gh('round'));
+  ceilingLight(-5.5, -1.6, 0.5); ceilingLight(-5.5, -7.3, 0.5);
 }
 
-/** Bathroom (x -3.4..-0.6, z -5.9..-1.9). */
-function bathroom({ F, at, art, flask, ceilingLight }: Kit): void {
-  const bw = at(BATH + FACE, -3.7, 1), be = at(BW - FACE, -3.4, 3);
-  F(-2.45, 0, -5.45, 1.8, 0.56, 0.82, K.enamel, so('round')); F(-2.45, 0.5, -5.45, 1.56, 0.07, 0.58, 0x9fc9cf, gh('round')); // tub, run and forgotten
-  for (const [x, z, sz] of [[-2.9, -5.5, 0.2], [-2.75, -5.36, 0.14], [-3.0, -5.34, 0.12]] as const) F(x, 0.55, z, sz, sz * 0.6, sz, K.enamel, gh('sphere'));
-  F(-2.0, 0.56, -5.42, 0.1, 0.08, 0.12, K.hazard, gh('sphere')); F(-2.0, 0.62, -5.37, 0.07, 0.07, 0.07, K.hazard, gh('sphere')); F(-2.0, 0.64, -5.32, 0.03, 0.02, 0.04, C.tangerine, g); // duck
-  F(-3.2, 0.56, -5.45, 0.06, 0.2, 0.06, K.steel, gh('cyl')); F(-3.12, 0.72, -5.45, 0.18, 0.04, 0.04, K.steel, g);
-  F(-2.45, 2.1, -5.02, 1.9, 0.04, 0.04, K.steel, g); F(-1.72, 0.5, -5.02, 0.5, 1.6, 0.07, 0xc7b98f, so('round'));
-  for (const [x, c] of [[-3.2, C.teal], [-3.05, K.rose], [-2.9, K.enamel]] as const) F(x, 0.56, -5.8, 0.07, 0.16, 0.07, c, gh('cyl'));
-  F(-0.95, 0, -5.3, 0.45, 0.42, 0.6, K.enamel, so('round')); F(-0.95, 0.2, -5.74, 0.5, 0.65, 0.24, K.enamel, so('round')); F(-0.95, 0.42, -5.3, 0.4, 0.03, 0.5, K.stone, gh('round'));
-  flask(-1.05, 0.85, -5.74, C.lime, 0.7);
-  for (let i = 0; i < 3; i++) F(-0.82, 0.85 + i * 0.1, -5.74, 0.1, 0.1, 0.1, K.enamel, gh('cyl'));
-  F(-1.38, 0, -5.72, 0.14, 0.08, 0.14, K.rust, gh('dome')); F(-1.38, 0.08, -5.72, 0.03, 0.44, 0.03, K.oak, gh('cyl')); // plunger
-  F(-3.1, 0, -3.7, 0.52, 0.85, 1.0, K.cabinet); F(-3.09, 0.85, -3.7, 0.56, 0.05, 1.04, K.enamel, g); F(-3.08, 0.86, -3.7, 0.36, 0.05, 0.5, K.steel, gh('round')); // vanity
-  F(-3.3, 0.9, -3.7, 0.04, 0.16, 0.04, K.steel, gh('cyl')); F(-3.24, 1.04, -3.7, 0.14, 0.03, 0.03, K.steel, g);
-  F(-3.2, 0.9, -3.3, 0.08, 0.1, 0.08, K.glass, gh('cyl')); F(-3.21, 1.0, -3.3, 0.015, 0.1, 0.015, C.red, g); F(-3.18, 1.0, -3.29, 0.015, 0.12, 0.015, C.blue, g);
-  F(-3.1, 0.9, -4.1, 0.1, 0.03, 0.07, K.rose, gh('round'));
-  for (const u of [-0.24, 0.24]) F(-2.836, 0.1, -3.7 - u, 0.008, 0.66, 0.44, K.drawer, g);
-  art(bw, 0, 1.2, 0.8, 0.8, K.glass, K.steel, [[0.2, 0.4, 0.06, 0.3, K.enamel, 'round'], [0.28, 0.5, 0.04, 0.16, K.enamel, 'round']]);
-  F(-3.1, 0, -2.5, 0.44, 0.6, 0.44, K.cork, so('cyl')); F(-3.1, 0.56, -2.5, 0.4, 0.14, 0.4, K.rust, gh('dome')); // hamper
-  be(0, 1.2, 0.05, 0.8, 0.03, 0.03, K.steel, g); be(-0.2, 0.75, 0.05, 0.3, 0.5, 0.07, K.rust, gh('round')); be(0.2, 0.85, 0.05, 0.3, 0.4, 0.07, K.sofa, gh('round'));
-  F(-2.1, 0.012, -4.5, 1.0, 0.03, 0.6, 0x7f9aa0, gh('round')); F(-1.2, 0, -2.4, 0.3, 0.04, 0.3, K.ink, gh('round')); F(-1.2, 0.04, -2.32, 0.1, 0.006, 0.06, K.enamel, g);
-  F(-1.7, 0.012, -4.05, 0.5, 0.008, 0.36, 0xa9cdd2, gh('cyl')); // somebody got out in a hurry
-  ceilingLight(-2, -3.4, 0.5);
+/** Back hall (ground, x -2.4..1.9, z -4.9..-0.1): the crossroads of the house, with a growth chart and whatever was dropped on the way in. */
+function hall(k: Kit, m: Furn): void {
+  const { F, at, art, bookcase, plant, ceilingLight } = k;
+  m.rug(-0.25, -2.5, 1.3, 4.0, K.sofa, 0xa9b3a0);
+  const w = at(DX + FACE, -0.95, 1), e = at(KX - FACE, -4.15, 3), e2 = at(KX - FACE, -0.95, 3);
+  m.dresser(w, 0, 1.1, K.oakDark, 0.82, 2);
+  w(-0.2, 0.82, 0.26, 0.2, 0.24, 0.2, K.leafLight, gh('sphere')); w(0.25, 0.82, 0.26, 0.24, 0.04, 0.18, K.linen, g);
+  art(w, 0, 1.35, 0.7, 0.55, 0xd7c9a8, K.walnut, [[-0.16, 0.06, 0.2, 0.3, K.navy, 'round'], [0.14, 0.06, 0.18, 0.24, K.rose, 'round'], [0, 0.3, 0.5, 0.14, 0x9cc3cf]]);
+  bookcase(e, 0, 1.1, 1.9, K.oak, 0.3);
+  // Growth chart: two columns of pencil marks, one of them still climbing.
+  e2(0.3, 0.5, 0.012, 0.22, 1.7, 0.008, K.linen, g);
+  for (let i = 0; i < 7; i++) e2(0.3, 0.7 + i * 0.13, 0.02, 0.12 + (i % 2) * 0.04, 0.012, 0.006, i < 5 ? K.navy : C.red, g);
+  art(e2, -0.4, 1.35, 0.4, 0.5, K.linen, K.ink, portrait(K.leaf, K.walnut));
+  const wn = at(DX + FACE, -4.2, 1);
+  art(wn, 0, 1.3, 0.8, 0.6, 0x9cb0b8, K.walnut, [[0, 0.06, 0.6, 0.2, K.leaf], [0.1, 0.24, 0.24, 0.24, K.linen, 'prismX']]);
+  m.basket(-2.0, -4.5); plant(1.55, -0.5, 0.6, K.stone);
+  F(1.3, 0, -4.6, 0.34, 0.42, 0.24, C.tangerine, so('round')); F(1.3, 0.3, -4.47, 0.2, 0.12, 0.02, K.ink, g); // school bag
+  ceilingLight(-0.25, -2.5);
 }
 
-/** Back hall (x -0.4..1.4): coats, boots, the door to the yard. */
-function backHall({ F, at, art, ceilingLight }: Kit): void {
-  const e = at(BE - FACE, -3.9, 3), w = at(BW + FACE, -3.2, 1);
-  F(0.5, 0.012, -5.3, 1.1, 0.02, 0.7, K.taupe, g);
-  e(0, 1.6, 0.02, 1.6, 0.08, 0.03, K.walnut, g);
-  for (const u of [-0.5, 0.1, 0.6]) e(u, 1.57, 0.06, 0.05, 0.05, 0.08, K.ink, g);
-  e(-0.5, 0.85, 0.11, 0.3, 0.75, 0.2, K.mustard, gh('round')); e(0.1, 0.95, 0.11, 0.3, 0.65, 0.2, K.sofa, gh('round')); e(0.6, 0.7, 0.11, 0.32, 0.9, 0.2, K.enamel, gh('round')); // the lab coat that is allowed outside
-  e(0, 2.0, 0.13, 1.7, 0.04, 0.26, K.walnut);
-  e(-0.5, 2.04, 0.13, 0.36, 0.26, 0.22, K.cork, g); e(0.2, 2.04, 0.13, 0.3, 0.2, 0.2, K.sofa, g); e(0.62, 2.04, 0.13, 0.24, 0.14, 0.22, C.teal, gh('dome'));
-  F(1.2, 0, -3.9, 0.32, 0.04, 1.2, K.ink, gh('round'));
-  F(1.2, 0.04, -4.25, 0.2, 0.3, 0.26, K.taupe, gh('round')); F(1.2, 0.04, -3.95, 0.2, 0.3, 0.26, K.taupe, gh('round')); F(1.2, 0.04, -3.55, 0.18, 0.18, 0.24, K.walnut, gh('round'));
-  art(w, 0, 1.3, 0.5, 0.6, 0x8aa39a, K.walnut, [[0, 0, 0.5, 0.2, K.leaf], [0.1, 0.3, 0.12, 0.12, C.yellow, 'sphere']]);
-  w(0.9, 1.3, 0.02, 0.3, 0.1, 0.03, K.walnut, g);
-  for (const u of [0.8, 0.9, 1.0]) w(u, 1.2, 0.04, 0.02, 0.1, 0.02, K.mustard, g); // keys, most of them unlabelled
-  F(-0.15, 0, -2.3, 0.3, 0.22, 0.4, K.linen, gh('round')); F(-0.15, 0.1, -2.3, 0.32, 0.02, 0.03, K.rust, g); // newspapers for recycling
-  ceilingLight(0.5, -4, 0.5);
+/** Downstairs bathroom (ground, x -2.4..1.9, z -8.4..-5.1). */
+function washroom(k: Kit, m: Furn): void {
+  const { F, at, art, ceilingLight } = k;
+  m.toilet(at(-1.7, N + FACE, 0), 0);
+  m.vanity(at(DX + FACE, -6.5, 1), 0, 1.2);
+  F(1.4, 0, -7.75, 1.0, 0.1, 1.2, K.enamel); F(0.9, 0.1, -7.75, 0.06, 1.9, 1.2, 0xb7d6dc, { shape: 'round' }); // shower tray and screen
+  F(1.4, 0.1, -7.75, 0.1, 0.005, 0.1, K.steel, gh('cyl')); F(1.86, 1.95, -7.75, 0.06, 0.06, 0.3, K.steel, g); F(1.74, 1.9, -7.75, 0.2, 0.05, 0.2, K.steel, gh('cyl')); F(1.86, 1.0, -7.75, 0.04, 0.95, 0.04, K.steel, g);
+  F(1.72, 0.1, -8.2, 0.08, 0.2, 0.08, K.rose, gh('cyl')); F(1.56, 0.1, -8.22, 0.08, 0.16, 0.08, K.mint, gh('cyl'));
+  F(-0.3, 0.012, -6.2, 0.9, 0.03, 0.6, K.sofa, gh('round'));
+  const e = at(KX - FACE, -6.1, 3);
+  e(0, 1.2, 0.04, 0.8, 0.04, 0.04, K.steel, g); e(-0.15, 0.7, 0.06, 0.36, 0.54, 0.05, K.rust, g); e(0.2, 0.8, 0.06, 0.3, 0.44, 0.05, K.linen, g);
+  art(at(-0.3, BZ - FACE, 2), 1.3, 1.3, 0.4, 0.5, K.linen, K.ink, [[0, 0.1, 0.2, 0.26, K.sofa, 'sphere']]);
+  m.basket(1.5, -5.5, K.mint);
+  F(-1.05, 0.6, N + FACE + 0.04, 0.14, 0.12, 0.1, K.enamel, gh('cyl'));
+  ceilingLight(-0.3, -6.8, 0.45);
 }
 
-/** Mick's room (x 1.6..8.4, z -5.9..-1.9): an unmade bed, books in piles, a desk he thinks at, and more coffee cups than anyone needs. */
-function mickRoom({ F, at, art, chair, flask, mug, bookcase, pile, scribble, r }: Kit): void {
-  const n = at(5.0, N + FACE, 0), s = at(5.0, HN - FACE, 2), w = at(BE + FACE, -3.9, 1), e = at(E - FACE, -3.9, 3);
-  F(4.3, 0.012, -3.85, 2.4, 0.02, 1.7, 0x7f6f5f, g); F(4.3, 0.014, -3.85, 2.1, 0.02, 1.4, 0x8d7c6a, g);
-  F(3.9, 0.036, -3.6, 0.5, 0.006, 0.4, 0x7d9a6a, lt('cyl')); // something burnt through the rug, and is still warm
+/** Kitchen (ground, x 2.1..8.4, z -8.4..-0.1): counters on the north and east walls, an island with stools, a breakfast nook by the back door. */
+function kitchen(k: Kit, m: Furn): void {
+  const { F, at, art, table, chair, flask, mug, ceilingLight } = k;
+  const n = at(6.35, N + FACE, 0), e = at(E - FACE, -5.3, 3), s = at(5.75, MID - FACE, 2);
+  // North run with the sink under the window, east run with the stove. Wall cupboards wherever there is no window.
+  n(0, 0, 0.31, 4.1, 0.88, 0.62, K.cabinet); n(0, 0.88, 0.32, 4.14, 0.05, 0.66, K.stone, g);
+  for (let u = -1.8; u < 1.9; u += 0.6) { n(u, 0.1, 0.624, 0.52, 0.7, 0.008, dim(K.cabinet, 0.88), g); n(u + 0.18, 0.62, 0.635, 0.03, 0.12, 0.02, K.steel, g); }
+  n(-0.15, 0.9, 0.32, 0.9, 0.035, 0.44, K.steel, gh('round')); n(-0.15, 0.93, 0.08, 0.05, 0.3, 0.05, K.steel, gh('cyl')); n(-0.15, 1.2, 0.16, 0.05, 0.05, 0.2, K.steel, g);
+  n(-0.9, 0.93, 0.3, 0.36, 0.14, 0.3, K.enamel, gh('round')); for (let i = 0; i < 4; i++) n(-1.02 + i * 0.08, 0.96, 0.3, 0.02, 0.2, 0.2, i % 2 ? K.linen : K.rose, gh('cyl')); // drying rack
+  n(0.7, 0.93, 0.3, 0.1, 0.22, 0.1, K.leaf, gh('cyl')); n(1.6, 0.93, 0.3, 0.3, 0.26, 0.24, K.steel, gh('round')); n(1.6, 1.19, 0.3, 0.2, 0.02, 0.05, K.ink, g); // soap, toaster
+  for (const [u, w] of [[-1.75, 0.6], [1.6, 0.9]] as const) { n(u, 1.55, 0.18, w, 0.75, 0.36, K.cabinet); n(u, 1.6, 0.364, w - 0.08, 0.65, 0.008, dim(K.cabinet, 0.88), g); }
+  e(0, 0, 0.31, 6.2, 0.88, 0.62, K.cabinet); e(0, 0.88, 0.32, 6.2, 0.05, 0.66, K.stone, g);
+  for (let u = -2.9; u < 3; u += 0.6) if (Math.abs(u - 0.7) > 0.5) { e(u, 0.1, 0.624, 0.52, 0.7, 0.008, dim(K.cabinet, 0.88), g); e(u + 0.18, 0.62, 0.635, 0.03, 0.12, 0.02, K.steel, g); }
+  e(0.8, 0, 0.33, 0.9, 0.9, 0.66, K.steel); e(0.8, 0.14, 0.664, 0.7, 0.5, 0.008, K.ink, g); e(0.8, 0.72, 0.67, 0.7, 0.04, 0.03, K.steel, g); // the stove (z -4.5)
+  for (const [du, dv] of [[-0.2, -0.14], [0.2, -0.14], [-0.2, 0.16], [0.2, 0.16]] as const) e(0.8 + du, 0.9, 0.33 + dv, 0.2, 0.012, 0.2, K.ink, gh('cyl'));
+  e(0.6, 0.91, 0.19, 0.26, 0.16, 0.26, K.rust, gh('cyl')); e(0.6, 1.07, 0.19, 0.28, 0.03, 0.28, K.rust, gh('cyl')); e(1.0, 0.91, 0.49, 0.28, 0.06, 0.28, K.ink, gh('cyl')); e(1.0, 0.94, 0.72, 0.04, 0.03, 0.2, K.ink, g);
+  e(0.8, 1.9, 0.26, 0.9, 0.4, 0.5, K.steel); e(0.8, 2.3, 0.2, 0.4, H - 2.3, 0.36, K.steel, g); // hood
+  for (const [u, w] of [[2.3, 1.5], [-0.6, 1.2]] as const) { e(u, 1.55, 0.18, w, 0.75, 0.36, K.cabinet); for (const sgn of [-1, 1]) e(u + sgn * w / 4, 1.6, 0.364, w / 2 - 0.06, 0.65, 0.008, dim(K.cabinet, 0.88), g); }
+  e(2.4, 0.93, 0.3, 0.22, 0.3, 0.22, K.enamel, gh('cyl')); e(2.4, 1.23, 0.3, 0.08, 0.06, 0.08, K.ink, gh('cyl')); // the coffee maker, always on
+  mug(E - 0.5, 0.93, -2.75, K.navy); mug(E - 0.35, 0.93, -2.55, K.enamel, false);
+  e(-1.6, 0.93, 0.3, 0.4, 0.03, 0.28, K.oak, g); e(-1.55, 0.96, 0.3, 0.2, 0.06, 0.1, K.mustard, gh('round')); e(-1.35, 0.96, 0.24, 0.02, 0.012, 0.22, K.steel, g); // bread board
+  flask(E - 0.36, 0.93, -7.2, C.lime, 0.8);
+  // Fridge with its notes and magnets, pantry cupboard beside it.
+  s(0, 0, 0.39, 0.9, 1.95, 0.76, 0xd9d6cc, so('round')); s(0, 1.25, 0.774, 0.88, 0.015, 0.008, K.shade, g); s(-0.36, 1.35, 0.79, 0.04, 0.36, 0.04, K.steel, g); s(-0.36, 0.7, 0.79, 0.04, 0.44, 0.04, K.steel, g);
+  for (const [du, y, c, w] of [[0.1, 1.5, K.hazard, 0.16], [-0.1, 1.62, K.rose, 0.14], [0.26, 1.7, K.linen, 0.18], [0.14, 0.86, K.mint, 0.2], [-0.12, 0.6, K.linen, 0.22], [0.2, 1.36, C.red, 0.05]] as const) s(du, y, 0.778, w, w * 1.1, 0.008, c, g);
+  s(-0.85, 0, 0.3, 0.7, 2.2, 0.6, K.cabinet); s(-0.85, 0.08, 0.604, 0.6, 2.04, 0.008, dim(K.cabinet, 0.88), g); s(-0.62, 1.1, 0.615, 0.03, 0.16, 0.02, K.steel, g);
+  // Island with a board, fruit and two stools; lights over it.
+  F(6.0, 0, -4.9, 1.0, 0.88, 2.2, K.walnut); F(6.0, 0.88, -4.9, 1.2, 0.05, 2.4, K.stone, g);
+  F(6.05, 0.93, -4.3, 0.34, 0.09, 0.34, K.stone, gh('dome')); for (const [dx, dz, c] of [[0, 0, C.red], [0.08, 0.04, K.mustard], [-0.07, 0.05, C.tangerine]] as const) F(6.05 + dx, 0.99, -4.3 + dz, 0.1, 0.1, 0.1, c, gh('sphere'));
+  F(5.95, 0.93, -5.3, 0.4, 0.025, 0.28, K.oak, g); F(5.9, 0.955, -5.3, 0.1, 0.07, 0.1, K.leafLight, gh('sphere')); F(6.12, 0.955, -5.24, 0.02, 0.012, 0.22, K.steel, g); mug(5.85, 0.93, -5.75, K.rust);
+  for (const z of [-5.45, -4.35]) { F(5.15, 0, z, 0.36, 0.66, 0.36, K.oakDark, so('cyl')); F(5.15, 0.66, z, 0.4, 0.05, 0.4, K.rust, gh('cyl')); }
+  for (const z of [-5.5, -4.3]) { F(6.0, 2.3, z, 0.34, 0.26, 0.34, K.mustard, lt('cone')); F(6.0, 2.56, z, 0.02, H - 2.56, 0.02, K.ink, g); }
+  // Breakfast nook on the west wall: a bench, a round table, cereal still out.
+  const nk = at(KX + FACE, -5.6, 1);
+  nk(0, 0, 0.24, 2.0, 0.44, 0.46, K.oak, so('round')); nk(0, 0.44, 0.07, 2.0, 0.5, 0.12, K.oak, so('round')); nk(0, 0.44, 0.27, 1.9, 0.06, 0.36, K.rust, gh('round'));
+  table(3.25, -5.6, 1.0, 1.0, 0.74, K.oak);
+  chair(at(3.3, -6.5, 0), K.oak); chair(at(3.3, -4.7, 2), K.oak);
+  m.plate(3.1, 0.74, -5.8); F(3.4, 0.74, -5.45, 0.18, 0.07, 0.18, K.navy, gh('dome')); F(3.5, 0.74, -5.85, 0.14, 0.28, 0.08, C.tangerine, g); F(3.05, 0.74, -5.35, 0.07, 0.2, 0.07, K.enamel, gh('cyl')); mug(3.35, 0.74, -5.72);
+  art(nk, 0, 1.5, 0.7, 0.5, K.linen, K.walnut, [[0, 0.06, 0.5, 0.04, K.shade], [0, 0.16, 0.5, 0.04, K.shade], [-0.1, 0.28, 0.1, 0.1, C.red, 'sphere'], [0.12, 0.3, 0.2, 0.04, K.shade]]); // calendar
+  nk(-1.6, 1.9, 0.02, 0.36, 0.36, 0.03, K.ink, gh('sphere')); nk(-1.6, 1.94, 0.04, 0.28, 0.28, 0.01, K.enamel, gh('sphere')); // clock
+  F(2.35, 0, -0.5, 0.36, 0.6, 0.36, K.steel, so('cyl')); F(2.35, 0.6, -0.5, 0.38, 0.04, 0.38, K.ink, gh('cyl')); // pedal bin
+  F(7.6, 0.012, -6.9, 0.3, 0.05, 0.2, C.red, gh('round')); F(7.25, 0.012, -6.9, 0.3, 0.05, 0.2, K.steel, gh('round')); // somebody's bowls
+  F(6.3, 0.012, -7.4, 1.3, 0.02, 0.6, K.rust, gh('round'));
+  ceilingLight(4.2, -2.0, 0.5); ceilingLight(4.2, -7.2, 0.5);
+}
 
-  // The bed, as he got out of it: duvet half on the floor, one pillow gone over the side.
-  F(7.15, 0, -4.95, 2.3, 0.28, 1.8, K.walnut); F(7.15, 0.28, -4.95, 2.22, 0.26, 1.72, K.linen, so('round')); F(8.3, 0, -4.95, 0.08, 1.15, 1.8, K.walnut, so('round'));
-  F(6.8, 0.5, -5.15, 1.4, 0.2, 1.25, K.taupe, gh('round')); F(6.4, 0.52, -4.45, 0.8, 0.22, 0.7, K.taupe, gh('round'));
-  F(6.5, 0.12, -4.02, 1.1, 0.44, 0.06, K.taupe, gh('round')); F(6.5, 0, -3.78, 1.0, 0.2, 0.46, K.taupe, gh('round'));
-  F(7.6, 0.53, -4.5, 0.5, 0.03, 0.8, 0xdcd4c2, gh('round')); F(7.5, 0.545, -4.2, 0.2, 0.004, 0.16, 0xb89878, gh('cyl'));
-  F(7.85, 0.54, -5.35, 0.5, 0.14, 0.7, K.enamel, gh('round')); F(7.7, 0.6, -4.7, 0.55, 0.14, 0.6, K.enamel, gh('round')); F(7.35, 0, -3.55, 0.55, 0.14, 0.42, K.enamel, gh('round'));
-  F(7.1, 0.7, -5.2, 0.28, 0.04, 0.2, K.rust, g); // the book he fell asleep under
-  F(8.05, 0, -3.72, 0.5, 0.52, 0.5, K.walnut, so('round')); // nightstand
-  F(8.15, 0.52, -3.62, 0.1, 0.22, 0.1, K.steel, gh('cyl')); F(8.15, 0.72, -3.62, 0.3, 0.22, 0.3, K.linen, lt('cone'));
-  F(7.92, 0.52, -3.86, 0.12, 0.09, 0.07, K.ink, g); F(7.92, 0.545, -3.822, 0.08, 0.04, 0.006, C.red, lit);
-  mug(7.9, 0.52, -3.58); mug(8.0, 0.52, -3.72, K.mustard); flask(8.2, 0.52, -3.9, C.portal, 0.7);
+/** Landing, corridor and laundry nook (upper, corridor z -1.7..0.1; landing x 3.6..6.8, z 0.2..5.4; nook x -2.9..-0.1, z -4.2..-1.8). */
+function landing(k: Kit, m: Furn): void {
+  const { at, art, bookcase, plant, pile, ceilingLight } = k;
+  m.rug(-0.8, -0.8, 12.5, 1.0, K.rust, 0xb9a27c);
+  const w = at(W + FACE, -0.8, 1);
+  w(0, 0, 0.2, 1.1, 0.74, 0.36, K.walnut, so('round')); w(-0.25, 0.74, 0.2, 0.2, 0.2, 0.2, K.stone, gh('cyl')); w(-0.25, 0.9, 0.2, 0.34, 0.3, 0.34, K.leafLight, gh('sphere')); w(0.3, 0.74, 0.2, 0.2, 0.26, 0.03, K.mustard, g);
+  // Pictures down the corridor.
+  art(at(-2.4, CS - FACE, 2), 0, 1.35, 0.9, 0.6, 0x9cb0b8, K.walnut, [[0, 0.06, 0.7, 0.18, K.sofa], [0.15, 0.24, 0.3, 0.24, K.linen, 'prismX'], [-0.2, 0.36, 0.12, 0.12, 0xf2d98a, 'sphere']]);
+  art(at(-7.2, CS - FACE, 2), 0, 1.4, 0.5, 0.6, K.linen, K.mustard, portrait(K.sofa, K.rust));
+  art(at(-7.4, CN + FACE, 0), 0, 1.4, 0.5, 0.6, 0xd7c9a8, K.walnut, portrait(K.plum, K.linen));
+  art(at(0.5, CN + FACE, 0), 0, 1.5, 0.4, 0.4, K.linen, K.ink, [[0, 0.08, 0.24, 0.24, K.leaf, 'sphere']]);
+  art(at(4.3, CN + FACE, 0), 0, 1.35, 0.8, 0.6, 0xc8b79a, K.walnut, [[0, 0.06, 0.6, 0.16, K.rust], [0, 0.22, 0.2, 0.3, K.navy, 'cone']]);
+  // Landing: a reading chair by the window, the overflow bookcase, the plant nobody waters.
+  m.rug(5.2, 3.6, 2.4, 2.6, K.sofa, 0xa9b3a0);
+  m.sofa(at(4.5, 5.3, 2), 1.3, K.mustard);
+  bookcase(at(LDX + FACE, 2.2, 1), 0, 2.2, 2.2, K.walnut);
+  m.floorLamp(5.6, 5.0); pile(5.5, 0, 4.3, 5);
+  plant(6.35, 0.85, 0.75, K.stone);
+  art(at(LDX + FACE, 4.2, 1), 0, 1.4, 0.6, 0.7, K.linen, K.ink, [[0, 0.1, 0.36, 0.2, K.rose, 'round'], [0, 0.34, 0.2, 0.2, K.mustard, 'sphere']]);
+  // Laundry nook: machine, shelves of towels, a rack, the pile that never gets smaller.
+  const lw = at(PX + FACE, -2.6, 1), le = at(BX - FACE, -3.0, 3);
+  lw(0, 0, 0.36, 0.7, 0.9, 0.7, K.enamel, so('round')); lw(0, 0.3, 0.716, 0.44, 0.44, 0.012, K.ink, gh('sphere')); lw(0, 0.36, 0.724, 0.32, 0.32, 0.012, 0x7fa9c9, gh('sphere')); lw(0.2, 0.8, 0.716, 0.14, 0.05, 0.012, C.lime, lit);
+  lw(0, 0.9, 0.36, 0.3, 0.24, 0.2, C.tangerine, gh('round')); lw(0.8, 0, 0.3, 0.6, 0.9, 0.6, K.enamel, so('round')); lw(0.8, 0.1, 0.604, 0.5, 0.7, 0.008, K.steel, g);
+  le(0, 0, 0.19, 1.7, 2.0, 0.36, K.oak); le(0, 0.08, 0.374, 1.6, 1.86, 0.008, K.shade, g);
+  for (let i = 0; i < 4; i++) { le(0, 0.06 + i * 0.47, 0.39, 1.62, 0.035, 0.04, K.oak, g); for (let j = 0; j < 4; j++) le(-0.6 + j * 0.4, 0.1 + i * 0.47, 0.39, 0.34, 0.1 + ((i + j) % 3) * 0.08, 0.03, [K.linen, K.rose, K.sofa, K.mustard, K.mint][(i * 2 + j) % 5]!, g); }
+  m.basket(-0.72, -1.98, K.navy); m.heap(-1.7, -2.5, K.rose, K.linen); m.heap(-0.6, -3.6, K.sofa, K.mustard);
+  ceilingLight(-5, -0.8, 0.45); ceilingLight(0.5, -0.8, 0.45); ceilingLight(5.2, 2.6, 0.5); ceilingLight(-1.5, -3.0, 0.4);
+}
 
-  // Desk: a terminal that is never off, papers, and the cups.
-  const dk = at(5.55, -2.4, 2);
-  F(5.2, 0.72, -2.3, 2.0, 0.06, 0.72, K.walnut); F(4.47, 0, -2.3, 0.5, 0.72, 0.66, K.walnut);
-  for (const z of [-2.58, -2.02]) F(6.12, 0, z, 0.06, 0.72, 0.06, K.walnut, gh('cyl'));
-  for (const y of [0.08, 0.3, 0.52]) { F(4.47, y, -2.634, 0.42, 0.18, 0.008, K.oakDark, g); F(4.47, y + 0.09, -2.644, 0.1, 0.025, 0.02, K.mustard, g); }
-  F(5.55, 0.78, -2.2, 0.5, 0.42, 0.4, K.enamel, so('round'));
-  dk(0, 0.86, 0.006, 0.38, 0.28, 0.012, K.shade, g); dk(0, 0.88, 0.014, 0.34, 0.24, 0.008, 0x2f4a3c, lit);
-  for (let i = 0; i < 4; i++) scribble(dk, -0.15, 0.15 - (i % 2) * 0.08, 1.07 - i * 0.05, 0.02, C.portal, 0.022);
-  F(5.55, 0.78, -2.54, 0.42, 0.03, 0.14, K.linen, gh('round'));
-  for (let i = 0; i < 6; i++) F(4.78 + r.range(-0.03, 0.03), 0.78 + i * 0.012, -2.28 + r.range(-0.03, 0.03), 0.22, 0.012, 0.3, i % 3 ? K.enamel : K.linen, g);
-  F(4.8, 0.855, -2.26, 0.12, 0.004, 0.1, 0x7d9a6a, lt('cyl'));
-  for (let i = 0; i < 3; i++) F(6.0, 0.78 + i * 0.012, -2.12, 0.3, 0.012, 0.22, K.enamel, g);
-  mug(4.36, 0.78, -2.52); mug(4.5, 0.78, -2.4, K.mustard); mug(5.08, 0.78, -2.1, K.rust, false); mug(5.08, 0.88, -2.1, K.sofa); mug(5.2, 0.78, -2.5, K.enamel, false);
-  F(5.95, 0.78, -2.5, 0.1, 0.09, 0.09, K.enamel, gh('round')); F(6.03, 0.781, -2.52, 0.22, 0.004, 0.14, K.coffee, gh('cyl')); // and one on its side
-  F(4.32, 0.78, -2.08, 0.12, 0.02, 0.12, K.steel, gh('cyl')); F(4.32, 0.8, -2.08, 0.025, 0.32, 0.025, K.steel, gh('cyl')); F(4.38, 1.1, -2.14, 0.2, 0.1, 0.16, K.steel, gh('round')); F(4.4, 1.085, -2.18, 0.08, 0.02, 0.08, K.linen, lit);
-  chair(at(4.55, -2.85, 0), K.slate, K.steel);
-  at(4.55, -3.05, 0)(0, 0.5, -0.24, 0.48, 0.52, 0.03, K.enamel, gh('round')); // yesterday's coat over the back
-  F(3.95, 0, -2.2, 0.3, 0.36, 0.3, K.steel, gh('cyl'));
-  for (const [x, y, z] of [[3.95, 0.36, -2.2], [4.02, 0.4, -2.16], [3.86, 0, -2.5], [4.12, 0, -2.62], [3.7, 0, -2.7]] as const) F(x, y, z, 0.09, 0.09, 0.09, K.enamel, gh('sphere'));
-  // Over the desk: the wall he argues with. Notes, photographs, and string from each to the green thing in the middle.
-  art(s, -0.2, 1.3, 1.8, 1.0, K.cork, K.walnut, [
-    [0, 0.34, 0.3, 0.3, C.portal, 'sphere'], [0, 0.4, 0.18, 0.18, K.cork, 'sphere'],
-    [-0.66, 0.66, 0.24, 0.2, K.enamel], [-0.62, 0.14, 0.2, 0.26, K.shade], [-0.3, 0.72, 0.16, 0.16, C.yellow], [0.4, 0.7, 0.26, 0.2, K.shade], [0.68, 0.36, 0.2, 0.24, K.enamel], [0.5, 0.08, 0.22, 0.16, K.rose], [0.1, 0.06, 0.16, 0.14, C.yellow], [-0.3, 0.1, 0.14, 0.18, K.enamel],
-  ]);
-  for (const [u, y, wu, h] of [[-0.6, 1.79, 0.42, 0.012], [-0.39, 1.69, 0.012, 0.11], [0.02, 1.86, 0.52, 0.012], [-0.24, 1.7, 0.012, 0.17], [0.35, 1.78, 0.26, 0.012], [0.22, 1.69, 0.012, 0.1], [-0.56, 1.56, 0.012, 0.16], [-0.4, 1.56, 0.34, 0.012], [0.4, 1.5, 0.012, 0.14], [0.2, 1.5, 0.42, 0.012]] as const) s(u, y, 0.056, wu, h, 0.006, C.red, g);
+/** The teenager's room (upper, x -8.4..-2.6, z 0.3..5.4): door shut in spirit, music up, floor optional. */
+function teenRoom(k: Kit, m: Furn): void {
+  const { F, at, art, chair, mug, screen, ceilingLight } = k;
+  const bedAt = at(TX - FACE, 3.9, 3), w = at(W + FACE, 2.75, 1), n = at(-5.5, CS + FACE, 0), s = at(-5.5, S - FACE, 2), e = at(TX - FACE, 3.9, 3);
+  m.rug(-5.6, 2.9, 2.6, 2.6, K.plum, K.rose, 'cyl');
+  m.bed(bedAt, 1.5, K.plum, K.enamel);
+  bedAt(0.3, 0.6, 1.5, 0.36, 0.3, 0.3, K.mustard, gh('sphere')); bedAt(-0.4, 0.6, 1.0, 0.3, 0.02, 0.2, K.ink, g); // a cushion, the laptop
+  m.stand(bedAt, 1.1, K.enamel, K.rose);
+  m.desk(w, 0, 1.6, K.enamel);
+  screen(w, -0.2, 0.76, 0.2, 0.6, 0.4, 0xc9a2d8); w(-0.2, 0.76, 0.48, 0.4, 0.02, 0.14, K.ink, g);
+  w(0.5, 0.76, 0.3, 0.1, 0.16, 0.1, K.rose, gh('cyl')); for (let i = 0; i < 3; i++) w(0.48 + i * 0.02, 0.9, 0.3, 0.012, 0.12, 0.012, [C.teal, K.mustard, K.ink][i]!, g);
+  mug(W + 0.5, 0.76, 2.1, K.rose);
+  chair(at(-7.35, 2.75, 3), K.rose, K.steel);
+  w(0, 1.5, 0.13, 1.4, 0.04, 0.26, K.enamel, g); m.knick(w, -0.55, 0.55, 1.54, 0.13, [K.mustard, K.rose, K.steel, K.mustard, C.teal]);
+  m.wardrobe(n, -1.95, 1.6, K.enamel);
+  m.dresser(n, 1.95, 1.5, K.enamel, 0.8);
+  art(n, 1.95, 1.0, 0.9, 0.9, 0xc4dcdf, K.rose, [[-0.2, 0.2, 0.05, 0.5, K.enamel]]);
+  m.knick(n, 1.4, 2.5, 0.8, 0.26, [K.rose, K.plum, K.mint, K.mustard, K.rose, K.ink]);
+  // Posters with invented bands and films on them, fairy lights along the top of the window wall.
+  art(s, 2.1, 1.1, 0.7, 1.0, K.ink, K.ink, [[0, 0.1, 0.5, 0.3, C.pink, 'sphere'], [0, 0.5, 0.5, 0.06, K.enamel], [0, 0.62, 0.3, 0.06, C.teal], [0, 0.8, 0.2, 0.1, K.hazard, 'cone']]);
+  art(s, -2.1, 1.2, 0.7, 0.9, K.mustard, K.ink, [[0, 0.06, 0.6, 0.3, K.plum, 'prismX'], [0.1, 0.44, 0.24, 0.24, K.enamel, 'sphere'], [0, 0.74, 0.4, 0.05, K.ink]]);
+  art(e, -1.6, 1.3, 0.6, 0.8, K.sofa, K.ink, [[0, 0.1, 0.3, 0.4, K.rose, 'round'], [0, 0.56, 0.4, 0.05, K.enamel]]);
+  art(e, -2.6, 1.5, 0.5, 0.5, K.rose, K.enamel, [[0, 0.1, 0.3, 0.3, K.plum, 'sphere'], [0, 0.18, 0.14, 0.14, K.mustard, 'sphere']]);
+  for (let i = 0; i < 14; i++) s(-2.6 + i * 0.4, 2.62 - Math.abs((i % 4) - 1.5) * 0.04, 0.04, 0.07, 0.07, 0.07, [0xffd59a, C.pink, 0xa8e6ff][i % 3]!, lt('sphere'));
+  F(-7.6, 0, 4.95, 0.9, 0.5, 0.9, K.mint, so('dome')); // beanbag
+  F(-3.1, 0, 1.0, 0.4, 0.7, 0.36, K.ink, so('round')); F(-3.1, 0.38, 1.19, 0.26, 0.26, 0.012, K.slate, gh('sphere')); F(-3.1, 0.12, 1.19, 0.18, 0.18, 0.012, K.slate, gh('sphere')); // speaker
+  m.heap(-6.4, 4.4, K.navy, K.rose); m.heap(-4.4, 1.5, K.linen, K.plum); m.heap(-5.3, 4.9, K.mustard, K.ink);
+  for (const [x, z, c] of [[-5.9, 2.5, K.rose], [-5.6, 2.9, C.teal], [-5.2, 2.6, K.mustard]] as const) F(x, 0.03, z, 0.24, 0.02, 0.3, c, g); // magazines
+  ceilingLight(-5.5, 2.8, 0.5);
+}
 
-  bookcase(s, -2.4, 1.7, 2.2, K.walnut);
-  for (const [u, n2] of [[-2.9, 3], [-2.3, 2], [-1.9, 4]] as const) for (let i = 0; i < n2; i++) s(u + i * 0.01, 2.2 + i * 0.05, 0.18, 0.3, 0.045, 0.22, r.pick(BOOKS), g);
-  pile(7.0, 0, -2.6, 9); pile(7.38, 0, -2.56, 14); pile(7.9, 0, -2.62, 5);
-  mug(7.38, 14 * 0.055, -2.56, K.rust);
+/** The kid's room (upper, x -2.4..3.4, z 0.3..5.4): Pip's. Space on the rug, on the walls and on the ceiling. */
+function kidRoom(k: Kit, m: Furn): void {
+  const { F, at, art, chair, screen, spines, bookcase, ceilingLight } = k;
+  const bedAt = at(TX + FACE, 4.0, 1), e = at(LDX - FACE, 2.6, 3), n = at(0.5, CS + FACE, 0), s = at(0.5, S - FACE, 2);
+  F(0.6, 0.012, 2.7, 2.8, 0.02, 2.8, K.navy, gh('cyl')); F(0.6, 0.014, 2.7, 0.7, 0.02, 0.7, K.hazard, gh('cyl'));
+  for (const [a, r, c, sz] of [[0.3, 0.7, C.red, 0.16], [1.9, 0.95, C.teal, 0.22], [3.4, 1.15, K.mustard, 0.3], [5.0, 0.85, K.enamel, 0.12]] as const) F(0.6 + Math.cos(a) * r, 0.016, 2.7 + Math.sin(a) * r, sz, 0.02, sz, c, gh('cyl'));
+  m.bed(bedAt, 1.1, K.navy, K.oak);
+  bedAt(0, 0.6, 0.9, 0.3, 0.26, 0.24, K.taupe, gh('sphere')); bedAt(0, 0.82, 0.9, 0.2, 0.18, 0.18, K.taupe, gh('sphere')); // a bear
+  m.stand(bedAt, -0.85, K.oak, K.mint);
+  m.desk(e, 0, 1.5, K.oak);
+  screen(e, 0.1, 0.76, 0.2, 0.56, 0.4, 0x8fd0c0); e(0.1, 0.76, 0.48, 0.36, 0.02, 0.12, K.enamel, g); e(-0.5, 0.76, 0.3, 0.3, 0.03, 0.22, K.linen, g); e(-0.5, 0.79, 0.3, 0.02, 0.012, 0.16, C.red, g);
+  chair(at(2.45, 2.6, 1), C.teal, K.steel);
+  art(e, 0, 1.5, 1.0, 0.8, K.shade, K.ink, [[-0.2, 0.2, 0.3, 0.3, K.mustard, 'sphere'], [-0.2, 0.3, 0.5, 0.05, K.linen, 'sphere'], [0.3, 0.5, 0.08, 0.08, K.enamel, 'sphere'], [0.2, 0.14, 0.05, 0.05, K.enamel, 'sphere'], [0.36, 0.3, 0.14, 0.14, C.red, 'sphere']]);
+  m.wardrobe(n, -1.9, 1.5, K.oak);
+  bookcase(n, 1.95, 1.5, 1.5, K.oak);
+  n(1.6, 1.5, 0.18, 0.16, 0.4, 0.16, C.red, gh('cone')); n(1.6, 1.5, 0.18, 0.2, 0.1, 0.2, K.steel, gh('cyl')); n(2.2, 1.5, 0.18, 0.3, 0.3, 0.3, 0x7fa9c9, gh('sphere')); n(2.2, 1.44, 0.18, 0.1, 0.08, 0.1, K.walnut, gh('cyl')); // rocket, globe
+  s(-2.0, 0, 0.3, 1.0, 0.5, 0.56, K.navy); s(-2.0, 0.5, 0.3, 1.04, 0.06, 0.6, K.mustard, g); s(-2.0, 0.24, 0.584, 0.16, 0.1, 0.01, K.steel, g); // toy chest
+  s(-2.25, 0.56, 0.3, 0.2, 0.3, 0.16, K.steel, gh('round')); s(-2.25, 0.86, 0.3, 0.16, 0.14, 0.14, K.steel, gh('round')); s(-2.25, 0.9, 0.38, 0.1, 0.04, 0.01, C.lime, lit); // robot
+  for (const [x, z, c, sh] of [[1.6, 4.3, C.red, 'box'], [1.85, 4.5, C.blue, 'box'], [1.7, 4.75, K.mustard, 'box'], [0.2, 4.6, C.tangerine, 'sphere'], [-0.4, 1.3, C.lime, 'cone'], [2.2, 1.2, C.teal, 'cyl']] as const) F(x, 0.014, z, 0.2, 0.2, 0.2, c, gh(sh));
+  F(1.0, 0.014, 4.2, 0.5, 0.06, 0.09, K.ink, g); F(1.3, 0.014, 4.5, 0.09, 0.06, 0.5, K.ink, g); F(0.95, 0.03, 4.2, 0.2, 0.1, 0.1, C.red, gh('round')); // train track, engine
+  art(s, 2.3, 1.2, 0.6, 0.9, K.leaf, K.ink, [[0, 0.1, 0.4, 0.4, K.leafLight, 'sphere'], [0.05, 0.3, 0.1, 0.1, K.enamel, 'sphere'], [-0.08, 0.3, 0.1, 0.1, K.enamel, 'sphere'], [0, 0.7, 0.4, 0.06, K.hazard]]);
+  art(at(TX + FACE, 1.6, 1), 0, 1.2, 0.8, 1.0, 0xd8c9a0, K.walnut, [[0, 0.1, 0.6, 0.04, K.walnut], [-0.1, 0.2, 0.3, 0.5, K.rust, 'cone'], [0.2, 0.5, 0.12, 0.12, C.red, 'sphere'], [0.14, 0.76, 0.3, 0.04, K.walnut]]);
+  for (let i = 0; i < 12; i++) F(-1.6 + ((i * 37) % 44) / 10, H - 0.012, 0.9 + ((i * 53) % 40) / 10, 0.09, 0.01, 0.09, 0xd8f5a0, lt(i % 3 ? 'sphere' : 'box')); // stars that glow when the light is off
+  for (const [dx, dz, c] of [[0, 0, K.mustard], [0.3, 0.1, C.red], [-0.25, 0.2, C.teal], [0.1, -0.3, K.enamel]] as const) { F(0.6 + dx, 2.3 - Math.abs(dx), 3.6 + dz, 0.14, 0.14, 0.14, c, gh('sphere')); F(0.6 + dx, 2.44 - Math.abs(dx), 3.6 + dz, 0.01, H - 2.44 + Math.abs(dx), 0.01, K.ink, g); }
+  m.heap(-1.0, 2.2, C.red, K.navy);
+  spines(at(TX + FACE, 2.9, 1), -0.3, 0.3, 0.014, 0.03, 0.24);
+  ceilingLight(0.5, 1.9, 0.5);
+}
 
-  // Wardrobe, open: five identical coats. Dresser with the sock drawer out.
-  const wd = at(2.26, -4.9, 1), dd = at(3.3, -5.35, 0);
-  F(1.95, 0, -4.9, 0.62, 2.15, 1.6, K.walnut); F(2.56, 0, -4.12, 0.6, 2.0, 0.04, K.walnut);
-  wd(-0.39, 0.1, 0.004, 0.74, 1.95, 0.008, K.shade, g); wd(-0.39, 1.84, 0.012, 0.7, 0.03, 0.012, K.steel, g);
-  for (let i = 0; i < 5; i++) { wd(-0.67 + i * 0.14, 0.6, 0.012, 0.12, 1.2, 0.012, K.enamel, gh('round')); wd(-0.67 + i * 0.14, 0.14, 0.012, 0.1, 0.08, 0.012, K.ink, gh('round')); }
-  wd(0.01, 0.1, 0.006, 0.012, 1.95, 0.008, K.shade, g); wd(0.1, 1.05, 0.02, 0.04, 0.04, 0.03, K.mustard, gh('sphere'));
-  F(1.95, 2.15, -5.2, 0.5, 0.26, 0.8, K.taupe, gh('round')); F(1.95, 2.15, -4.5, 0.4, 0.2, 0.4, K.cork, g);
-  F(3.3, 0, -5.6, 1.5, 0.9, 0.5, K.walnut, so('round'));
-  for (let i = 0; i < 3; i++) { dd(0, 0.08 + i * 0.27, 0.004, 1.38, 0.22, 0.008, K.oakDark, g); for (const u of [-0.4, 0.4]) dd(u, 0.17 + i * 0.27, 0.014, 0.05, 0.05, 0.03, K.mustard, gh('sphere')); }
-  F(3.7, 0.36, -5.22, 0.66, 0.2, 0.26, K.oakDark);
-  for (const [dx, c] of [[-0.2, K.enamel], [-0.02, K.slate], [0.16, K.enamel], [0.26, C.tangerine]] as const) F(3.7 + dx, 0.54, -5.2, 0.14, 0.08, 0.16, c, gh('round'));
-  pile(2.85, 0.9, -5.6, 4); mug(3.2, 0.9, -5.5, K.sofa); mug(3.32, 0.9, -5.66, K.enamel, false);
-  F(3.5, 0.9, -5.7, 0.2, 0.26, 0.03, K.walnut, g); F(3.5, 0.93, -5.682, 0.15, 0.2, 0.008, 0x8aa39a, g);
-  // An orrery: brass sun, three planets, one of them not from round here.
-  F(3.85, 0.9, -5.6, 0.16, 0.03, 0.16, K.walnut, gh('cyl')); F(3.85, 0.93, -5.6, 0.025, 0.2, 0.025, K.mustard, gh('cyl')); F(3.85, 1.12, -5.6, 0.1, 0.1, 0.1, K.hazard, lt('sphere'));
-  F(3.85, 1.16, -5.6, 0.4, 0.012, 0.012, K.mustard, g); F(3.67, 1.13, -5.6, 0.06, 0.06, 0.06, K.sofa, gh('sphere')); F(4.03, 1.13, -5.6, 0.05, 0.05, 0.05, K.rust, gh('sphere')); F(3.93, 1.2, -5.52, 0.05, 0.05, 0.05, C.portal, lt('sphere'));
-  art(n, -1.7, 1.2, 0.9, 0.7, K.glass, K.walnut, [[0.2, 0.3, 0.06, 0.3, K.enamel, 'round']]);
-  // Under the window: the piles that did not fit the shelves.
-  pile(4.45, 0, -5.6, 16); pile(4.85, 0, -5.55, 9); pile(5.25, 0, -5.62, 12); pile(5.62, 0, -5.5, 4);
-  F(4.85, 9 * 0.055, -5.55, 0.14, 0.12, 0.14, K.brick, gh('cyl')); F(4.85, 9 * 0.055 + 0.12, -5.55, 0.1, 0.2, 0.1, K.leaf, gh('round'));
-  mug(5.25, 12 * 0.055, -5.62, K.mustard, false);
-  n(-1.17, 0.5, 0.03, 0.4, 2.0, 0.06, K.slate, gh('round')); n(0.72, 0.9, 0.03, 0.9, 1.6, 0.06, K.slate, gh('round')); n(0, 2.5, 0.05, 2.6, 0.04, 0.04, K.walnut, g); // one curtain never opened
-  F(5.55, 0, -4.8, 0.6, 0.46, 0.5, K.cork); F(5.5, 0.46, -4.82, 0.3, 0.16, 0.26, K.steel, gh('dome')); F(5.72, 0.46, -4.7, 0.03, 0.34, 0.03, K.steel, gh('cyl')); F(5.72, 0.8, -4.7, 0.06, 0.06, 0.06, C.red, lt('sphere')); // box of parts that never made it back to the lab
-  for (let i = 0; i < 5; i++) F(3.1 + i * 0.17, 0.036, -3.3 + i * 0.05, 0.28, 0.05, 0.2, r.pick(BOOKS), g); // a pile that went over
-  F(7.2, 0, -3.3, 0.1, 0.07, 0.24, K.rust, gh('round')); F(6.95, 0, -3.15, 0.1, 0.07, 0.24, K.rust, gh('round')); // slippers, not together
-  F(5.0, 0.036, -4.2, 0.22, 0.012, 0.22, K.enamel, gh('cyl')); F(5.03, 0.048, -4.2, 0.14, 0.03, 0.05, K.oak, gh('round')); mug(5.3, 0.036, -4.05, K.enamel, false);
-  // Walls: a blueprint, three diplomas (one on the floor), and a chart of elements with a few of his own added.
-  art(w, -0.2, 1.3, 0.7, 0.9, K.slate, K.steel, [[0, 0.3, 0.4, 0.4, K.chalk, 'sphere'], [0, 0.34, 0.32, 0.32, K.slate, 'sphere'], [0, 0.49, 0.6, 0.012, K.chalk], [0, 0.14, 0.4, 0.012, K.chalk], [0.22, 0.14, 0.012, 0.2, K.chalk]]);
-  art(e, 0.02, 1.3, 0.4, 0.3, K.linen, K.walnut, [[0.1, 0.04, 0.08, 0.08, C.red, 'sphere']]); art(e, 0.52, 1.42, 0.4, 0.3, K.linen, K.walnut, [[0.1, 0.04, 0.08, 0.08, K.mustard, 'sphere']]);
-  F(8.3, 0, -2.9, 0.04, 0.34, 0.44, K.walnut, g); F(8.278, 0.04, -2.9, 0.008, 0.26, 0.36, K.linen, g);
-  const tones = [K.rust, K.mustard, K.sofa, K.rose, K.mint, K.navy, C.portal];
-  art(e, -1.05, 1.35, 1.36, 0.8, K.linen, K.walnut);
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) if ((i > 1 && i < 6 ? j < 3 : true) && !(j === 3 && i === 1)) e(-1.05 - 0.56 + i * 0.16, 1.41 + j * 0.18, 0.046, 0.13, 0.14, 0.01, i === 7 && j === 3 ? C.portal : tones[(i + j * 2) % 6]!, i === 7 && j === 3 ? lit : g);
-  F(4.6, H - 0.5, -3.9, 0.015, 0.5, 0.015, K.ink, gh('cyl')); F(4.6, H - 0.64, -3.9, 0.14, 0.16, 0.14, K.linen, lt('sphere')); // a bare bulb
+/** The parents' room, kept ready for guests (upper, x -8.4..-3.1, z -8.4..-1.9): the tidy one. */
+function parentsRoom(k: Kit, m: Furn): void {
+  const { F, at, art, chair, mug, plant, pile, ceilingLight } = k;
+  const bedAt = at(PX - FACE, -5.6, 3), w = at(W + FACE, -3.0, 1), s = at(-5.75, CN - FACE, 2), n = at(-6.6, N + FACE, 0);
+  m.rug(-5.4, -5.6, 3.4, 3.6, K.sofa, 0xc9bfa6);
+  m.bed(bedAt, 1.9, K.mustard, K.walnut);
+  bedAt(0, 0.6, 1.9, 1.9, 0.05, 0.5, K.rust, g); // a throw across the foot
+  m.stand(bedAt, 1.3); m.stand(bedAt, -1.3);
+  pile(-3.3, 0.55, -4.45, 3); mug(-3.25, 0.55, -6.8);
+  art(bedAt, 0, 1.5, 1.4, 0.7, 0xb9c4b0, K.walnut, [[0, 0.06, 1.2, 0.2, K.leaf], [-0.3, 0.26, 0.5, 0.3, K.slate, 'prismX'], [0.3, 0.26, 0.4, 0.22, K.taupe, 'prismX'], [0.4, 0.5, 0.1, 0.1, K.enamel, 'sphere']]);
+  m.dresser(w, 0, 1.8, K.walnut);
+  art(w, 0, 1.1, 1.1, 0.9, 0xc4dcdf, K.walnut, [[-0.25, 0.2, 0.06, 0.5, K.enamel]]);
+  m.knick(w, -0.7, 0.7, 0.92, 0.26, [K.rose, K.steel, K.mustard, K.navy, K.linen]);
+  w(0.3, 0.92, 0.3, 0.2, 0.26, 0.03, K.mustard, g); w(0.3, 0.96, 0.316, 0.14, 0.18, 0.008, K.linen, g);
+  m.wardrobe(s, 1.75, 1.7, K.walnut, 2.2);
+  m.sofa(at(-3.9, CN - FACE, 2), 1.2, K.taupe);
+  F(-3.9, 0.52, -2.5, 0.5, 0.2, 0.4, K.linen, gh('round')); // folded washing waiting to be put away
+  m.desk(n, 0, 1.5, K.walnut);
+  n(-0.3, 0.76, 0.3, 0.36, 0.02, 0.26, K.steel, g); n(0.35, 0.76, 0.25, 0.1, 0.2, 0.1, K.navy, gh('cyl')); n(0.1, 0.76, 0.5, 0.2, 0.012, 0.28, K.linen, g);
+  chair(at(-6.6, -7.35, 2), K.taupe, K.walnut);
+  for (const [x, z] of [[-4.6, -4.4], [-4.4, -4.4]] as const) F(x, 0.012, z, 0.12, 0.08, 0.28, K.rust, gh('round')); // slippers
+  plant(-7.9, -2.3, 0.6, K.stone);
+  ceilingLight(-5.6, -5.0, 0.55);
+}
+
+/** Upstairs bathroom (upper, x -2.9..-0.1, z -8.4..-4.4): the one everybody queues for. */
+function bathroom(k: Kit, m: Furn): void {
+  const { F, at, flask, ceilingLight } = k;
+  const tub = at(BX - FACE, -6.9, 3);
+  tub(0, 0, 0.42, 1.8, 0.58, 0.84, K.enamel, so('round')); tub(0, 0.5, 0.42, 1.6, 0.06, 0.64, 0x9fd0d8, gh('round'));
+  tub(-0.8, 0.6, 0.2, 0.06, 0.2, 0.06, K.steel, gh('cyl')); tub(-0.8, 0.78, 0.26, 0.06, 0.05, 0.18, K.steel, g);
+  tub(0.3, 0.56, 0.5, 0.14, 0.12, 0.1, K.hazard, gh('round')); tub(0.3, 0.66, 0.52, 0.09, 0.09, 0.09, K.hazard, gh('sphere')); tub(0.3, 0.68, 0.58, 0.05, 0.03, 0.04, C.tangerine, g); // the duck
+  tub(-0.95, 0.58, 0.42, 0.1, 0.22, 0.1, K.rose, gh('cyl')); tub(-0.95, 0.58, 0.6, 0.09, 0.18, 0.09, K.mint, gh('cyl'));
+  tub(0, 2.1, 0.84, 1.9, 0.03, 0.03, K.steel, g); tub(0.72, 0.5, 0.86, 0.4, 1.6, 0.05, 0xd9c9a0, { inside: true }); // rail, curtain pushed to one end
+  m.toilet(at(-2.3, N + FACE, 0), 0);
+  m.vanity(at(PX + FACE, -5.6, 1), 0, 1.3);
+  flask(-2.7, 0.89, -5.0, K.lilac, 0.6);
+  F(-1.5, 0.012, -6.2, 0.9, 0.03, 0.6, K.mint, gh('round')); F(-1.9, 0.012, -4.9, 0.3, 0.06, 0.3, K.enamel, gh('round')); // mat, scales
+  const w = at(PX + FACE, -7.2, 1);
+  w(0, 1.25, 0.04, 0.7, 0.04, 0.04, K.steel, g); w(-0.12, 0.75, 0.06, 0.3, 0.54, 0.05, K.navy, g); w(0.2, 0.85, 0.06, 0.26, 0.44, 0.05, K.rose, g);
+  m.heap(-1.3, -5.0, K.linen, K.sofa);
+  ceilingLight(-1.5, -6.4, 0.45);
+}
+
+/** The den (upper, x 0.1..3.4, z -8.4..-1.9): the spare room that became a hobby room. A model railway that is never finished, one good chair. */
+function den(k: Kit, m: Furn): void {
+  const { F, at, art, mug, bookcase, ceilingLight } = k;
+  const w = at(BX + FACE, -4.7, 1), e = at(MX - FACE, -4.7, 3);
+  m.rug(1.75, -4.7, 1.6, 2.4, K.leaf, 0xb7a784);
+  // The layout: a board on trestles, a loop of track, a hill with a tunnel, a village of three houses.
+  F(1.75, 0.76, -7.45, 2.6, 0.08, 1.5, K.board); for (const x of [0.75, 2.75]) F(x, 0, -7.45, 0.08, 0.76, 1.2, K.walnut);
+  F(1.75, 0.84, -7.45, 2.1, 0.012, 1.1, K.taupe, gh('cyl')); F(1.75, 0.842, -7.45, 1.8, 0.012, 0.84, K.board, gh('cyl'));
+  F(2.5, 0.84, -7.75, 0.7, 0.3, 0.6, K.leaf, so('dome')); F(2.45, 0.84, -7.48, 0.2, 0.14, 0.03, K.ink, g);
+  for (const [x, z, c] of [[1.2, -7.5, K.rust], [1.5, -7.3, K.linen], [1.75, -7.6, K.mustard]] as const) { F(x, 0.85, z, 0.14, 0.1, 0.12, c, g); F(x, 0.95, z, 0.16, 0.07, 0.14, K.shingle, gh('prismX')); }
+  for (let i = 0; i < 3; i++) F(1.1 + i * 0.17, 0.85, -6.95, 0.15, 0.08, 0.07, i ? K.navy : C.red, gh('round'));
+  for (const [x, z] of [[0.9, -7.2], [2.1, -7.9], [1.4, -7.95]] as const) { F(x, 0.85, z, 0.03, 0.1, 0.03, K.walnut, gh('cyl')); F(x, 0.93, z, 0.12, 0.14, 0.12, K.leafLight, gh('cone')); }
+  F(0.5, 0.84, -6.9, 0.2, 0.08, 0.14, K.steel, gh('round')); F(0.5, 0.92, -6.9, 0.05, 0.06, 0.05, C.red, gh('cyl')); // controller
+  // The chair and what it faces.
+  m.sofa(w, 1.3, K.coffee, K.taupe);
+  F(0.5, 0, -3.6, 0.44, 0.5, 0.44, K.walnut, so('cyl')); mug(0.5, 0.5, -3.6, K.mustard); F(0.42, 0.5, -3.5, 0.16, 0.02, 0.05, K.ink, g);
+  e(0, 0, 0.24, 1.5, 0.55, 0.46, K.walnut, so('round')); m.tv(e, 0, 0.62, 1.1, 0.7, 0x7f9a6a); e(0, 0.55, 0.3, 0.3, 0.07, 0.2, K.ink, gh('round'));
+  e(-0.5, 0.08, 0.474, 0.4, 0.38, 0.008, K.oakDark, g); for (let i = 0; i < 8; i++) e(0.2 + i * 0.05, 0.1, 0.474, 0.04, 0.34, 0.008, BOOKS[(i * 3) % BOOKS.length]!, g);
+  bookcase(at(MX - FACE, -2.65, 3), 0, 1.2, 2.0, K.walnut);
+  // Walls: a dartboard, pennants, a fish that was this big.
+  w(1.9, 1.5, 0.02, 0.5, 0.5, 0.03, K.ink, gh('sphere')); w(1.9, 1.58, 0.036, 0.34, 0.34, 0.01, C.red, gh('sphere')); w(1.9, 1.65, 0.044, 0.2, 0.2, 0.01, K.enamel, gh('sphere')); w(1.9, 1.71, 0.052, 0.08, 0.08, 0.01, C.red, gh('sphere'));
+  art(w, -1.8, 1.4, 0.9, 0.4, K.walnut, K.walnut, [[0, 0.1, 0.6, 0.2, K.sofa, 'sphere'], [0.34, 0.12, 0.16, 0.16, K.sofa, 'cone'], [-0.2, 0.2, 0.04, 0.04, K.ink, 'sphere']]);
+  for (const [u, c] of [[-0.5, K.mustard], [0, C.red], [0.5, K.navy]] as const) { w(u, 2.1, 0.02, 0.4, 0.3, 0.012, c, gh('cone')); }
+  F(0.45, 0, -2.4, 0.5, 0.8, 0.5, K.enamel, so('round')); F(0.45, 0.8, -2.4, 0.2, 0.16, 0.2, K.leaf, gh('cyl')); F(0.706, 0.4, -2.4, 0.012, 0.3, 0.04, K.steel, g); // the small fridge
+  ceilingLight(1.75, -4.4, 0.5);
+}
+
+/** The professor's room (upper, x 3.6..8.4, z -8.4..-1.9): Bram's. A camp cot, a bench of half-built things, notes pinned over notes. */
+function bramRoom(k: Kit, m: Furn): void {
+  const { F, at, art, chair, flask, mug, jar, bookcase, pile, scribble, screen, cable, r } = k;
+  const n = at(6.55, N + FACE, 0), w = at(MX + FACE, -4.2, 1), e = at(E - FACE, -3.5, 3);
+  F(6.0, 0.012, -4.6, 2.2, 0.03, 2.6, K.olive, gh('round'));
+  // The cot along the west wall: canvas on a folding frame, one blanket, one pillow.
+  F(4.2, 0.3, -6.6, 0.9, 0.1, 2.0, K.olive, so('round')); for (const z of [-7.4, -6.6, -5.8]) { F(4.2, 0, z, 0.9, 0.3, 0.05, C.metalDark, g); }
+  F(4.2, 0.4, -6.2, 0.92, 0.06, 1.1, K.taupe, gh('round')); F(4.2, 0.4, -7.35, 0.5, 0.1, 0.3, K.linen, gh('round'));
+  F(4.9, 0.012, -7.2, 0.2, 0.2, 0.2, K.leaf, gh('cyl')); F(5.05, 0.012, -6.8, 0.3, 0.07, 0.07, K.leaf, gh('cyl')); mug(4.9, 0, -6.3, K.enamel, false); // bottles, a cold cup
+  // The bench under the window.
+  n(0, 0.86, 0.36, 3.5, 0.08, 0.72, K.walnut); for (const u of [-1.6, 0, 1.6]) n(u, 0, 0.36, 0.1, 0.86, 0.66, C.metalDark);
+  n(-0.8, 0.2, 0.36, 1.4, 0.05, 0.6, C.metalDark, g); n(-0.9, 0.25, 0.36, 0.5, 0.3, 0.4, C.red, gh('round')); n(0.8, 0, 0.4, 0.5, 0.4, 0.4, K.cork, g);
+  screen(n, -1.2, 0.94, 0.16, 0.6, 0.42, C.portal); n(-1.2, 0.94, 0.5, 0.4, 0.02, 0.14, K.ink, g);
+  // The half-built thing: a ring on a cradle, wired to a box of dials.
+  n(0, 0.94, 0.36, 0.5, 0.06, 0.4, K.steel, g); n(0, 1.0, 0.36, 0.4, 0.4, 0.1, K.steel, gh('sphere')); n(0, 1.06, 0.36, 0.28, 0.28, 0.11, C.portal, lt('sphere')); n(0.5, 0.94, 0.3, 0.3, 0.2, 0.24, C.metalDark, gh('round'));
+  for (const [du, c] of [[0.42, C.red], [0.5, K.hazard], [0.58, C.lime]] as const) n(du, 1.14, 0.3, 0.04, 0.04, 0.04, c, lt('sphere'));
+  n(0.25, 0.945, 0.5, 0.3, 0.012, 0.012, C.red, g); n(0.3, 0.945, 0.2, 0.2, 0.012, 0.012, K.ink, g);
+  flask(7.6, 0.94, -8.1, C.lime); flask(7.9, 0.94, -7.9, K.rose, 0.8); jar(7.3, 0.94, -8.15, C.portal); jar(8.1, 0.94, -8.15, K.lilac, 0.8, 0.4);
+  mug(5.9, 0.94, -7.85); mug(6.9, 0.94, -7.8, K.rust, false); mug(5.2, 0.94, -8.1, K.navy);
+  n(-0.5, 0.94, 0.55, 0.3, 0.012, 0.22, K.linen, g); scribble(n, -0.62, -0.38, 0.955, 0.5, K.ink, 0.02);
+  for (let i = 0; i < 5; i++) n(1.0 + r.range(-0.2, 0.2), 0.94, 0.5 + r.range(-0.1, 0.1), 0.05, 0.03, 0.05, K.steel, gh('cyl'));
+  chair(at(6.3, -7.3, 2), K.taupe, C.metalDark);
+  // West wall: every idea he has had this month, pinned up and joined with string.
+  art(w, 0.6, 1.0, 2.4, 1.3, K.cork, K.walnut);
+  for (let i = 0; i < 12; i++) { const u = -0.45 + (i % 4) * 0.7 + r.range(-0.1, 0.1), y = 1.1 + Math.floor(i / 4) * 0.4 + r.range(-0.05, 0.05); w(u, y, 0.05, 0.3, 0.26, 0.008, [K.linen, K.chalk, 0xe8dca0, K.rose][i % 4]!, g); scribble(w, u - 0.11, u + 0.11, y + 0.14, 0.056, K.ink, 0.02); w(u, y + 0.23, 0.06, 0.03, 0.03, 0.01, C.red, gh('sphere')); }
+  for (const [u, y, len] of [[0.2, 1.5, 1.1], [0.9, 1.9, 0.9], [0.4, 2.05, 1.5]] as const) w(u, y, 0.062, len, 0.012, 0.006, C.red, g);
+  art(w, -1.1, 1.3, 0.7, 0.9, K.navy, K.ink, [[0, 0.1, 0.5, 0.5, K.slate, 'sphere'], [0.1, 0.3, 0.06, 0.06, K.enamel, 'sphere'], [-0.14, 0.5, 0.04, 0.04, K.enamel, 'sphere'], [0.18, 0.7, 0.05, 0.05, K.hazard, 'sphere'], [-0.2, 0.2, 0.04, 0.04, K.enamel, 'sphere']]);
+  // East wall: shelves that gave up, a tank of something, boxes he never unpacked.
+  bookcase(e, 0, 2.0, 2.3, K.oakDark);
+  flask(8.2, 2.3, -3.2, K.mint, 0.8); jar(8.2, 2.3, -3.9, C.tangerine); F(8.2, 2.3, -2.8, 0.3, 0.2, 0.22, K.cork, g);
+  F(7.85, 0, -2.2, 0.6, 1.5, 0.6, K.machine, so('cyl')); F(7.85, 1.5, -2.2, 0.5, 0.3, 0.5, K.steel, so('dome')); F(7.56, 0.5, -2.2, 0.012, 0.7, 0.26, C.portal, lit); F(7.85, 1.75, -2.2, 0.08, H - 1.75, 0.08, K.copper, gh('cyl'));
+  m.crates(4.0, -2.35, 2); m.crates(4.64, -2.3, 1); pile(4.64, 0.5, -2.3, 4); pile(5.4, 0, -5.2, 8); pile(7.6, 0, -5.0, 5);
+  cable([[7.55, -2.2], [6.9, -2.2], [6.9, -6.4], [6.55, -6.4], [6.55, -7.7]], K.ink); cable([[4.7, -5.4], [5.6, -5.4], [5.6, -7.7]], C.red, 0.014);
+  m.heap(5.2, -3.4, K.linen, K.taupe); F(6.4, 0.012, -3.0, 0.07, 0.07, 0.3, K.leaf, gh('cyl')); F(6.8, 0.012, -5.6, 0.26, 0.03, 0.2, K.linen, g); scribble(at(6.8, -5.7, 0), -0.1, 0.1, 0.045, 0.1, K.ink, 0.02);
+  F(6.0, H - 0.5, -5.0, 0.012, 0.5, 0.012, K.ink, g); F(6.0, H - 0.66, -5.0, 0.16, 0.18, 0.16, 0xffe9a8, lt('sphere')); // a bare bulb
 }
 
 /** Garage lab (x 8.6..18.4, z -5.9..5.9): the bench wall, the machine, the parts rack. The middle of the floor stays clear for whatever lands next. */
 function garage({ F, at, art, flask, mug, jar, screen, scribble, cable }: Kit): void {
-  const n = at(13.5, N + FACE, 0), w = at(E + FACE, 0, 1), e = at(GE - FACE, 0, 3);
+  const n = at(13.5, GN + FACE, 0), w = at(E + FACE, 0, 1), e = at(GE - FACE, 0, 3);
 
   // --- Floor: paint, stains, chalk, cables -----------------------------------------
   F(13.5, 0.012, 2.6, 0.08, 0.01, 6.2, K.enamel, g);
@@ -777,12 +934,12 @@ function garage({ F, at, art, flask, mug, jar, screen, scribble, cable }: Kit): 
   n(1.96, 1.72, 0.036, 0.09, 0.4, 0.004, 0x9c7548, g); n(1.96, 2.1, 0.036, 0.2, 0.09, 0.004, 0x9c7548, g);
   n(1.55, 1.3, 0.045, 0.03, 0.3, 0.02, C.red, g); n(1.63, 1.3, 0.045, 0.03, 0.3, 0.02, C.red, g); n(1.59, 1.56, 0.045, 0.06, 0.12, 0.02, K.steel, g);
   // The shelf over it all: jars, tins, a radio that only gets one station.
-  n(0, 2.54, 0.15, 5.4, 0.05, 0.3, K.walnut);
+  n(-0.25, 2.54, 0.15, 4.9, 0.05, 0.3, K.walnut);
   ([C.lime, K.rose, C.portal, K.lilac, K.hazard, C.lime] as const).forEach((c, i) => jar(10.86 + i * 0.3, 2.59, -5.72, c, 0.9, 0.35 + (i % 3) * 0.2));
   n(-0.6, 2.59, 0.15, 0.36, 0.22, 0.24, K.cork, g); n(-0.15, 2.59, 0.15, 0.3, 0.3, 0.22, K.sofa, g);
   n(0.6, 2.59, 0.15, 0.38, 0.2, 0.16, K.rust, gh('round')); n(0.74, 2.79, 0.15, 0.012, 0.22, 0.012, K.steel, g); n(0.52, 2.66, 0.234, 0.1, 0.1, 0.006, K.linen, gh('sphere'));
   ([K.enamel, C.teal, C.tangerine] as const).forEach((c, i) => { n(1.2 + i * 0.22, 2.59, 0.15, 0.16, 0.18, 0.16, K.steel, gh('cyl')); n(1.2 + i * 0.22, 2.7, 0.15, 0.165, 0.05, 0.165, c, gh('cyl')); });
-  n(2.2, 2.59, 0.15, 0.3, 0.2, 0.26, K.steel, gh('dome'));
+  n(1.95, 2.59, 0.15, 0.3, 0.2, 0.26, K.steel, gh('dome'));
 
   // On the bench, west to east: specimen jars, soldering, the thinking cap, two screens, the thing with the violet core.
   n(-2.6, 0.98, 0.3, 0.9, 0.04, 0.22, K.walnut, g);
@@ -812,12 +969,7 @@ function garage({ F, at, art, flask, mug, jar, screen, scribble, cable }: Kit): 
   flask(15.1, 0.98, -5.62, K.rose, 1.3);
   F(12.75, 0, -4.35, 0.38, 0.62, 0.38, K.steel, so('cyl')); F(12.75, 0.62, -4.35, 0.4, 0.06, 0.4, K.rust, gh('cyl')); // stool
 
-  // The coil. It is on. It is always on.
-  F(16.55, 0, -5.3, 0.8, 0.28, 0.8, C.metalDark, so('round')); F(16.55, 0.28, -5.3, 0.3, 1.36, 0.3, K.enamel, so('cyl'));
-  F(16.55, 0.28, -5.3, 0.62, 0.05, 0.62, K.copper, gh('cyl')); F(16.55, 0.33, -5.3, 0.46, 0.04, 0.46, K.copper, gh('cyl'));
-  for (let i = 0; i < 10; i++) F(16.55, 0.42 + i * 0.12, -5.3, 0.34, 0.05, 0.34, K.copper, gh('cyl'));
-  F(16.55, 1.64, -5.3, 0.84, 0.26, 0.84, K.steel, so('sphere')); F(16.55, 1.88, -5.3, 0.14, 0.14, 0.14, K.lilac, lt('sphere'));
-  for (const [dx, dy, dz, sx, sy, sz] of [[0.52, 1.74, 0.1, 0.22, 0.02, 0.02], [0.63, 1.76, 0.1, 0.02, 0.14, 0.02], [-0.5, 1.82, 0.2, 0.2, 0.02, 0.02], [-0.6, 1.72, 0.2, 0.02, 0.12, 0.02], [0.1, 2.02, 0.3, 0.02, 0.2, 0.02], [0.1, 2.2, 0.38, 0.02, 0.02, 0.18]] as const) F(16.55 + dx, dy, -5.3 + dz, sx, sy, sz, K.lilac, lit);
+  // Between the bench and the parts rack the back wall is left bare: the lift cabin (HOUSE_LIFT, built by bunker.ts) stands there.
 
   // Saucer spares: canopy, a landing leg, hull plate, cells. The bottom tier is crates, so nobody stands in the rack.
   for (const x of [17.78, 18.34]) for (const z of [-5.82, -4.55, -3.28]) F(x, 0, z, 0.06, 2.35, 0.06, C.metalDark, g);
@@ -880,7 +1032,7 @@ function garage({ F, at, art, flask, mug, jar, screen, scribble, cable }: Kit): 
   for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) hf(0.06 + Math.cos(a) * 0.125, 0.665 + Math.sin(a) * 0.125, 0.014, 0.13, 0.13, 0.008, K.ink, gh('sphere'));
   hf(0, 1.06, 0.02, 0.84, 0.05, 0.03, C.metalDark, g); hf(0.12, 0.98, 0.04, 0.1, 0.12, 0.04, K.mustard, gh('round'));
   hf(0, 0.03, 0.008, 0.7, 0.03, 0.012, C.lime, lit); F(9.78, 0.012, 1.36, 0.7, 0.012, 0.5, C.lime, lt('cyl')); F(10.1, 0.012, 1.1, 0.2, 0.012, 0.16, C.lime, lt('cyl'));
-  F(9.0, 1.9, 1.25, 0.5, 0.3, 0.44, K.cork, g); flask(9.2, 2.2, 1.3, K.rose, 0.8);
+  F(9.0, 1.9, 1.25, 0.5, 0.3, 0.44, K.cork); flask(9.2, 2.2, 1.3, K.rose, 0.8);
   w(-2.2, 0.7, 0.09, 0.16, 0.5, 0.16, C.red, gh('cyl')); w(-2.2, 1.2, 0.09, 0.06, 0.08, 0.06, K.ink, gh('cyl')); // extinguisher
   F(9.1, 0, 3.6, 0.8, 1.2, 0.8, C.metalDark, { shape: 'cyl', tag: 'missions' }); // mission board on its plinth
   F(9.1, 0.3, 3.6, 0.84, 0.1, 0.84, K.hazard, gh('cyl')); F(9.1, 1.14, 3.6, 0.9, 0.06, 0.9, K.steel, gh('cyl'));
@@ -907,32 +1059,42 @@ function garage({ F, at, art, flask, mug, jar, screen, scribble, cable }: Kit): 
   art(n, -4.5, 1.5, 0.5, 0.6, K.linen, K.steel, [[0, 0.1, 0.36, 0.02, K.navy], [0, 0.2, 0.3, 0.02, K.navy], [0, 0.3, 0.36, 0.02, K.navy], [0, 0.42, 0.2, 0.08, C.red]]);
 }
 
-/** Porch, driveway and yard: what the street sees. Clutter is flagged `detail`; nothing solid goes on the lawn or the drive, the gates stand there. */
-function outside({ F, A, mug, plant }: Kit): void {
+/** What the rebuild added to the garage: a stack of tyres in the corner by the door, a jack, more oil on the floor. */
+function garageExtras({ F }: Kit): void {
+  for (let i = 0; i < 3; i++) { F(17.9, i * 0.22, 5.3, 0.7, 0.22, 0.7, C.tyre, so('cyl')); F(17.9, i * 0.22 + 0.2, 5.3, 0.36, 0.025, 0.36, K.steel, gh('cyl')); }
+  F(17.2, 0, 5.55, 0.22, 0.7, 0.7, C.tyre, so('round')); F(17.08, 0.2, 5.55, 0.02, 0.3, 0.3, K.steel, gh('sphere')); // one more, leaning on the wall
+  F(11.0, 0.013, 4.2, 0.9, 0.01, 0.7, 0x77757c, gh('cyl')); F(14.6, 0.013, 1.6, 0.5, 0.01, 0.6, 0x7a7880, gh('cyl')); F(14.1, 0.014, 4.6, 0.3, 0.01, 0.26, 0x6c6a72, gh('cyl'));
+  F(10.6, 0, 5.4, 0.34, 0.16, 0.6, C.red, gh('round')); F(10.6, 0.16, 5.6, 0.05, 0.3, 0.05, K.steel, gh('cyl')); // trolley jack
+}
+
+/** Porch, driveway, front garden and back garden. Clutter is flagged `detail`; nothing solid goes on the front lawn east of the path or on the drive, the gates stand there. */
+function outside({ b, F, A, mug, plant }: Kit): void {
   const dt = { detail: true } as const, dg = { detail: true, ghost: true } as const;
+  const dso = (shape: Shape): Partial<Block> => ({ detail: true, shape });
   const dgs = (shape: Shape, glow = false): Partial<Block> => ({ detail: true, ghost: true, shape, glow });
   const top = f + H + 0.2;
-  // Porch: bench by the living-room window, plants by the door, baskets, the paper nobody brought in.
-  F(-6.9, 0, 6.02, 1.6, 0.44, 0.5, K.walnut, { shape: 'round', ...dt }); F(-6.9, 0.44, 5.72, 1.6, 0.5, 0.1, K.walnut, { shape: 'round', ...dt });
-  F(-6.9, 0.44, 6.04, 1.5, 0.06, 0.4, K.sofa, dgs('round')); F(-7.35, 0.5, 5.86, 0.36, 0.3, 0.14, K.mustard, dgs('round'));
-  F(-5.7, 0, 5.95, 0.4, 0.45, 0.4, K.walnut, { shape: 'cyl', ...dt }); mug(-5.65, 0.45, 5.9, K.rust);
-  plant(-8.02, 5.98, 0.8); plant(8.0, 5.98, 0.7, K.stone); // in the two dead ends, so the way along the porch stays clear
-  for (const x of [-3.5, 2.8, 6.6]) { F(x, 2.4, 6.6, 0.4, 0.34, 0.4, K.leaf, dgs('sphere')); F(x, 2.74, 6.6, 0.02, H - 2.74, 0.02, K.ink, dg); for (const [dx, dz, c] of [[-0.14, 0.08, K.rose], [0.12, 0.1, K.mustard], [0, -0.16, K.rose]] as const) F(x + dx, 2.56, 6.6 + dz, 0.1, 0.1, 0.1, c, dgs('sphere')); }
-  F(-0.5, 0.005, 6.2, 1.3, 0.03, 0.7, K.rust, g); F(-0.22, 0.035, 6.32, 0.36, 0.05, 0.26, K.linen, dgs('round')); F(-0.22, 0.06, 6.32, 0.38, 0.02, 0.04, K.rust, dg); // doormat, paper
-  F(-1.6, 2, 5.68, 0.2, 0.3, 0.16, K.mustard, { shape: 'round', ghost: true, glow: true }); // porch light
-  F(0.55, 1.6, 5.63, 0.3, 0.2, 0.04, K.ink, g); // house number
-  for (const [x, w, y] of [[-5.4, 3.2, 0.42], [4, 2.2, 0.76], [6.9, 1.2, 0.76]] as const) {
-    F(x, y, 5.67, w, 0.2, 0.14, K.walnut, dg); F(x, y + 0.16, 5.67, w - 0.1, 0.12, 0.12, K.leaf, dgs('round'));
-    for (let u = -w / 2 + 0.2; u < w / 2 - 0.1; u += 0.3) F(x + u, y + 0.24, 5.69, 0.1, 0.1, 0.1, [0xb56a6a, K.mustard, K.enamel][Math.round(u * 10 + 30) % 3]!, dgs('sphere'));
+  // Porch: a bench under the living-room windows, plants in the dead ends, baskets, the paper nobody brought in.
+  F(-6.0, 0, 6.02, 1.6, 0.44, 0.5, K.walnut, dso('round')); F(-6.0, 0.44, 5.74, 1.6, 0.5, 0.1, K.walnut, dso('round'));
+  F(-6.0, 0.44, 6.04, 1.5, 0.06, 0.4, K.sofa, dgs('round')); F(-6.45, 0.5, 5.88, 0.36, 0.3, 0.14, K.mustard, dgs('round'));
+  F(-4.8, 0, 5.97, 0.4, 0.45, 0.4, K.walnut, dso('cyl')); mug(-4.75, 0.45, 5.92, K.rust);
+  plant(-8.02, 5.98, 0.8); plant(8.0, 5.98, 0.7, K.stone);
+  for (const x of [-3.3, 0, 5.0]) { F(x, 2.4, 6.6, 0.4, 0.34, 0.4, K.leaf, dgs('sphere')); F(x, 2.74, 6.6, 0.02, H - 2.74, 0.02, K.ink, dg); for (const [dx, dz, c] of [[-0.14, 0.08, K.rose], [0.12, 0.1, K.mustard], [0, -0.16, K.rose]] as const) F(x + dx, 2.56, 6.6 + dz, 0.1, 0.1, 0.1, c, dgs('sphere')); }
+  F(2.5, 0.005, 6.2, 1.3, 0.03, 0.7, K.rust, g); F(2.8, 0.035, 6.32, 0.36, 0.05, 0.26, K.linen, dgs('round')); F(2.8, 0.06, 6.32, 0.38, 0.02, 0.04, K.rust, dg); // doormat, paper
+  F(3.6, 2, 5.68, 0.2, 0.3, 0.16, K.mustard, { shape: 'round', ghost: true, glow: true }); F(3.6, 2.3, 5.64, 0.26, 0.06, 0.1, K.ink, dg); // porch light
+  F(1.45, 1.6, 5.63, 0.3, 0.2, 0.04, K.ink, g); // house number
+  for (const [x, w] of [[-6, 2.4], [-2.2, 2.4], [5.4, 1.6]] as const) {
+    F(x, 0.62, 5.69, w, 0.2, 0.16, K.walnut, dg); F(x, 0.78, 5.69, w - 0.1, 0.12, 0.14, K.leaf, dgs('round'));
+    for (let u = -w / 2 + 0.2; u < w / 2 - 0.1; u += 0.3) F(x + u, 0.86, 5.71, 0.1, 0.1, 0.1, [0xb56a6a, K.mustard, K.enamel][Math.round(u * 10 + 30) % 3]!, dgs('sphere'));
   }
   // Garage front: the lamp over the door, a hoop on the gable, the hose.
   F(13.5, 2.75, GS + 0.16, 0.5, 0.18, 0.2, K.mustard, { shape: 'round', ghost: true, glow: true });
   for (const x of [9.25, 17.75]) { F(x, 1.9, GS + 0.14, 0.16, 0.3, 0.1, K.ink, dg); F(x, 1.94, GS + 0.16, 0.1, 0.2, 0.1, K.linen, { detail: true, ghost: true, glow: true }); }
   A(13.6, top + 0.12, 6.56, 1.2, 0.8, 0.06, K.enamel, g); A(13.6, top + 0.28, 6.6, 0.5, 0.36, 0.02, C.tangerine, g); A(13.6, top + 0.31, 6.612, 0.42, 0.3, 0.02, K.enamel, g);
   A(13.6, top + 0.22, 6.86, 0.46, 0.04, 0.46, C.tangerine, gh('cyl')); A(13.6, top + 0.225, 6.86, 0.38, 0.04, 0.38, K.ink, gh('cyl')); A(13.6, top + 0.22, 6.62, 0.08, 0.04, 0.1, C.tangerine, g);
+  for (let i = 0; i < 5; i++) A(13.6 + Math.cos(i * 1.257) * 0.17, top - 0.08, 6.86 + Math.sin(i * 1.257) * 0.17, 0.015, 0.3, 0.015, K.enamel, g); // the net
   F(9.3, 0.5, GS + 0.17, 0.44, 0.44, 0.14, 0x5f7a5f, dgs('sphere')); F(9.3, 0.62, GS + 0.246, 0.2, 0.2, 0.012, K.ink, dgs('sphere')); A(9.55, 0, 6.3, 0.06, 0.06, 0.5, 0x5f7a5f, dg);
   // Driveway: concrete, joints, an oil stain, tyre marks, and hopscotch in three colours of chalk.
-  A(-0.5, 0, 10.15, 1.6, 0.06, 6.3, C.sidewalk, g); A(13.5, 0, 9.65, 7.4, 0.06, 7.3, C.concrete, g);
+  A(13.5, 0, 9.65, 7.4, 0.06, 7.3, C.concrete, g);
   for (const z of [8.4, 10.8]) A(13.5, 0.06, z, 7.4, 0.004, 0.05, K.slab, g);
   A(15.2, 0.061, 9.2, 1.1, 0.004, 0.8, K.slab, gh('cyl'));
   for (const x of [12.7, 14.3]) A(x, 0.0605, 9.9, 0.24, 0.003, 6.4, 0x9b999d, g);
@@ -940,35 +1102,64 @@ function outside({ F, A, mug, plant }: Kit): void {
     for (const dx of row) { A(10.9 + dx, 0.061, 6.6 + i * 0.44, 0.42, 0.003, 0.42, [K.rose, K.chalk, K.mint][i % 3]!, dg); A(10.9 + dx, 0.0625, 6.6 + i * 0.44, 0.34, 0.003, 0.34, C.concrete, dg); }
   });
   A(11.9, 0.061, 7.0, 0.5, 0.003, 0.5, K.hazard, dgs('cyl')); A(11.9, 0.0625, 7.0, 0.36, 0.003, 0.36, C.concrete, dgs('cyl')); // a chalk sun
-  // Flower beds along the porch: low enough to step over.
-  for (const [x, w] of [[-5.15, 6.3], [4.65, 7.3]] as const) {
-    A(x, 0, 7.4, w, 0.14, 0.6, 0x6b5442, { shape: 'round', ...dg });
-    for (let u = -w / 2 + 0.3; u < w / 2 - 0.2; u += 0.42) { const k = Math.round(u * 7 + 40); A(x + u, 0.1, 7.4 + ((k % 3) - 1) * 0.12, 0.22, 0.13, 0.22, k % 4 ? K.leafLight : K.leaf, dgs('sphere')); if (k % 2) A(x + u, 0.2, 7.4 + ((k % 3) - 1) * 0.12, 0.09, 0.05, 0.09, [K.rose, K.mustard, K.enamel][k % 3]!, dgs('sphere')); }
+  // Front path from the porch step to the street, clipped hedges under the porch rail, things left on the lawn.
+  A(2.5, 0, 8.4, 1.6, 0.06, 1.8, C.sidewalk, g); A(1.45, 0, 9.75, 3.7, 0.06, 1.3, C.sidewalk, g); A(0.4, 0, 11.9, 1.6, 0.06, 3.0, C.sidewalk, g);
+  for (const [x, z] of [[2.5, 8.0], [2.5, 8.9], [0.4, 11.0], [0.4, 12.0], [0.4, 13.0]] as const) A(x, 0.06, z, 1.6, 0.004, 0.04, K.slab, dg);
+  for (const [x, w] of [[-3.8, 9.4], [6.2, 4.2]] as const) {
+    A(x, 0, 7.55, w, 0.7, 0.6, C.hedge, dso('round'));
+    for (let u = -w / 2 + 0.4; u < w / 2 - 0.2; u += 0.7) { const kk = Math.round(u * 7 + 60); A(x + u, 0.66, 7.55 + ((kk % 3) - 1) * 0.14, 0.12, 0.1, 0.12, [K.rose, K.enamel, K.mustard][kk % 3]!, dgs('sphere')); }
   }
-  // Round the back: bins, the air conditioner, Forty's cart, and a patch of lawn that will not grow back.
-  A(3.2, 0, -6.5, 0.6, 1.0, 0.6, 0x4d6b5a, { shape: 'round', ...dt }); A(3.95, 0, -6.5, 0.6, 1.0, 0.6, K.slate, { shape: 'round', ...dt });
-  A(3.2, 1.0, -6.5, 0.66, 0.08, 0.66, 0x3f5a4a, dgs('round')); A(3.98, 1.0, -6.56, 0.66, 0.08, 0.66, 0x3f4e5e, dgs('round')); A(3.95, 1.0, -6.3, 0.3, 0.1, 0.2, K.enamel, dgs('round'));
-  A(6.5, 0, -6.46, 0.9, 0.7, 0.5, 0xb9bdc0, { shape: 'round', ...dt }); A(6.5, 0.14, -6.716, 0.44, 0.44, 0.012, K.ink, dgs('sphere')); A(6.9, 0.3, -6.2, 0.05, 0.05, 0.2, K.copper, dg);
-  A(-6.3, 0.14, -6.6, 0.8, 0.26, 0.45, C.red, { shape: 'round', ...dt });
-  for (const dx of [-0.26, 0.26]) for (const dz of [-0.25, 0.25]) A(-6.3 + dx, 0, -6.6 + dz, 0.2, 0.2, 0.05, K.ink, dgs('sphere'));
-  A(-5.75, 0.3, -6.6, 0.4, 0.04, 0.04, K.ink, dg); A(-6.3, 0.4, -6.6, 0.24, 0.24, 0.24, C.tangerine, dgs('sphere'));
-  A(-3.2, 0, -9.2, 2.6, 0.03, 2.2, 0x6b6a52, dgs('cyl')); A(-3.1, 0.005, -9.1, 1.5, 0.03, 1.3, 0x4a4a40, dgs('cyl')); A(-3.1, 0.01, -9.1, 0.4, 0.03, 0.34, 0x7d9a6a, dgs('cyl', true));
-  for (const [x, z] of [[0.5, -7.6], [0.7, -8.5], [0.4, -9.4]] as const) A(x, 0, z, 0.7, 0.04, 0.5, C.sidewalk, dgs('round')); // stepping stones to nowhere in particular
+  A(-3.2, 0, 9.6, 0.3, 0.3, 0.3, C.tangerine, dgs('sphere')); A(-5.5, 0, 9.2, 0.16, 0.2, 0.16, K.steel, dgs('cyl')); A(-5.5, 0.2, 9.2, 0.3, 0.04, 0.04, K.steel, dg); // a ball, the sprinkler
+  A(-1.6, 0, 8.6, 0.5, 0.12, 0.5, 0x5f7a5f, dgs('cyl')); A(-1.6, 0.012, 9.0, 0.05, 0.05, 0.6, 0x5f7a5f, dg); // hose, coiled
+  // Back garden: patio with a table under a parasol, the grill, the shed, a washing line, a vegetable bed, the bins.
+  A(-2, 0, -10.6, 13, 0.06, 3.6, K.stone, g);
+  for (let x = -7.5; x < 4.4; x += 1.2) A(x, 0.06, -10.6, 0.04, 0.004, 3.6, 0xb9b3a4, dg);
+  for (const z of [-11.5, -10.3, -9.4]) A(-2, 0.06, z, 13, 0.004, 0.04, 0xb9b3a4, dg);
+  A(-3.5, 0.68, -10.8, 1.3, 0.06, 1.3, K.enamel, dso('cyl')); A(-3.5, 0, -10.8, 0.12, 0.68, 0.12, K.steel, dgs('cyl')); A(-3.5, 0, -10.8, 0.5, 0.05, 0.5, K.steel, dgs('cyl'));
+  A(-3.5, 0.74, -10.8, 0.05, 1.5, 0.05, K.walnut, dgs('cyl')); A(-3.5, 2.15, -10.8, 2.6, 0.5, 2.6, K.rust, dso('cone')); A(-3.5, 2.12, -10.8, 2.64, 0.05, 2.64, K.linen, dgs('cyl'));
+  for (const [dx, dz] of [[-1.05, 0], [1.05, 0], [0, -1.05], [0, 1.05]] as const) {
+    A(-3.5 + dx, 0, -10.8 + dz, 0.5, 0.44, 0.5, K.enamel, dso('round'));
+    A(-3.5 + dx * 1.22, 0.44, -10.8 + dz * 1.22, dx ? 0.08 : 0.5, 0.46, dz ? 0.08 : 0.5, K.enamel, dso('round'));
+  }
+  A(-3.3, 0.74, -10.6, 0.1, 0.16, 0.1, K.leaf, dgs('cyl')); A(-3.75, 0.74, -10.95, 0.09, 0.1, 0.09, K.rust, dgs('cyl'));
+  A(1.6, 0, -11.7, 0.8, 0.86, 0.55, K.ink, dso('round')); A(1.6, 0.86, -11.7, 0.8, 0.34, 0.55, K.shade, dso('dome')); A(1.6, 1.0, -11.42, 0.3, 0.04, 0.04, K.steel, dg); A(2.2, 0.6, -11.7, 0.4, 0.04, 0.5, K.walnut, dg);
+  A(15.5, 0, -11.3, 3.6, 2.3, 2.8, 0x8c7a62); b.push({ x: 15.5, y: 2.3 + 0.55, z: -11.3, w: 4.1, h: 1.1, d: 3.3, color: K.shingle, shape: 'prismZ' });
+  for (let x = 13.9; x < 17.3; x += 0.4) A(x, 0, -9.892, 0.02, 2.3, 0.016, 0x75654f, dg);
+  A(15.0, 0, -9.885, 1.0, 1.95, 0.03, K.door, g); A(15.38, 0.95, -9.86, 0.06, 0.06, 0.04, K.mustard, dg); A(16.6, 1.1, -9.885, 0.8, 0.7, 0.03, K.trim, g); A(16.6, 1.15, -9.875, 0.68, 0.6, 0.03, K.glass, g);
+  A(13.55, 0, -10.6, 0.05, 1.6, 0.05, K.walnut, dgs('cyl')); A(13.55, 0, -10.6, 0.36, 0.05, 0.1, K.steel, dg); A(17.75, 0, -10.4, 0.7, 0.7, 0.7, C.rust, dso('cyl')); // a rake, the water butt
+  for (const x of [6.2, 10.8]) { A(x, 0, -12.6, 0.1, 2.0, 0.1, K.steel, dso('cyl')); A(x, 1.9, -12.6, 0.8, 0.05, 0.05, K.steel, dg); }
+  A(8.5, 1.92, -12.6, 4.6, 0.012, 0.012, K.linen, dg);
+  ([[7.0, K.rose, 0.5], [7.6, K.linen, 0.6], [8.3, K.navy, 0.44], [9.1, K.mustard, 0.56], [9.8, K.linen, 0.5]] as const).forEach(([x, c, h]) => A(x, 1.92 - h, -12.6, 0.4, h, 0.02, c, dg));
+  A(11.2, 0, -9.3, 2.6, 0.22, 1.3, 0x6b5442, dso('round'));
+  for (let i = 0; i < 10; i++) A(10.2 + (i % 5) * 0.5, 0.2, -9.6 + Math.floor(i / 5) * 0.6, 0.24, 0.16 + (i % 3) * 0.06, 0.24, i % 3 ? K.leafLight : K.leaf, dgs(i % 2 ? 'sphere' : 'cone'));
+  A(9.4, 0, -6.62, 0.6, 1.0, 0.6, 0x4d6b5a, dso('round')); A(10.15, 0, -6.62, 0.6, 1.0, 0.6, K.slate, dso('round'));
+  A(9.4, 1.0, -6.62, 0.66, 0.08, 0.66, 0x3f5a4a, dgs('round')); A(10.18, 1.0, -6.68, 0.66, 0.08, 0.66, 0x3f4e5e, dgs('round')); A(10.15, 1.0, -6.4, 0.3, 0.1, 0.2, K.enamel, dgs('round'));
+  A(13.0, 0, -6.5, 0.9, 0.7, 0.5, 0xb9bdc0, dso('round')); A(13.0, 0.14, -6.756, 0.44, 0.44, 0.012, K.ink, dgs('sphere'));
+  A(6.6, 0.14, -9.9, 0.8, 0.26, 0.45, C.red, dso('round'));
+  for (const dx of [-0.26, 0.26]) for (const dz of [-0.25, 0.25]) A(6.6 + dx, 0, -9.9 + dz, 0.2, 0.2, 0.05, K.ink, dgs('sphere'));
+  A(7.15, 0.3, -9.9, 0.4, 0.04, 0.04, K.ink, dg); A(6.6, 0.4, -9.9, 0.24, 0.24, 0.24, C.tangerine, dgs('sphere'));
+  A(16.5, 0, -7.6, 2.6, 0.03, 2.2, 0x6b6a52, dgs('cyl')); A(16.6, 0.005, -7.5, 1.5, 0.03, 1.3, 0x4a4a40, dgs('cyl')); A(16.6, 0.01, -7.5, 0.4, 0.03, 0.34, 0x7d9a6a, dgs('cyl', true)); // the patch of lawn that will not grow back
+  for (const [x, z] of [[5.6, -9.3], [8.0, -9.9], [10.3, -10.6], [12.4, -10.9]] as const) A(x, 0, z, 0.7, 0.04, 0.5, C.sidewalk, dgs('round')); // stepping stones to the shed
+  A(-7.2, 0, -12.4, 0.36, 2.2, 0.36, C.trunk, { shape: 'cyl' }); A(-7.2, 1.8, -12.4, 2.8, 2.4, 2.8, C.leaf, { shape: 'sphere' }); A(-6.6, 2.9, -12.0, 1.7, 1.6, 1.7, C.leafAlt, { shape: 'sphere' });
+  void dt;
 }
 
 /**
- * Mick's house: a single-storey family home (x -8.5..8.5) with an attached two-car garage lab (x 8.5..18.5).
- * Front: living room, entry hall, kitchen-diner. A hallway runs east-west behind them to the door into the garage.
- * Back: Forty's room, bathroom, back hall to the yard, Mick's room. Ceilings are 3.1 m and doorways 2.4 m: Mick is tall.
+ * The heroes' house: a two-storey family home (x -8.5..8.5, z -8.5..5.5) with an attached two-car garage lab (x 8.5..18.5).
+ * Ground floor: living room and entry hall (with the stairs) at the front; dining room, back hall with a bathroom, and kitchen behind;
+ * the kitchen opens into the garage and onto the back garden. Upper floor: a corridor and landing, four bedrooms (the teenager's,
+ * the kid's, the parents', the professor's), a bathroom with a laundry nook, and the den. Ceilings are 3.2 m and doorways 2.4 m.
  * Furniture and fittings are flagged `inside` (drawn only from nearby) and collide wherever a body could otherwise stand in them.
  */
 export function buildHouse(): Block[] {
   const b: Block[] = [];
-  const k = kit(b);
-  shell(k);
-  const rooms = b.length;
-  living(k); entry(k); kitchen(k); hallway(k); fortyRoom(k); bathroom(k); backHall(k); mickRoom(k); garage(k);
-  for (let i = rooms; i < b.length; i++) b[i]!.inside = true;
+  shell(b);
+  const start = b.length;
+  const k = kit(b), m = furniture(k);
+  living(k, m); entry(k, m); dining(k, m); hall(k, m); washroom(k, m); kitchen(k, m); garage(k); garageExtras(k);
+  const k2 = kit(b, U, 2024), m2 = furniture(k2);
+  landing(k2, m2); teenRoom(k2, m2); kidRoom(k2, m2); parentsRoom(k2, m2); bathroom(k2, m2); den(k2, m2); bramRoom(k2, m2);
+  for (let i = start; i < b.length; i++) b[i]!.inside = true;
   outside(k);
   return b;
 }

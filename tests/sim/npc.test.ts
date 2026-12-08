@@ -27,6 +27,16 @@ describe('hostile creatures', () => {
     }
   });
 
+  it('on a leash, only go for whoever comes near their home', () => {
+    const guard = createNpc('robot', 0, 0.2, 0, 0);
+    guard.leash = 6;
+    // Twelve metres off: in sight, but not on its patch.
+    expect(run(guard, 4, [{ x: 12, y: 0, z: 0 }]).hits).toBe(0);
+    expect(Math.hypot(guard.body.x, guard.body.z)).toBeLessThan(9);
+    // Four metres from home: fair game.
+    expect(run(guard, 5, [{ x: 4, y: 0, z: 0 }]).hits).toBeGreaterThanOrEqual(1);
+  });
+
   it('ignore a target far away or far overhead, and do nothing frozen', () => {
     const n = createNpc('robot', 0, 0.2, 0, 0);
     n.wait = 100;

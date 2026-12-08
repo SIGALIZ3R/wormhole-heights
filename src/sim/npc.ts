@@ -13,6 +13,8 @@ export interface Npc {
   facing: number;
   walkPhase: number;
   homeX: number; homeZ: number;
+  /** A hostile creature with a leash only goes for whoever comes within this many metres of its home (a guard, not a hunter). */
+  leash?: number;
   tx: number; tz: number;
   /** Seconds left standing around. */
   wait: number;
@@ -141,7 +143,7 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
     if (spec.hostile) {
       targets.forEach((t, i) => {
         const d = Math.hypot(t.x - b.x, t.z - b.z);
-        if (d < chaseD && Math.abs(t.y - b.y) < 6) { chase = i; chaseD = d; }
+        if (d < chaseD && Math.abs(t.y - b.y) < 6 && (n.leash === undefined || Math.hypot(t.x - n.homeX, t.z - n.homeZ) < n.leash)) { chase = i; chaseD = d; }
       });
     }
     if (chase >= 0) {
@@ -246,4 +248,139 @@ export function separate(body: Body, npcs: readonly Npc[], index: BlockIndex, gi
     }
   }
   return touched;
+}
+
+// --- Animals -------------------------------------------------------------------
+// Pets and wildlife are not Npcs (nobody shoots the ducks): whoever runs them keeps a position, a heading, a mode and a
+// stride phase, and render/props.ts (buildAnimal, animateAnimal) draws them. What follows is the part of that with no
+// drawing in it: what kinds there are, how big and fast they are, and the arithmetic of a leg.
+
+export type AnimalKind = 'dog' | 'cat' | 'squirrel' | 'rabbit' | 'pigeon' | 'duck' | 'snorf' | 'wobbit';
+/**
+ * What an animal is doing. 'rest' lets the animator pick for itself (sit, look about, scratch, sniff, lie down, peck),
+ * changing every few seconds; the others hold one behaviour. 'fly' and 'swim' only mean anything to birds.
+ */
+export type AnimalMode = 'rest' | 'stand' | 'walk' | 'run' | 'sit' | 'sniff' | 'scratch' | 'lie' | 'peck' | 'fly' | 'swim';
+
+export interface AnimalSpec {
+  /** Rough half-width and height, metres. */
+  r: number; h: number;
+  /** Speeds, metres a second. */
+  walk: number; run: number;
+  /** Ground covered by one full turn of the legs: [walking, running], metres. */
+  stride: [number, number];
+  /** How many looks buildAnimal has for it (breeds, plumage). */
+  variants: number;
+  /** Coats that suit it. */
+  coats: number[];
+  flies: boolean; swims: boolean;
+}
+
+export const ANIMAL_SPEC: Record<AnimalKind, AnimalSpec> = {
+  dog: { r: 0.28, h: 0.55, walk: 1.7, run: 5.4, stride: [0.72, 1.6], variants: 4, coats: [0xb98a5a, 0x6e4b2e, 0xf1e3c4, 0x3d3a40, 0xc9a36b, 0x8d8d92], flies: false, swims: false },
+  cat: { r: 0.2, h: 0.34, walk: 1.05, run: 6.2, stride: [0.5, 1.25], variants: 3, coats: [0x2c2b36, 0xe9a45c, 0xf3efe5, 0x8d8d92, 0xb9793f], flies: false, swims: false },
+  squirrel: { r: 0.12, h: 0.22, walk: 1.2, run: 4.5, stride: [0.3, 0.55], variants: 2, coats: [0xb5651d, 0x8a8f99, 0x6e4b2e], flies: false, swims: false },
+  rabbit: { r: 0.16, h: 0.3, walk: 1.0, run: 5.0, stride: [0.36, 0.8], variants: 2, coats: [0xb9a58a, 0xf3efe5, 0x8d8d92, 0x5b4a3f], flies: false, swims: false },
+  pigeon: { r: 0.1, h: 0.26, walk: 0.5, run: 1.2, stride: [0.15, 0.2], variants: 2, coats: [0x8d96a3, 0x767e8c, 0xa7aeb8, 0xd9d6cf, 0x6b6470], flies: true, swims: false },
+  duck: { r: 0.16, h: 0.38, walk: 0.6, run: 1.6, stride: [0.22, 0.3], variants: 3, coats: [0x9a8f84, 0xf4f0e6, 0x8a6a4a], flies: true, swims: true },
+  snorf: { r: 0.3, h: 0.55, walk: 1.3, run: 4.0, stride: [0.7, 1.3], variants: 2, coats: [0x6fc7b4, 0xe58fb4, 0xb7a0e8, 0xf1cf5e], flies: false, swims: false },
+  wobbit: { r: 0.2, h: 0.42, walk: 1.1, run: 3.5, stride: [0.4, 0.7], variants: 2, coats: [0xf08b4c, 0x9fd3ff, 0xb5e05c, 0xec80ae], flies: false, swims: false },
+};
+export const ANIMAL_KINDS = Object.keys(ANIMAL_SPEC) as AnimalKind[];
+
+/** Radians of stride phase per metre travelled: add `distance * animalPhaseRate(kind, running)` to the phase each step. */
+export function animalPhaseRate(kind: AnimalKind, running: boolean): number {
+  return (Math.PI * 2) / ANIMAL_SPEC[kind].stride[running ? 1 : 0];
+}
+
+/** One way of moving the legs. Quadruped legs are numbered front left, front right, hind left, hind right. */
+export interface GaitDef {
+  /** Where in the cycle (0..1) each leg lands. */
+  off: number[];
+  /** Share of the cycle a foot is on the ground. */
+  duty: number;
+  /** How high a foot is carried, as a share of the leg's length. */
+  lift: number;
+  /** Rise and fall of the body, as a share of leg length, and how many times a cycle. */
+  bob: number; beats: number;
+  /** Rocking of the body, radians: nose up as the hind legs push, down as the front ones land. */
+  pitch: number;
+  /** Height of the leap between push and landing, as a share of leg length. */
+  hop: number;
+}
+
+export const GAITS = {
+  /** Four beats, one foot at a time: hind left, front left, hind right, front right. */
+  walk: { off: [0.25, 0.75, 0, 0.5], duty: 0.64, lift: 0.2, bob: 0.02, beats: 2, pitch: 0, hop: 0 },
+  /** Two beats, diagonal pairs together. */
+  trot: { off: [0, 0.5, 0.5, 0], duty: 0.5, lift: 0.28, bob: 0.045, beats: 2, pitch: 0, hop: 0 },
+  /** Hind legs one after the other, then the front ones, then nothing on the ground at all. */
+  gallop: { off: [0.46, 0.56, 0, 0.1], duty: 0.3, lift: 0.42, bob: 0.06, beats: 1, pitch: 0.17, hop: 0.12 },
+  /** Both hind legs kick, both front legs catch: rabbits and squirrels. */
+  hop: { off: [0.5, 0.5, 0, 0], duty: 0.32, lift: 0.4, bob: 0, beats: 1, pitch: 0.22, hop: 0.55 },
+  /** Two legs, one at a time. */
+  strut: { off: [0, 0.5], duty: 0.6, lift: 0.3, bob: 0.03, beats: 2, pitch: 0, hop: 0 },
+  /** Two legs, both at once. */
+  bounce: { off: [0, 0], duty: 0.4, lift: 0.35, bob: 0, beats: 1, pitch: 0.1, hop: 0.7 },
+} satisfies Record<string, GaitDef>;
+
+const cyc01 = (x: number): number => x - Math.floor(x);
+const ease01 = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+
+export interface FootStep {
+  /** Along the stride: +0.5 where the foot lands, -0.5 where it leaves the ground. */
+  z: number;
+  /** 0 on the ground, up to 1 at the top of the swing. */
+  y: number;
+  /** True while the foot carries weight. */
+  down: boolean;
+}
+
+/** Where a foot is `p` of the way through its cycle (0 = landing): sliding back under the body, then lifted and swung through. */
+export function footCycle(p: number, duty: number, out: FootStep): FootStep {
+  const q = cyc01(p);
+  if (q < duty) { out.z = 0.5 - q / duty; out.y = 0; out.down = true; }
+  else { const u = (q - duty) / (1 - duty); out.z = -0.5 + ease01(u); out.y = Math.sin(Math.PI * u); out.down = false; }
+  return out;
+}
+
+/** How far the body is off the ground through a leaping gait, 0..1: up as the hind legs leave, down onto the front ones. */
+export function leapArc(p: number, duty: number): number {
+  const u = cyc01(p - duty * 0.5) / 0.5;
+  return u < 1 ? Math.sin(Math.PI * u) : 0;
+}
+
+export interface LimbAngles { hip: number; knee: number }
+
+/**
+ * Two-bone leg in the plane it swings in. The foot is `down` below and `ahead` in front of the hip; `a` and `b` are the
+ * upper and lower bone. `bend` +1 puts the middle joint forward (a knee), -1 backward (a hock). Angles are rotations
+ * about the sideways axis as the rigs use them: hip negative swings the leg forward, knee positive folds the lower bone
+ * back. A foot out of reach gets a straight leg pointing at it, so nothing ever comes apart.
+ */
+export function limbAngles(a: number, b: number, down: number, ahead: number, bend: number, out: LimbAngles): LimbAngles {
+  const d = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, Math.hypot(down, ahead)));
+  const inner = Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - d * d) / (2 * a * b))));
+  const lead = Math.acos(Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))));
+  out.hip = -(Math.atan2(ahead, down) + bend * lead);
+  out.knee = bend * (Math.PI - inner);
+  return out;
+}
+
+const dice = (n: number): number => cyc01(Math.sin(n * 127.1 + 31.7) * 43758.5453);
+
+/**
+ * What a resting animal does with itself at time `t`: a new idea every seven seconds or so, different for each `seed`.
+ * Never returns 'rest', 'walk', 'run', 'fly' or 'swim'.
+ */
+export function restMode(kind: AnimalKind, t: number, seed: number): AnimalMode {
+  const span = 7, at = t + seed * 3.1, slot = Math.floor(at / span), u = at - slot * span, r = dice(slot * 13.7 + seed * 5.3);
+  if (kind === 'pigeon' || kind === 'duck') return r < 0.55 ? 'peck' : r < 0.85 ? 'stand' : 'sit';
+  if (kind === 'wobbit') return r < 0.5 ? 'stand' : r < 0.8 ? 'sit' : 'sniff';
+  if (kind === 'squirrel' || kind === 'rabbit') return r < 0.5 ? 'sit' : r < 0.7 ? (u > 1.2 && u < 4.2 ? 'scratch' : 'sit') : r < 0.9 ? 'sniff' : 'stand';
+  if (r < 0.4) return 'sit';
+  if (r < 0.57) return u > 1.5 && u < 4.8 ? 'scratch' : 'sit';
+  if (r < 0.78) return u > 0.8 && u < 5.5 ? 'sniff' : 'stand';
+  if (r < 0.9) return 'stand';
+  return 'lie';
 }

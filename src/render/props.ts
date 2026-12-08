@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { NpcKind, NpcPose } from '../sim/npc';
+import { ANIMAL_SPEC, GAITS, footCycle, leapArc, limbAngles, restMode, type AnimalKind, type AnimalMode, type FootStep, type GaitDef, type LimbAngles, type NpcKind, type NpcPose } from '../sim/npc';
 import type { VehicleKind } from '../sim/vehicles';
 import { C } from '../world/palette';
 import { toonInstanced } from './toon';
@@ -455,16 +455,26 @@ function buildGlorp(k: Kit): void {
     k.add(sph(0.3), HIDE, [s * 0.24, 1.14, 1.48]);
     k.add(sph(0.14, 14, 10), GUM, [s * 0.5, 1.52, 1.05], { r: [0, 0, -s * 0.7], s: [0.35, 1.1, 0.8] }); // ears
     k.add(sph(0.045, 10, 8), C.black, [s * 0.11, 1.27, 1.95], { s: [1, 1.3, 0.5] });
-    k.tube([s * 0.2, 1.75, 1.25, s * 0.3, 2.0, 1.3, s * 0.38, 2.2, 1.38], 0.05, HIDE);
+  }
+  for (const s of [-1, 1]) {
+    k.on(k.joint('stalk', [s * 0.2, 1.72, 1.25]));
+    k.tube([s * 0.2, 1.7, 1.25, s * 0.3, 2.0, 1.3, s * 0.38, 2.2, 1.38], 0.05, HIDE);
     k.add(sph(0.16), C.white, [s * 0.4, 2.28, 1.4]);
     k.add(sph(0.065, 12, 8), C.black, [s * 0.42, 2.26, 1.54]);
     k.add(lid(0.172), HIDE, [s * 0.4, 2.28, 1.4], { r: [0.35, 0, -s * 0.2] });
   }
+  k.on();
   k.add(sph(0.3), GUM, [0, 1.2, 1.68], { s: [1.3, 0.8, 1] });
   k.tube([-0.3, 1.1, 1.62, 0, 1.0, 1.82, 0.3, 1.1, 1.62], 0.022, C.black);
   k.add(rbox(0.09, 0.1, 0.04, 0.015), C.white, [0.07, 0.97, 1.8]);
   for (let i = 0; i < 4; i++) k.add(sph(0.09 - i * 0.012, 10, 8), DARK, [0, 1.78 - i * 0.05, 1.0 - i * 0.07 + (i ? 0 : 0.02)]); // neck nubs
-  for (let i = 0; i < 7; i++) k.add(sph(0.2 - i * 0.022, 14, 10), i === 6 ? GUM : HIDE, [0, 1.2 + i * i * 0.028, -1.25 - i * 0.15 + i * i * 0.008], { s: i === 6 ? 1.9 : 1 }); // tail
+  let tj = 0;
+  for (let i = 0; i < 7; i++) {
+    const at: V3 = [0, 1.2 + i * i * 0.028, -1.25 - i * 0.15 + i * i * 0.008];
+    if (i === 1 || i === 3 || i === 5) tj = k.joint('tail', [0, at[1] - 0.05, at[2] + 0.08], tj);
+    k.on(tj).add(sph(0.2 - i * 0.022, 14, 10), i === 6 ? GUM : HIDE, at, { s: i === 6 ? 1.9 : 1 }); // tail
+  }
+  k.on();
   // Tack: blanket, saddle, girth, stirrups, saddlebag and bedroll.
   k.add(new THREE.SphereGeometry(0.925, 32, 10, 0, TAU, 0, 0.66), 0xe08a4a, [0, 1.05, -0.1], { s: [1, 0.8, 1.2] });
   k.add(sph(0.3), LEATHER, [0, 1.78, -0.15], { s: [1.3, 0.35, 2.2] });
@@ -480,16 +490,29 @@ function buildGlorp(k: Kit): void {
   k.add(rbox(0.17, 0.12, 0.42, 0.03), 0x6e452e, [-0.84, 1.4, -0.5], { r: [0, 0, -0.25] });
   k.add(cap(0.1, 0.55), 0x4f9c98, [0, 1.84, -1.0], { r: [0, 0, H] });
   for (const x of [-0.18, 0.18]) k.add(tor(0.105, 0.015).rotateY(H), LEATHER, [x, 1.84, -1.0]);
-  for (const s of [-1, 1]) for (const z of [0.8, 0, -0.8]) {
-    k.on(k.joint('leg', [s * 0.65, 0.75, z]), true);
-    k.add(sph(0.2, 16, 12), HIDE, [0, 0, 0], { s: [1, 1.2, 1.1] });
-    k.add(cap(0.135, 0.36), HIDE, [0, -0.32, 0]);
-    k.add(tor(0.13, 0.03).rotateX(H), DARK, [0, -0.5, 0]); // ankle wrinkle
-    k.add(sph(0.2, 16, 12), GUM, [0, -0.64, 0.05], { s: [1.1, 0.6, 1.3] });
-    for (const t of [-1, 0, 1]) k.add(sph(0.055, 10, 8), CREAM, [t * 0.11, -0.7, 0.27 - Math.abs(t) * 0.04]);
+  // Six legs, each with a hip buried in the flank, a knee and a flat pink foot. animateVehicle walks them.
+  const legs: LegPlan[] = [], a = 0.42, b = 0.38, ankle = 0.11;
+  for (const s of [1, -1]) for (const z of [0.8, 0, -0.8]) {
+    const x = s * 0.65, y = 0.78;
+    const up = k.joint('legU', [x, y, z]), low = k.joint('legL', [x, y - a, z], up), paw = k.joint('paw', [x, y - a - b, z], low);
+    k.on(up).add(sph(0.21, 16, 12), HIDE, [x, y, z], { s: [1, 1.2, 1.1] });
+    k.add(cyl(0.16, 0.14, a, 14), HIDE, [x, y - a / 2, z]);
+    k.add(sph(0.14, 14, 10), HIDE, [x, y - a, z]);
+    k.on(low).add(sph(0.138, 14, 10), HIDE, [x, y - a, z]);
+    k.add(cyl(0.136, 0.125, b, 14), HIDE, [x, y - a - b / 2, z]);
+    k.add(tor(0.125, 0.03).rotateX(H), DARK, [x, y - a - b + 0.07, z]); // ankle wrinkle
+    k.add(sph(0.125, 12, 8), HIDE, [x, y - a - b, z]);
+    k.on(paw).add(sph(0.2, 16, 12), GUM, [x, y - a - b - ankle + 0.12, z + 0.05], { s: [1.1, 0.6, 1.3] });
+    for (const t of [-1, 0, 1]) k.add(sph(0.055, 10, 8), CREAM, [x + t * 0.11, y - a - b - ankle + 0.06, z + 0.27 - Math.abs(t) * 0.04]);
+    legs.push({ up, low, paw, a, b, x, y, z, ankle, front: z >= 0, bend: z > 0.1 ? 1 : -1 });
   }
   k.on();
+  glorpLegs = legs;
 }
+let glorpLegs: LegPlan[] = [];
+/** A walking ride's legs and how far through their stride they are; found again by the rig's root. */
+interface Strider { legs: LegPlan[]; bones: Beast['legs']; body: THREE.Object3D; stalks: THREE.Object3D[]; tail: THREE.Object3D[]; phase: number; last: number; move: number }
+const striders = new WeakMap<THREE.Object3D, Strider>();
 
 /** The saucer: a squat home-built disc of mismatched panels with a bubble canopy, three odd feet and a strapped-on thruster. */
 function buildSaucer(k: Kit, hull: number, trim: number): void {
@@ -634,6 +657,7 @@ export function buildVehicle(kind: VehicleKind, paintName = 'default'): VehicleR
   });
   const root = new THREE.Group(), bones = spawn(m, root, paint);
   const rig: VehicleRig = { root, spin: tagged(m, bones, 'spin'), legs: tagged(m, bones, 'leg'), dangle: tagged(m, bones, 'dangle') };
+  if (kind === 'glorp') striders.set(root, { legs: glorpLegs, bones: glorpLegs.map((l) => ({ up: bones[l.up]!, low: bones[l.low]!, paw: bones[l.paw]! })), body: bones[0]!, stalks: tagged(m, bones, 'stalk'), tail: tagged(m, bones, 'tail'), phase: 0, last: -1, move: 0 });
   if (kind === 'saucer') {
     rig.beam = new THREE.Mesh(beamGeo, beamMat);
     rig.beam.userData.noInk = true;
@@ -644,10 +668,37 @@ export function buildVehicle(kind: VehicleKind, paintName = 'default'): VehicleR
 }
 
 /**
+ * Six legs in two tripods: front and rear of one side with the middle of the other. The stride lengthens with speed
+ * and above a trot the whole animal bounds. Legs reach for their footsteps, so the feet stay under it and on the ground.
+ */
+function stride(st: Strider, time: number, speed: number): void {
+  const dt = st.last < 0 ? 0 : Math.min(0.1, Math.max(0, time - st.last)), v = Math.abs(speed);
+  st.last = time;
+  const cycle = 1.5 + v * 0.3;
+  st.phase += (v * dt) / cycle;
+  st.move += (Math.min(1, v / 1.2) - st.move) * (dt > 0 ? Math.min(1, dt * 8) : 1);
+  const mv = st.move, cyc = fract(st.phase), fast = Math.min(1, Math.max(0, (v - 5) / 5)), duty = 0.58 - fast * 0.18, reach = 0.7;
+  const bob = Math.cos(TAU * 2 * cyc) * 0.025 * mv + Math.abs(Math.sin(TAU * cyc)) * 0.09 * fast * mv + Math.sin(time * 1.6) * 0.008 * (1 - mv), th = Math.sin(TAU * 2 * cyc + 1) * 0.02 * mv;
+  st.body.position.y = bob;
+  st.body.rotation.set(th, 0, Math.sin(TAU * cyc) * 0.03 * mv);
+  const stance = Math.min(duty * cycle, reach * 1.05), c = Math.cos(th), s = Math.sin(th);
+  st.legs.forEach((L, i) => {
+    const row = i % 3, side = i < 3 ? 0 : 1, hipY = bob + L.y * c - L.z * s, hipZ = L.y * s + L.z * c;
+    footCycle(cyc + ((row + side) % 2) * 0.5, duty, step);
+    // The body's own bob and tilt are already in the bones' parent: the leg is solved in the body's frame.
+    plant(st.bones[i]!, L, hipY, hipZ, L.ankle + step.y * (0.18 + fast * 0.14) * mv, L.z + step.z * stance * mv + (row === 0 ? 0.06 : row === 2 ? -0.06 : 0), th, 0, step.y * 0.5 * mv, 0);
+  });
+  st.stalks.forEach((o, i) => o.rotation.set(Math.sin(time * 0.9 + i * 2.1) * 0.12 - mv * 0.25 - fast * 0.3 + Math.sin(TAU * 2 * cyc + i) * 0.08 * mv, 0, Math.sin(time * 0.7 + i * 1.3) * 0.1));
+  st.tail.forEach((o, i) => o.rotation.set(Math.sin(TAU * 2 * cyc - i * 0.8) * 0.12 * mv - fast * 0.15, Math.sin(time * (2.2 + mv * 4) - i * 0.9) * (0.18 + mv * 0.12), 0));
+}
+
+/**
  * Optional life for a ride, once per drawn frame: loose bits (the broom's lantern and charms) swing with time and
  * trail back with speed. Wheels and legs stay the game's business.
  */
 export function animateVehicle(rig: VehicleRig, time: number, speed = 0): void {
+  const st = striders.get(rig.root);
+  if (st) stride(st, time, speed);
   rig.dangle?.forEach((d, i) => {
     const trail = Math.min(0.95, Math.abs(speed) * 0.04);
     d.rotation.x = trail + Math.sin(time * (2.6 + i * 0.7) + i * 2.1) * (0.1 + trail * 0.18);
@@ -1695,6 +1746,8 @@ interface Puppet {
   last: number;
   /** Angle of anything that whirs (saws, drills). */
   whir: number;
+  /** The walk phase last frame, and how much of a jog the walk has become (0..1), judged by how fast the phase runs. */
+  phase: number; jog: number;
 }
 const puppets = new WeakMap<THREE.Object3D, Puppet>();
 let born = 0;
@@ -1721,7 +1774,7 @@ export function buildNpc(kind: NpcKind, color: number, variant = 0): NpcRig {
   const j: Record<string, THREE.Object3D[]> = {};
   m.joints.forEach((jt, i) => (j[jt.tag] ??= []).push(bones[i]!));
   const gait: Puppet['gait'] = kind === 'slug' ? 'crawler' : kind === 'robot' ? 'machine' : j.spine ? 'biped' : 'gumdrop';
-  puppets.set(root, { gait, j, stance: m.stance ?? { hip: 0.8 }, seed: (born++ * 2.399) % 50, last: -1, whir: 0 });
+  puppets.set(root, { gait, j, stance: m.stance ?? { hip: 0.8 }, seed: (born++ * 2.399) % 50, last: -1, whir: 0, phase: 0, jog: 0 });
   const rig: NpcRig = { root, inner, legs: j.leg ?? [], tint: [mat], arms: j.arm ?? [], head: j.head?.[0] };
   // Models are built arms-down with whatever they carry laid out for the pose that holds it, so stand it up once now.
   animateNpc(rig, 'idle', 0, 0);
@@ -1750,30 +1803,33 @@ function size(o: THREE.Object3D | undefined, x: number, y: number, z: number, k:
 }
 
 /** Two-legged figures: townsfolk, wizards, the taller aliens. */
-function biped(p: Puppet, pose: NpcPose, phase: number, t: number, k: number): void {
+function biped(p: Puppet, pose: NpcPose, phase: number, t: number, k: number, jog: number): void {
   const st = p.stance, j = p.j, stride = st.stride ?? 1, stoop = st.stoop ?? 0, out = st.armOut ?? 0.1, bend = st.elbow ?? 0.15;
   const s = Math.sin(phase), c = Math.cos(phase), breath = Math.sin(t * 1.7);
-  let hipY = 0, lean = 0, sway = 0, spX = stoop, spY = 0, spZ = 0, hdX = -stoop * 0.7, hdY = 0, hdZ = 0, skirt = 0, skirtLen = 1, flap = Math.sin(t * 1.3) * 0.03, trail = 0;
+  let hipY = 0, lean = 0, sway = 0, hipTurn = 0, spX = stoop, spY = 0, spZ = 0, hdX = -stoop * 0.7, hdY = 0, hdZ = 0, skirt = 0, skirtLen = 1, flap = Math.sin(t * 1.3) * 0.03, trail = 0;
   const leg = [0, 0], legZ = [0, 0], knee = [0, 0], arm = [0, 0], armZ = [out, out], elb = [-bend * 0.35 - 0.1, -bend * 0.35 - 0.1], elbZ = [0, 0];
   // An arm that carries something keeps its angles and only sways.
   const held = (i: number, swing: number): void => { const h = st.hold?.[i]; if (h) { arm[i] = h[0] + swing * 0.25; elb[i] = h[1]; if (h[2] !== undefined) armZ[i] = h[2]; } };
   const free = st.hold?.[0] ? (st.hold?.[1] ? -1 : 1) : 0;
   const look = (): void => { hdY = Math.sin(t * 0.53) * 0.32 + Math.sin(t * 0.21 + 1.3) * 0.22; hdX += Math.sin(t * 0.37 + 2) * 0.05; };
   if (pose === 'walk' || pose === 'panic') {
-    const run = pose === 'panic', a = (run ? 0.95 : 0.6) * stride;
-    leg[0] = s * a; leg[1] = -s * a;
-    knee[0] = Math.max(0, -c) * (run ? 1.5 : 0.95) * stride; knee[1] = Math.max(0, c) * (run ? 1.5 : 0.95) * stride;
-    hipY = -Math.abs(s) * 0.035 * stride * st.hip;
-    spY = s * 0.1; sway = c * 0.025;
+    // A hurried walk turns into a jog: longer stride, knees up, a bounce, elbows bent and pumping.
+    const run = pose === 'panic', a = (run ? 0.95 : 0.6 + jog * 0.28) * stride, lift = run ? 1.5 : 0.95 + jog * 0.6;
+    leg[0] = s * a - jog * 0.12; leg[1] = -s * a - jog * 0.12;
+    knee[0] = (Math.max(0, -c) * lift + jog * 0.2) * stride; knee[1] = (Math.max(0, c) * lift + jog * 0.2) * stride;
+    hipY = (-Math.abs(s) * 0.035 + jog * 0.03 * Math.cos(phase * 2)) * stride * st.hip;
+    hipTurn = -s * 0.07 * stride;
+    spY = s * 0.1 - hipTurn; sway = c * 0.025;
     flap = Math.sin(phase * 2) * (run ? 0.45 : 0.22);
     skirt = Math.sin(phase * 2 + 1) * 0.04;
     if (run) {
       lean = 0.16; hdX -= 0.3;
       for (const i of [0, 1]) { arm[i] = -2.75 + Math.sin(t * 13 + i * 2.2) * 0.3; armZ[i] = 0.3 + Math.sin(t * 11 + i) * 0.18; elb[i] = -0.3 + Math.sin(t * 15 + i * 1.3) * 0.25; }
     } else {
-      arm[0] = -s * 0.5 * stride; arm[1] = s * 0.5 * stride;
-      elb[0] = -bend - 0.2 - Math.max(0, s) * 0.3; elb[1] = -bend - 0.2 - Math.max(0, -s) * 0.3;
-      spX += 0.03; hdY = -spY * 0.6;
+      const pump = 0.5 + jog * 0.35, fold = bend + 0.2 + jog * Math.max(0, 1.35 - bend);
+      arm[0] = -s * pump * stride; arm[1] = s * pump * stride;
+      elb[0] = -fold - Math.max(0, s) * 0.3; elb[1] = -fold - Math.max(0, -s) * 0.3;
+      lean = jog * 0.1; spX += 0.03 + jog * 0.07; hdX -= jog * 0.12; hdY = -s * 0.06;
       held(0, arm[0]); held(1, arm[1]);
     }
   } else if (pose === 'sit') {
@@ -1800,7 +1856,10 @@ function biped(p: Puppet, pose: NpcPose, phase: number, t: number, k: number): v
     skirt = -0.75 + Math.sin(t * 9) * 0.05; skirtLen = 0.6; flap = 0; trail = 0.9 + Math.sin(t * 8) * 0.12;
   } else {
     // idle, talk, wave: standing, breathing, shifting weight.
-    spX += breath * 0.012; sway = Math.sin(t * 0.31) * 0.03; spZ = -sway;
+    // The weight drifts from one foot to the other and the knee of the idle leg goes soft.
+    const drift = Math.sin(t * 0.31);
+    spX += breath * 0.012; sway = drift * 0.03; spZ = -sway;
+    knee[0] = Math.max(0, drift) * 0.16; knee[1] = Math.max(0, -drift) * 0.16; leg[0] = -knee[0] * 0.55; leg[1] = -knee[1] * 0.55;
     armZ[0] += breath * 0.012; armZ[1] += breath * 0.012;
     held(0, 0); held(1, 0);
     if (pose === 'talk') {
@@ -1812,7 +1871,7 @@ function biped(p: Puppet, pose: NpcPose, phase: number, t: number, k: number): v
     } else look();
   }
   shift(j.hips?.[0], 0, hipY, 0, k);
-  turn(j.hips?.[0], lean, 0, sway, k);
+  turn(j.hips?.[0], lean, hipTurn, sway, k);
   turn(j.spine?.[0], spX, spY, spZ, k);
   turn(j.head?.[0], hdX, hdY, hdZ, k);
   for (const i of [0, 1]) {
@@ -1965,10 +2024,545 @@ export function animateNpc(rig: NpcRig, pose: NpcPose, phase: number, time: numb
   }
   const dt = time - p.last, fresh = p.last < 0 || dt <= 0 || dt > 0.4, k = fresh ? 1 : Math.min(1, dt * 14), t = time + p.seed;
   p.last = time;
-  if (p.gait === 'biped') biped(p, pose, phase, t, k);
+  // The game says 'walk' for a stroll and for a jog alike; the legs can tell by how fast the phase is turning over.
+  const cadence = fresh ? 0 : (phase - p.phase) / dt;
+  p.phase = phase;
+  p.jog += (Math.min(1, Math.max(0, (cadence - 6.2) / 2.2)) - p.jog) * (fresh ? 0 : Math.min(1, dt * 5));
+  if (p.gait === 'biped') biped(p, pose, phase, t, k, pose === 'walk' ? p.jog : 0);
   else if (p.gait === 'gumdrop') gumdrop(p, pose, phase, t, k);
   else if (p.gait === 'machine') machine(p, pose, phase, t, k, fresh ? 0 : dt);
   else crawler(p, pose, phase, t, k);
+}
+
+// --- Animals -------------------------------------------------------------------
+// Pets and wildlife: one skinned mesh each, like the townsfolk, standing on legs with real joints. Every leg is posed
+// by reaching for a footstep on the ground from a hip that sits inside the body, so a leg cannot come away from it.
+
+const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
+const fract = (x: number): number => x - Math.floor(x);
+const PINK = 0xe9a0a8, NOSE = 0x2b2430;
+
+/** One leg as built: joint numbers, bone lengths, where the hip is in model space, how high the ankle rides over the sole. */
+interface LegPlan { up: number; low: number; paw: number; a: number; b: number; x: number; y: number; z: number; ankle: number; front: boolean; bend: number }
+/** What the animator needs to know about a built animal. */
+interface Anatomy {
+  form: 'quad' | 'bird';
+  /** The body joint's place in model space (y, z). */
+  py: number; pz: number;
+  legs: LegPlan[];
+  walk: GaitDef; run: GaitDef;
+  /** Quadrupeds: shoulder and hip joint heights standing, sitting and lying, and half the distance between them. */
+  sy: number; hy: number; zl: number; sitS: number; sitH: number; lieS: number; lieH: number;
+  /** Sits up on its haunches with its front paws at its mouth. */
+  upright: boolean;
+  tail: 'wag' | 'swish' | 'bush' | 'bob' | 'curl' | 'fan';
+  ear: 'flop' | 'prick' | 'long' | 'round' | 'none';
+  /** Birds: side-to-side roll of the walk, how far the body sinks to float, whether the head pumps as it walks. */
+  waddle: number; float: number; pump: number;
+}
+
+interface Tail { style: Anatomy['tail']; /** [up, back] steps from the root for each of three bones. */ run: number[]; r: number[]; col?: number; tip?: number }
+interface QuadSpec {
+  /** Shoulder and hip joint heights, half the distance between them. */
+  ys: number; yh: number; zl: number;
+  /** Chest and rump radius, sideways squash, how much the waist tucks in (1 none). */
+  cr: number; rr: number; wide?: number; waist?: number;
+  /** Leg and paw radius; hind bone length when the hind legs are folded haunches; thigh thickness. */
+  lr: number; paw: number; hind?: number; thigh?: number;
+  /** Neck: length, lean forward from upright (radians), radius. */
+  neck: [number, number, number];
+  /** Head radius and stretch. */
+  head: number; skull?: V3;
+  /** Snout: length, radius, how far below the middle of the head. */
+  snout: [number, number, number];
+  ear: Anatomy['ear']; earSize: number;
+  /** Eye radius and spacing as shares of the head radius; lid droop. */
+  eye: number; gap?: number; lid?: number;
+  tail: Tail;
+  /** Fixed colours over the tinted coat: chest and belly, lower legs, muzzle, ears. Left out, the part takes the coat. */
+  bib?: number; sock?: number; muzzle?: number; earCol?: number;
+  /** Shade of the coat itself (W plain). */
+  shade?: number;
+  /** A mouth that opens, with a tongue in it. */
+  jaw?: boolean;
+  whiskers?: boolean;
+  upright?: boolean;
+  walk: GaitDef; run: GaitDef;
+  extra?: (k: Kit, at: { body: number; neck: number; head: number; hc: V3; hr: number; coat: number }) => void;
+}
+
+/** A four-legged animal, nose toward +z, standing on y = 0. */
+function quadruped(k: Kit, q: QuadSpec): Anatomy {
+  const { ys, yh, zl, cr, rr, lr } = q, wide = q.wide ?? 0.9, coat = q.shade ?? W, T = { tint: true } as const;
+  const ankle = q.paw * 0.62, py = (ys + yh) / 2, body = k.joint('body', [0, py, 0]);
+  const cy = ys + cr * 0.3, cz = zl - cr * 0.12, ry = yh + rr * 0.3, rz = -zl + rr * 0.12;
+  k.on(body);
+  k.add(sph(cr, 22, 14), coat, [0, cy, cz], { s: [wide, 1, 1.05], tint: true });
+  k.add(sph(rr, 22, 14), coat, [0, ry, rz], { s: [wide, 1, 1.05], tint: true });
+  k.add(horn([0, ry, rz, rr * 0.98, 0, (cy + ry) / 2, (cz + rz) / 2, ((cr + rr) / 2) * (q.waist ?? 0.94), 0, cy, cz, cr * 0.98], 16), coat, O, { s: [wide, 1, 1], tint: true });
+  if (q.bib !== undefined) k.add(sph(cr * 0.8, 16, 10), q.bib, [0, cy - cr * 0.2, cz + cr * 0.26], { s: [wide * 0.85, 0.95, 0.9] });
+
+  const legs: LegPlan[] = [];
+  for (const front of [true, false]) for (const s of [1, -1]) {
+    const y = front ? ys : yh, z = front ? zl : -zl, x = s * (front ? cr : rr) * wide * 0.6;
+    const bone = !front && q.hind ? q.hind : (y - ankle) / 1.88, fat = front ? 1 : q.thigh ?? 1.45;
+    const up = k.joint('legU', [x, y, z], body), low = k.joint('legL', [x, y - bone, z], up), paw = k.joint('paw', [x, y - bone * 2, z], low);
+    // Shoulder or haunch: a ball round the pivot, most of it inside the trunk, so the joint never shows a gap.
+    k.on(up).add(sph(lr * 1.4 * fat, 14, 10), coat, [x, y - lr * 0.3 * fat, z], { s: [0.8, 1.2, 1.1], tint: true });
+    k.add(cyl(lr * 1.12 * (front ? 1 : 1.2), lr, bone, 12), coat, [x, y - bone / 2, z], T);
+    k.add(sph(lr, 12, 8), coat, [x, y - bone, z], T);
+    const lowCol = q.sock ?? coat, lowT = q.sock === undefined;
+    k.on(low).add(sph(lr * 0.98, 12, 8), coat, [x, y - bone, z], T);
+    k.add(cyl(lr * 0.97, lr * 0.8, bone, 12), lowCol, [x, y - bone * 1.5, z], { tint: lowT });
+    k.add(sph(lr * 0.8, 10, 8), lowCol, [x, y - bone * 2, z], { tint: lowT });
+    k.on(paw).add(sph(q.paw, 14, 10), lowCol, [x, y - bone * 2, z + q.paw * 0.34], { s: [1, 0.62, 1.38], tint: lowT });
+    for (const t of [-1, 0, 1]) k.add(sph(q.paw * 0.36, 8, 6), lowCol, [x + t * q.paw * 0.55, y - bone * 2 - ankle * 0.35, z + q.paw * (1.4 - Math.abs(t) * 0.22)], { tint: lowT });
+    legs.push({ up, low, paw, a: bone, b: bone, x, y, z, ankle, front, bend: front || q.hind ? 1 : -1 });
+  }
+
+  const [nl, lean, nr] = q.neck, n0: V3 = [0, ys + cr * 0.5, zl + cr * 0.15], n1: V3 = [0, n0[1] + Math.cos(lean) * nl, n0[2] + Math.sin(lean) * nl];
+  const neck = k.joint('neck', n0, body), head = k.joint('head', n1, neck), hr = q.head, sk = q.skull ?? [1, 0.94, 1];
+  const hc: V3 = [0, n1[1] + hr * 0.3, n1[2] + hr * 0.25];
+  k.on(neck).add(horn([0, n0[1] - cr * 0.35, n0[2] - cr * 0.3, nr * 1.3, n0[0], n0[1], n0[2], nr * 1.18, n1[0], n1[1], n1[2], nr], 12), coat, O, T);
+  k.on(head).add(sph(hr, 24, 16), coat, hc, { s: sk, tint: true });
+  const [sl, sr, drop] = q.snout, sz = hc[2] + hr * sk[2] * 0.62 + sl / 2, sy = hc[1] - hr * drop, long = (sl / 2 + sr * 0.6) / sr, tip = sz + sr * long;
+  k.add(sph(sr, 16, 12), q.muzzle ?? coat, [0, sy, sz], { s: [1, 0.86, long], tint: q.muzzle === undefined });
+  k.add(sph(sr * 0.36, 10, 8), NOSE, [0, sy + sr * 0.3, tip - sr * 0.14], { s: [1.2, 0.85, 0.8] });
+  if (q.jaw) {
+    k.on(k.joint('jaw', [0, sy - sr * 0.35, hc[2] + hr * 0.4], head));
+    k.add(sph(sr * 0.8, 14, 8), q.muzzle ?? coat, [0, sy - sr * 0.5, sz - sl * 0.1], { s: [0.9, 0.42, long * 0.86], tint: q.muzzle === undefined });
+    k.add(sph(sr * 0.5, 10, 6), 0xe0707e, [0, sy - sr * 0.34, sz + sl * 0.12], { s: [0.8, 0.25, long * 0.8] });
+    k.on(head);
+  } else k.add(cap(sr * 0.05, sr * 0.7), NOSE, [0, sy - sr * 0.42, tip - sr * 0.5], { r: [0, 0, H] });
+  if (q.whiskers) for (const s of [-1, 1]) for (const a of [-0.25, 0.2]) k.add(bar([s * sr * 0.6, sy, tip - sr * 0.5], [s * (sr * 0.6 + hr * 0.9), sy + a * hr, tip - sr * 0.9], 0.004), C.white);
+  if (q.eye > 0) for (const s of [-1, 1]) eyeball(k, [s * hr * (q.gap ?? 0.42), hc[1] + hr * 0.2, hc[2] + hr * sk[2] * 0.7], hr * q.eye, shade(coat, 0.86), q.lid ?? 0.3, 0, 0.46);
+  const es = q.earSize, inner = q.earCol ?? PINK;
+  if (q.ear !== 'none') for (const s of [-1, 1]) {
+    const e: V3 = q.ear === 'flop' ? [s * hr * sk[0] * 0.78, hc[1] + hr * 0.5, hc[2] - hr * 0.1] : [s * hr * sk[0] * 0.55, hc[1] + hr * sk[1] * 0.72, hc[2] - hr * 0.12];
+    k.on(k.joint('ear', e, head));
+    if (q.ear === 'flop') k.add(sph(es, 14, 10), q.earCol ?? shade(coat, 0.72), [e[0] + s * es * 0.22, e[1] - es * 0.72, e[2]], { s: [0.34, 1, 0.72], r: [0, 0, s * 0.22], tint: q.earCol === undefined });
+    else if (q.ear === 'prick') { k.add(cone(es * 0.55, es * 1.25, 8), coat, [e[0], e[1] + es * 0.45, e[2]], { s: [1, 1, 0.5], r: [0, 0, -s * 0.2], tint: true }); k.add(cone(es * 0.36, es * 0.9, 6), inner, [e[0], e[1] + es * 0.36, e[2] + es * 0.14], { s: [1, 1, 0.3], r: [0, 0, -s * 0.2] }); }
+    else if (q.ear === 'long') { k.add(sph(es * 0.5, 12, 10), coat, [e[0] + s * es * 0.08, e[1] + es * 0.8, e[2] - es * 0.1], { s: [0.5, 1.9, 0.3], r: [-0.18, 0, -s * 0.12], tint: true }); k.add(sph(es * 0.34, 10, 8), inner, [e[0] + s * es * 0.08, e[1] + es * 0.8, e[2] - es * 0.04], { s: [0.45, 1.9, 0.2], r: [-0.18, 0, -s * 0.12] }); }
+    else { k.add(sph(es * 0.6, 12, 8), coat, [e[0], e[1] + es * 0.3, e[2]], { s: [1, 1, 0.45], tint: true }); k.add(sph(es * 0.38, 10, 6), inner, [e[0], e[1] + es * 0.3, e[2] + es * 0.14], { s: [1, 1, 0.3] }); }
+  }
+  // Tail: three bones from the top of the rump, each carrying a length of it.
+  const tl = q.tail, pts: V3[] = [[0, yh + rr * 0.62, -zl - rr * 0.5]];
+  for (let i = 0; i < 3; i++) pts.push([0, pts[i]![1] + tl.run[i * 2]!, pts[i]![2] - tl.run[i * 2 + 1]!]);
+  let tj = body;
+  for (let i = 0; i < 3; i++) {
+    const a = pts[i]!, b = pts[i + 1]!, col = i === 2 && tl.tip !== undefined ? tl.tip : tl.col ?? coat, tt = !(i === 2 && tl.tip !== undefined) && tl.col === undefined;
+    tj = k.joint('tail', a, tj);
+    k.on(tj).add(sph(tl.r[i]!, 12, 8), col, a, { tint: tt });
+    k.add(horn([a[0], a[1], a[2], tl.r[i]!, b[0], b[1], b[2], tl.r[i + 1]!], 10), col, O, { tint: tt });
+    if (i === 2) k.add(sph(tl.r[3]!, 12, 8), col, b, { tint: tt });
+  }
+  q.extra?.(k, { body, neck, head, hc, hr, coat });
+  k.on();
+  const span = Math.hypot(ys - yh, 2 * zl), reach = legs[2]!.a * 2;
+  return {
+    form: 'quad', py, pz: 0, legs, walk: q.walk, run: q.run, sy: ys, hy: yh, zl,
+    sitH: Math.min(yh, rr * 0.78), sitS: q.upright ? Math.min(yh, rr * 0.78) + span * 0.8 : Math.max(ys * 0.98, rr * 0.78 + span * 0.42),
+    lieS: cr * 0.78, lieH: Math.min(yh, rr * 0.74 + reach * 0), upright: !!q.upright, tail: tl.style, ear: q.ear, waddle: 0, float: 0, pump: 0,
+  };
+}
+
+interface FowlSpec {
+  /** Height of the middle of the body, its radius and stretch. */
+  by: number; br: number; s: V3;
+  /** Legs: how far apart, bone radius, toe length, colour; webbed feet. */
+  legX: number; lr: number; toe: number; legCol: number; web?: boolean;
+  /** Neck: length, lean, radius. */
+  neck: [number, number, number];
+  head: number; headCol?: number;
+  /** Beak: length, radius, flatness, colour. */
+  beak: [number, number, number, number];
+  /** Wings: span of one, chord, shade. */
+  wing: [number, number, number];
+  tailLen: number;
+  eye: number; cyclops?: boolean;
+  breast?: number; band?: number;
+  walk: GaitDef; run: GaitDef;
+  waddle?: number; float?: number; pump?: number;
+  extra?: (k: Kit, at: { body: number; head: number; hc: V3 }) => void;
+}
+
+/** A two-legged bird (or something shaped like one), beak toward +z. Wings are built spread; the animator folds them. */
+function fowl(k: Kit, f: FowlSpec): Anatomy {
+  const { by, br, s } = f, T = { tint: true } as const, body = k.joint('body', [0, by, 0]);
+  k.on(body).add(sph(br, 22, 16), W, [0, by, 0], { s, r: [-0.16, 0, 0], tint: true });
+  if (f.breast !== undefined) k.add(sph(br * 0.82, 16, 12), f.breast, [0, by - br * 0.05, br * s[2] * 0.3], { s: [s[0] * 0.9, s[1] * 0.92, s[2] * 0.72], r: [-0.16, 0, 0] });
+  const legs: LegPlan[] = [], hipY = by - br * s[1] * 0.45, ankle = f.lr * 1.1, a = (hipY - ankle) * 0.46, b = (hipY - ankle) * 0.7;
+  for (const sd of [1, -1]) {
+    const x = sd * f.legX, z = -br * 0.08;
+    const up = k.joint('legU', [x, hipY, z], body), low = k.joint('legL', [x, hipY - a, z], up), paw = k.joint('paw', [x, hipY - a - b, z], low);
+    k.on(up).add(sph(f.lr * 2.6, 10, 8), W, [x, hipY - a * 0.3, z], { s: [0.9, 1.3, 1], tint: true }); // feathered thigh
+    k.add(cyl(f.lr * 1.8, f.lr * 1.1, a, 8), W, [x, hipY - a / 2, z], T);
+    k.on(low).add(cyl(f.lr, f.lr * 0.9, b, 8), f.legCol, [x, hipY - a - b / 2, z]);
+    k.add(sph(f.lr * 1.15, 8, 6), f.legCol, [x, hipY - a, z]);
+    k.on(paw).add(sph(f.lr * 1.2, 8, 6), f.legCol, [x, hipY - a - b, z]);
+    const fy = hipY - a - b - ankle + f.lr * 0.55;
+    if (f.web) k.add(sph(f.toe * 0.62, 10, 6), f.legCol, [x, fy, z + f.toe * 0.5], { s: [1.15, 0.16, 1.2] });
+    else for (const t of [-1, 0, 1]) k.add(cap(f.lr * 0.62, f.toe), f.legCol, [x + t * f.toe * 0.32, fy, z + f.toe * (0.5 - Math.abs(t) * 0.08)], { r: [H, 0, -t * 0.55] });
+    if (!f.web) k.add(cap(f.lr * 0.55, f.toe * 0.45), f.legCol, [x, fy, z - f.toe * 0.25], { r: [H, 0, 0] });
+    legs.push({ up, low, paw, a, b, x, y: hipY, z, ankle, front: false, bend: -1 });
+  }
+  const [nl, lean, nr] = f.neck, n0: V3 = [0, by + br * s[1] * 0.45, br * s[2] * 0.55], n1: V3 = [0, n0[1] + Math.cos(lean) * nl, n0[2] + Math.sin(lean) * nl];
+  const neck = k.joint('neck', n0, body), head = k.joint('head', n1, neck), hr = f.head, hc: V3 = [0, n1[1] + hr * 0.35, n1[2] + hr * 0.15];
+  k.on(neck).add(horn([0, n0[1] - br * 0.3, n0[2] - br * 0.25, nr * 1.5, n0[0], n0[1], n0[2], nr * 1.25, n1[0], n1[1], n1[2], nr], 12), f.band ?? W, O, { tint: f.band === undefined });
+  k.on(head).add(sph(hr, 18, 12), f.headCol ?? W, hc, { tint: f.headCol === undefined });
+  const [bl, bk, flat, bc] = f.beak;
+  if (flat < 0.7) k.add(sph(bk, 12, 8), bc, [0, hc[1] - hr * (f.cyclops ? 0.5 : 0.15), hc[2] + hr * 0.75 + bl * 0.4], { s: [1.15, flat, (bl * 0.62) / bk] });
+  else k.add(cone(bk, bl, 8).rotateX(H), bc, [0, hc[1] - hr * (f.cyclops ? 0.5 : 0.12), hc[2] + hr * 0.82 + bl * 0.42], { s: [1, flat, 1] });
+  if (f.cyclops) eyeball(k, [0, hc[1] + hr * 0.28, hc[2] + hr * 0.6], hr * f.eye, 0xd0d0d0, 0.25, 0, 0.5);
+  else for (const sd of [-1, 1]) { k.add(sph(hr * f.eye, 10, 8), C.black, [sd * hr * 0.72, hc[1] + hr * 0.14, hc[2] + hr * 0.42]); k.add(sph(hr * f.eye * 0.38, 6, 5), C.white, [sd * hr * 0.83, hc[1] + hr * 0.2, hc[2] + hr * 0.5]); }
+  const [span, chord, wshade] = f.wing;
+  for (const sd of [1, -1]) {
+    const w0: V3 = [sd * br * s[0] * 0.72, by + br * s[1] * 0.3, br * s[2] * 0.25], r = chord / 2;
+    const wing = k.joint('wing', w0, body);
+    k.on(wing).add(sph(r, 14, 8), wshade, [w0[0] + sd * span * 0.27, w0[1], w0[2] - r * 0.15], { s: [(span * 0.33) / r, 0.2, 1], tint: true });
+    k.on(k.joint('wingtip', [w0[0] + sd * span * 0.5, w0[1], w0[2]], wing));
+    k.add(sph(r, 14, 8), shade(wshade, 0.8), [w0[0] + sd * span * 0.72, w0[1], w0[2] - r * 0.4], { s: [(span * 0.33) / r, 0.14, 0.8], tint: true });
+  }
+  const t0: V3 = [0, by + br * s[1] * 0.1, -br * s[2] * 0.8];
+  k.on(k.joint('tail', t0, body)).add(sph(br * 0.55, 12, 8), shade(wshade, 0.85), [0, t0[1] + f.tailLen * 0.12, t0[2] - f.tailLen * 0.5], { s: [0.9, 0.16, f.tailLen / (br * 0.55)], r: [0.22, 0, 0], tint: true });
+  f.extra?.(k, { body, head, hc });
+  k.on();
+  return { form: 'bird', py: by, pz: 0, legs, walk: f.walk, run: f.run, sy: by, hy: by, zl: 0, sitS: 0, sitH: 0, lieS: 0, lieH: 0, upright: false, tail: 'fan', ear: 'none', waddle: f.waddle ?? 0, float: f.float ?? 0, pump: f.pump ?? 0 };
+}
+
+const WHIP: Tail = { style: 'wag', run: [0.05, 0.07, 0.06, 0.06, 0.06, 0.04], r: [0.026, 0.022, 0.017, 0.011] };
+
+/** Dogs: a scruffy mutt, a sausage dog, a great shaggy thing that cannot see where it is going, and a small round one that snores. */
+const DOGS: ((k: Kit) => Anatomy)[] = [
+  (k) => quadruped(k, {
+    ys: 0.33, yh: 0.32, zl: 0.17, cr: 0.105, rr: 0.09, lr: 0.03, paw: 0.04, neck: [0.13, 0.72, 0.058], head: 0.092, snout: [0.1, 0.05, 0.28],
+    ear: 'flop', earSize: 0.085, eye: 0.3, tail: WHIP, bib: CREAM, sock: CREAM, muzzle: CREAM, jaw: true, walk: GAITS.trot, run: GAITS.gallop,
+    extra: (kk, at) => { kk.on(at.head).add(sph(at.hr * 0.5, 12, 8), 0x9a9a9a, [-at.hr * 0.42, at.hc[1] + at.hr * 0.28, at.hc[2] + at.hr * 0.5], { s: [1, 1, 0.75], tint: true }); kk.on(at.body).add(sph(0.075, 14, 8), 0x9a9a9a, [0.02, 0.4, -0.06], { s: [1.1, 0.6, 1.3], tint: true }); },
+  }),
+  (k) => quadruped(k, {
+    ys: 0.17, yh: 0.165, zl: 0.24, cr: 0.092, rr: 0.085, wide: 0.92, waist: 1, lr: 0.027, paw: 0.036, neck: [0.1, 0.6, 0.055], head: 0.082, skull: [0.95, 0.9, 1.05], snout: [0.13, 0.04, 0.22],
+    ear: 'flop', earSize: 0.1, eye: 0.28, tail: { ...WHIP, run: [0.03, 0.08, 0.04, 0.07, 0.05, 0.05] }, jaw: true, walk: GAITS.trot, run: GAITS.gallop,
+    extra: (kk, at) => { kk.on(at.neck).add(tor(0.058, 0.012).rotateX(H), C.red, [0, 0.268, 0.288], { r: [0.6, 0, 0] }); },
+  }),
+  (k) => quadruped(k, {
+    ys: 0.46, yh: 0.45, zl: 0.24, cr: 0.17, rr: 0.16, wide: 0.95, waist: 1.04, lr: 0.05, paw: 0.062, thigh: 1.3, neck: [0.13, 0.8, 0.1], head: 0.14, skull: [1.05, 1, 1], snout: [0.09, 0.07, 0.3],
+    ear: 'flop', earSize: 0.12, eye: 0.2, lid: 0.6, tail: { style: 'wag', run: [0.08, 0.08, 0.09, 0.05, 0.08, 0.0], r: [0.05, 0.055, 0.05, 0.035], tip: CREAM }, bib: CREAM, sock: CREAM, muzzle: CREAM, jaw: true, walk: GAITS.trot, run: GAITS.gallop,
+    extra: (kk, at) => {
+      // The fringe, and a ruff of shag round the neck and along the back.
+      kk.on(at.head).add(sph(at.hr * 0.8, 16, 10), CREAM, [0, at.hc[1] + at.hr * 0.42, at.hc[2] + at.hr * 0.42], { s: [1.1, 0.6, 0.9] });
+      for (const s of [-1, 1]) kk.add(sph(at.hr * 0.4, 10, 8), CREAM, [s * at.hr * 0.5, at.hc[1] + at.hr * 0.12, at.hc[2] + at.hr * 0.78], { s: [1, 1.2, 0.6] });
+      kk.on(at.body);
+      for (let i = 0; i < 5; i++) kk.add(sph(0.11 - i * 0.006, 12, 8), W, [(i % 2 ? 0.05 : -0.05), 0.6 - i * 0.012, 0.2 - i * 0.11], { s: [1.2, 0.7, 1], tint: true });
+    },
+  }),
+  (k) => quadruped(k, {
+    ys: 0.2, yh: 0.19, zl: 0.115, cr: 0.105, rr: 0.095, wide: 1, waist: 1.02, lr: 0.03, paw: 0.038, thigh: 1.3, neck: [0.06, 0.7, 0.07], head: 0.1, skull: [1.1, 0.92, 0.95], snout: [0.035, 0.055, 0.25],
+    ear: 'prick', earSize: 0.06, eye: 0.34, gap: 0.5, lid: 0.45, tail: { style: 'curl', run: [0.04, 0.02, 0.035, -0.02, -0.01, -0.03], r: [0.02, 0.018, 0.015, 0.012] }, muzzle: 0x3d3a40, earCol: 0x3d3a40, jaw: true, walk: GAITS.trot, run: GAITS.gallop,
+  }),
+];
+
+const CAT_TAIL: Tail = { style: 'swish', run: [0.015, 0.08, 0.04, 0.07, 0.065, 0.035], r: [0.02, 0.019, 0.018, 0.016] };
+/** Cats: a sleek one, one with white socks and a white tail tip, and a fat fluffy one. */
+const CATS: ((k: Kit) => Anatomy)[] = [
+  (k) => quadruped(k, { ys: 0.2, yh: 0.205, zl: 0.13, cr: 0.068, rr: 0.066, waist: 0.9, lr: 0.019, paw: 0.026, neck: [0.07, 0.75, 0.04], head: 0.07, skull: [1.08, 0.92, 0.95], snout: [0.025, 0.03, 0.3], ear: 'prick', earSize: 0.055, eye: 0.3, gap: 0.46, lid: 0.35, tail: CAT_TAIL, whiskers: true, walk: GAITS.walk, run: GAITS.gallop }),
+  (k) => quadruped(k, { ys: 0.2, yh: 0.205, zl: 0.13, cr: 0.07, rr: 0.068, waist: 0.92, lr: 0.02, paw: 0.027, neck: [0.07, 0.75, 0.042], head: 0.072, skull: [1.08, 0.92, 0.95], snout: [0.025, 0.03, 0.3], ear: 'prick', earSize: 0.055, eye: 0.3, gap: 0.46, lid: 0.35, tail: { ...CAT_TAIL, tip: BONE }, bib: BONE, sock: BONE, muzzle: BONE, whiskers: true, walk: GAITS.walk, run: GAITS.gallop }),
+  (k) => quadruped(k, {
+    ys: 0.19, yh: 0.19, zl: 0.13, cr: 0.095, rr: 0.1, wide: 1, waist: 1.08, lr: 0.026, paw: 0.032, thigh: 1.3, neck: [0.05, 0.8, 0.06], head: 0.085, skull: [1.15, 0.92, 0.95], snout: [0.022, 0.034, 0.3],
+    ear: 'prick', earSize: 0.05, eye: 0.27, gap: 0.46, lid: 0.55, tail: { style: 'swish', run: [0.04, 0.09, 0.07, 0.07, 0.09, 0.02], r: [0.035, 0.045, 0.045, 0.03] }, bib: BONE, whiskers: true, walk: GAITS.walk, run: GAITS.gallop,
+    extra: (kk, at) => { for (const s of [-1, 1]) kk.on(at.head).add(sph(at.hr * 0.5, 10, 8), W, [s * at.hr * 0.8, at.hc[1] - at.hr * 0.3, at.hc[2] + at.hr * 0.2], { s: [1, 0.8, 0.7], tint: true }); },
+  }),
+];
+
+/** Squirrels (the tail is most of it) and rabbits (the ears are): both sit on folded haunches and get about in hops. */
+const SQUIRRELS: ((k: Kit) => Anatomy)[] = [0, 1].map((v) => (k: Kit) => quadruped(k, {
+  ys: 0.075, yh: 0.062, zl: 0.065, cr: 0.042, rr: 0.05, wide: 0.95, lr: 0.011, paw: 0.015, hind: 0.055, thigh: 2.1, neck: [0.03, 0.7, 0.028], head: 0.042, skull: [1, 0.95, 1.05], snout: [0.022, 0.02, 0.2],
+  ear: 'round', earSize: v ? 0.03 : 0.024, eye: 0.3, gap: 0.55, lid: 0.15, tail: { style: 'bush', run: [0.07, 0.035, 0.075, -0.01, 0.05, -0.045], r: [0.022, 0.045, 0.05, 0.03], tip: v ? BONE : undefined }, bib: BONE, whiskers: true, upright: true, walk: GAITS.hop, run: GAITS.hop,
+}));
+const RABBITS: ((k: Kit) => Anatomy)[] = [0, 1].map((v) => (k: Kit) => quadruped(k, {
+  ys: 0.1, yh: 0.08, zl: 0.085, cr: 0.062, rr: 0.078, wide: 0.98, waist: 1.05, lr: 0.015, paw: 0.021, hind: 0.075, thigh: 2.2, neck: [0.035, 0.6, 0.04], head: 0.06, skull: [0.98, 0.98, 1.05], snout: [0.022, 0.03, 0.22],
+  ear: 'long', earSize: v ? 0.075 : 0.085, eye: 0.26, gap: 0.6, lid: 0.2, tail: { style: 'bob', run: [0.01, 0.012, 0.008, 0.01, 0.004, 0.006], r: [0.024, 0.03, 0.03, 0.022], col: BONE }, bib: v ? BONE : undefined, sock: v ? BONE : undefined, whiskers: true, upright: true, walk: GAITS.hop, run: GAITS.hop,
+}));
+
+/** Pigeons: plain, and one with a white head who thinks a lot of itself. */
+const PIGEONS: ((k: Kit) => Anatomy)[] = [0, 1].map((v) => (k: Kit) => fowl(k, {
+  by: 0.125, br: 0.07, s: [0.88, 0.9, 1.4], legX: 0.028, lr: 0.006, toe: 0.034, legCol: 0xd9707a, neck: [0.055, 0.25, 0.026], head: 0.036, headCol: v ? BONE : undefined,
+  beak: [0.03, 0.011, 0.8, 0x3a3d4d], wing: [0.2, 0.1, 0xc4c4c4], tailLen: 0.11, eye: 0.2, band: v ? 0x8f7fb5 : 0x4f9c7a, walk: GAITS.strut, run: GAITS.strut, pump: 1,
+}));
+/** Ducks: a drake with a green head, a white farmyard duck, a brown hen. */
+const DUCKS: ((k: Kit) => Anatomy)[] = [0, 1, 2].map((v) => (k: Kit) => fowl(k, {
+  by: 0.17, br: 0.105, s: [0.9, 0.82, 1.42], legX: 0.045, lr: 0.008, toe: 0.06, legCol: 0xf08b4c, web: true, neck: [0.11, 0.2, 0.034], head: 0.05, headCol: v === 0 ? 0x2f7d4f : undefined,
+  beak: [0.065, 0.024, 0.4, v === 2 ? 0xc98a3a : MUSTARD], wing: [0.26, 0.14, v === 2 ? 0xb0b0b0 : 0xd0d0d0], tailLen: 0.1, eye: 0.17, band: v === 0 ? BONE : undefined, breast: v === 0 ? 0x7a4a36 : undefined,
+  walk: GAITS.strut, run: GAITS.strut, waddle: 0.16, float: 1,
+}));
+
+/** The snorf: somebody's pet from somewhere else. Six stubby... no, four; but three eyes on stalks, a trunk and a knob on its tail. */
+const SNORFS: ((k: Kit) => Anatomy)[] = [0, 1].map((v) => (k: Kit) => quadruped(k, {
+  ys: 0.27, yh: 0.25, zl: 0.15, cr: 0.14, rr: 0.125, wide: 1, waist: 1.05, lr: 0.036, paw: 0.05, thigh: 1.25, neck: [0.07, 0.9, 0.08], head: 0.115, skull: [1.1, 0.9, 1], snout: [0.07, 0.045, 0.3],
+  ear: v ? 'long' : 'round', earSize: v ? 0.07 : 0.06, earCol: 0xf1cf5e, eye: 0, tail: { style: 'wag', run: [0.05, 0.06, 0.07, 0.03, 0.06, -0.01], r: [0.03, 0.022, 0.016, 0.045], tip: 0xf1cf5e }, bib: BONE, sock: 0x4a4466, walk: GAITS.trot, run: GAITS.gallop,
+  extra: (kk, at) => {
+    const { hc, hr } = at;
+    // The trunk hangs off the snout and swings; the eyes ride stalks.
+    kk.on(kk.joint('dangle', [0, hc[1] - hr * 0.3, hc[2] + hr * 1.1], at.head));
+    kk.add(horn([0, hc[1] - hr * 0.3, hc[2] + hr * 1.0, 0.036, 0, hc[1] - hr * 0.75, hc[2] + hr * 1.3, 0.03, 0, hc[1] - hr * 1.25, hc[2] + hr * 1.32, 0.024, 0, hc[1] - hr * 1.5, hc[2] + hr * 1.5, 0.028], 8), 0xd8d8d8, O, { tint: true });
+    [-1, 0, 1].forEach((s) => {
+      const top: V3 = [s * hr * 0.62, hc[1] + hr * (s ? 1.25 : 1.6), hc[2] + hr * 0.25];
+      kk.on(kk.joint('stalk', [s * hr * 0.4, hc[1] + hr * 0.7, hc[2] + hr * 0.1], at.head));
+      kk.tube([s * hr * 0.4, hc[1] + hr * 0.6, hc[2] + hr * 0.1, top[0], top[1] - hr * 0.1, top[2]], 0.014, 0xd8d8d8, { tint: true });
+      eyeball(kk, top, hr * 0.3, 0xd0d0d0, 0.35, 0, 0.45);
+    });
+    kk.on(at.body);
+    for (let i = 0; i < 4; i++) kk.add(sph(0.035 - i * 0.004, 10, 6), 0xf1cf5e, [0, 0.41 - i * 0.012, 0.1 - i * 0.085], { s: [1, 0.7, 1.2] }); // a row of knobs down the back
+  },
+}));
+
+/** The wobbit: a ball of fluff with one eye, two big feet, two useless little flippers and a bobble on a wire. */
+const WOBBITS: ((k: Kit) => Anatomy)[] = [0, 1].map((v) => (k: Kit) => fowl(k, {
+  by: 0.22, br: 0.13, s: [1, 1, 1], legX: 0.06, lr: 0.013, toe: 0.075, legCol: 0xf1cf5e, neck: [0.02, 0, 0.09], head: 0.1,
+  beak: [0.04, 0.03, v ? 0.45 : 0.8, 0xf1cf5e], wing: [0.1, 0.07, 0xc8c8c8], tailLen: 0.06, eye: 0.5, cyclops: true, breast: BONE, walk: GAITS.bounce, run: GAITS.bounce,
+  extra: (kk, at) => {
+    const top = at.hc[1] + 0.1;
+    kk.on(kk.joint('dangle', [0, top, at.hc[2] - 0.02], at.head));
+    kk.tube([0, top - 0.02, at.hc[2] - 0.02, 0.01, top + 0.09, at.hc[2] - 0.04, 0, top + 0.15, at.hc[2] + 0.02], 0.006, C.black);
+    kk.add(sph(0.026, 10, 8), v ? C.portal : C.pink, [0, top + 0.16, at.hc[2] + 0.03], { glow: true });
+  },
+}));
+
+const ANIMALS: Record<AnimalKind, ((k: Kit) => Anatomy)[]> = { dog: DOGS, cat: CATS, squirrel: SQUIRRELS, rabbit: RABBITS, pigeon: PIGEONS, duck: DUCKS, snorf: SNORFS, wobbit: WOBBITS };
+const plans = new Map<string, Anatomy>();
+
+export interface AnimalRig { root: THREE.Group; inner: THREE.Group; tint: THREE.MeshToonMaterial[]; kind: AnimalKind; variant: number }
+
+/** Eased state of one animal, found again by the rig's root. */
+interface Beast {
+  kind: AnimalKind; plan: Anatomy; j: Record<string, THREE.Object3D[]>;
+  legs: { up: THREE.Object3D; low: THREE.Object3D; paw: THREE.Object3D }[];
+  seed: number; last: number;
+  /** How much of each behaviour is in the pose right now, 0..1. */
+  w: { move: number; run: number; sit: number; lie: number; sniff: number; scratch: number; fly: number; swim: number; peck: number };
+}
+const beasts = new WeakMap<THREE.Object3D, Beast>();
+
+/**
+ * A pet or a wild thing. `coat` tints the fur or feathers (ANIMAL_SPEC[kind].coats has ones that suit); `variant` picks
+ * the breed (modulo ANIMAL_SPEC[kind].variants). `far` builds a coarser model, about three quarters of the triangles, for
+ * crowds of them or ones that are never seen close. One draw call either way; geometry is shared between rigs.
+ */
+export function buildAnimal(kind: AnimalKind, coat?: number, variant = 0, far = false): AnimalRig {
+  const cast = ANIMALS[kind] ?? DOGS, which = (Math.abs(Math.floor(variant)) || 0) % cast.length, key = `animal:${kind}:${which}:${far ? 'far' : 'near'}`;
+  const m = model(key, far ? 0.26 : 0.5, (k) => { plans.set(key, cast[which]!(k)); });
+  const plan = plans.get(key)!, root = new THREE.Group(), inner = new THREE.Group(), mat = modelPaint(coat ?? ANIMAL_SPEC[kind].coats[which % ANIMAL_SPEC[kind].coats.length]!);
+  root.add(inner);
+  const bones = spawn(m, inner, mat), j: Record<string, THREE.Object3D[]> = {};
+  m.joints.forEach((jt, i) => (j[jt.tag] ??= []).push(bones[i]!));
+  beasts.set(root, {
+    kind, plan, j, legs: plan.legs.map((l) => ({ up: bones[l.up]!, low: bones[l.low]!, paw: bones[l.paw]! })), seed: (born++ * 2.399) % 50, last: -1,
+    w: { move: 0, run: 0, sit: 0, lie: 0, sniff: 0, scratch: 0, fly: 0, swim: 0, peck: 0 },
+  });
+  const rig: AnimalRig = { root, inner, tint: [mat], kind, variant: which };
+  animateAnimal(rig, 'stand', 0, 0);
+  return rig;
+}
+
+const step: FootStep = { z: 0, y: 0, down: true }, bendA: LimbAngles = { hip: 0, knee: 0 }, bendB: LimbAngles = { hip: 0, knee: 0 };
+const qFlap = new THREE.Quaternion(), qFold = new THREE.Quaternion(), qRoll = new THREE.Quaternion(), AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+
+/**
+ * Stands one leg on its footstep. The hip is at (hipY, hipZ) and the ankle should be at (footY, footZ), all in the
+ * animal's own frame; `th` is the pitch of the body the leg hangs from. `flip` (0..1) blends toward the other way of
+ * bending, for a hind leg folding under a sitting dog. `toe` tips the paw.
+ */
+function plant(B: Beast['legs'][number], L: LegPlan, hipY: number, hipZ: number, footY: number, footZ: number, th: number, flip: number, toe: number, splay: number): void {
+  const vy = footY - hipY, vz = footZ - hipZ, c = Math.cos(th), s = Math.sin(th);
+  // Into the body's frame, where the bones turn.
+  const down = -(vy * c + vz * s), ahead = -vy * s + vz * c;
+  limbAngles(L.a, L.b, down, ahead, L.bend, bendA);
+  let hip = bendA.hip, knee = bendA.knee;
+  if (flip > 0.001) {
+    limbAngles(L.a, L.b, down, ahead, -L.bend, bendB); hip = lerp(hip, bendB.hip, flip); knee = lerp(knee, bendB.knee, flip);
+    // Half way between the two bends the leg is straighter than either and would poke through the floor: swing it
+    // from the hip until the ankle is back at the height it was aiming for.
+    for (let n = 0; n < 4 && flip < 0.999; n++) {
+      const at = th + hip, y = hipY - L.a * Math.cos(at) - L.b * Math.cos(at + knee), slope = L.a * Math.sin(at) + L.b * Math.sin(at + knee);
+      if (y >= footY - 0.002 || Math.abs(slope) < 0.02) break;
+      hip += Math.max(-0.4, Math.min(0.4, (footY - y) / slope));
+    }
+  }
+  B.up.rotation.set(hip, 0, splay);
+  B.low.rotation.set(knee, 0, 0);
+  B.paw.rotation.set(toe - th - hip - knee, 0, -splay);
+}
+
+/** Four legs. */
+function beast(b: Beast, phase: number, t: number): void {
+  const p = b.plan, w = b.w, j = b.j, mv = w.move, g = w.run > 0.5 ? p.run : p.walk, cyc = fract(phase / TAU), still = 1 - mv;
+  const reach = p.legs[0]!.a + p.legs[0]!.b, span = Math.hypot(p.sy - p.hy, 2 * p.zl), phi0 = Math.atan2(p.sy - p.hy, 2 * p.zl);
+  const sit = w.sit, lie = w.lie, breath = Math.sin(t * 2.3);
+  // Shoulders and hips each find their height; the trunk is slung between them.
+  const leap = g.hop ? leapArc(cyc, g.duty) * g.hop * reach : 0, bob = g.bob * reach * Math.cos(TAU * g.beats * cyc), rock = g.pitch * Math.sin(TAU * (cyc - 0.05)) * p.zl;
+  let sy = p.sy + (leap + bob + rock) * mv + breath * 0.002 * still, hy = p.hy + (leap + bob - rock) * mv;
+  sy = lerp(sy, p.sitS + breath * 0.002, sit); hy = lerp(hy, p.sitH, sit);
+  sy = lerp(sy, p.lieS + breath * 0.003, lie); hy = lerp(hy, p.lieH, lie);
+  sy -= p.sy * 0.1 * w.sniff;
+  const elev = Math.asin(Math.min(0.97, Math.max(-0.97, (sy - hy) / span))), th = phi0 - elev, half = (span * Math.cos(elev)) / 2;
+  const mid = (p.zl - half) * 0.55, sz = mid + half, hz = mid - half, c = Math.cos(th), s = Math.sin(th);
+  const ly = p.sy - p.py, lz = p.zl - p.pz, py = sy - (ly * c - lz * s), pz = sz - (ly * s + lz * c);
+  const sway = Math.sin(TAU * cyc) * mv * (1 - w.run);
+  const body = j.body?.[0];
+  if (body) { body.position.set(0, py, pz); body.rotation.set(th, sway * 0.05, sway * 0.035 + Math.sin(t * 31) * 0.02 * w.scratch); }
+
+  const stance = Math.min(g.duty * ANIMAL_SPEC[b.kind].stride[w.run > 0.5 ? 1 : 0], reach * 1.0);
+  p.legs.forEach((L, i) => {
+    const hipY = L.front ? sy : hy, hipZ = L.front ? sz : hz;
+    footCycle(cyc + g.off[i]!, g.duty, step);
+    let fy = L.ankle + step.y * g.lift * reach * mv, fz = hipZ + step.z * stance * mv, flip = 0, toe = step.y * (L.front ? 0.9 : 0.5) * mv, splay = 0;
+    const len = L.a + L.b;
+    if (L.front) {
+      fz = lerp(fz, hipZ + len * 0.85, lie);
+      if (p.upright) {
+        // Up on its haunches: front paws at the mouth, busy with something.
+        const nib = Math.sin(t * 17 + i) * 0.006 * sit;
+        fy = lerp(fy, hipY - len * 0.1 + nib, sit); fz = lerp(fz, hipZ + len * 0.62, sit); flip = sit; splay = -Math.sign(L.x) * 0.35 * sit;
+      }
+    } else {
+      // Haunches fold under: the foot comes forward and the knee goes up beside the belly.
+      fz = lerp(lerp(fz, hipZ + len * (p.upright ? 0.3 : 0.52), sit), hipZ + len * (p.upright ? 0.3 : 0.9), lie);
+      splay = Math.sign(L.x) * 0.3 * lie;
+      if (L.bend < 0) flip = Math.max(sit, lie);
+      if (i === 3 && w.scratch > 0.001) {
+        const k = w.scratch;
+        fy = lerp(fy, sy * 0.98 + Math.sin(t * 26) * len * 0.09, k); fz = lerp(fz, sz - p.zl * 0.1 + Math.cos(t * 26) * len * 0.05, k); splay = -0.75 * k; toe += 0.6 * k;
+      }
+    }
+    plant(b.legs[i]!, L, hipY, hipZ, fy, fz, th, flip, toe, splay);
+  });
+
+  // Head: level whatever the trunk does, nodding with the stride, looking about when there is nothing else on.
+  const idle = still * (1 - w.sniff) * (1 - w.scratch), look = (Math.sin(t * 0.53) * 0.5 + Math.sin(t * 0.21 + 1.3) * 0.35) * idle;
+  const nod = Math.sin(TAU * cyc * g.beats + 0.6) * 0.06 * mv, snuff = Math.sin(t * 6.3) * w.sniff;
+  const neck = j.neck?.[0], head = j.head?.[0];
+  if (neck) neck.rotation.set(-th * 0.9 + nod + w.sniff * (p.upright ? 0.35 : 1.0) + lie * 0.5 - w.run * 0.12 + w.scratch * 0.45, look * 0.45 + snuff * 0.12 - w.scratch * 0.35, 0);
+  if (head) head.rotation.set(w.sniff * 0.3 + lie * 0.1 + Math.sin(t * 0.37 + 2) * 0.06 * idle, look * 0.55 + snuff * 0.1 - w.scratch * 0.3, -w.scratch * 0.5 + Math.sin(t * 0.29) * 0.12 * idle * sit);
+  // A dog pants when it has been running and now and then when it has not; the tongue comes with the jaw.
+  const pant = Math.max(w.run * mv, Math.max(0, Math.sin(t * 0.23 + 1) - 0.3) * still);
+  const jaw = j.jaw?.[0];
+  if (jaw) jaw.rotation.x = pant * (0.32 + Math.sin(t * 11) * 0.08) + 0.03;
+  j.ear?.forEach((e, i) => {
+    const side = i ? 1 : -1, twitch = Math.max(0, Math.sin(t * 0.9 + i * 2.6 + b.seed) - 0.93) * 9;
+    if (p.ear === 'flop') e.rotation.set(Math.sin(TAU * cyc * g.beats) * 0.25 * mv - w.run * 0.7 * mv - w.sniff * 0.6, 0, side * (Math.abs(Math.sin(TAU * cyc * g.beats + 1)) * 0.3 * mv + w.scratch * Math.sin(t * 26) * 0.3));
+    else if (p.ear === 'long') e.rotation.set(-w.run * 1.0 * mv - twitch * 0.2 + Math.sin(TAU * cyc) * 0.12 * mv, 0, side * (twitch * 0.15 - lie * 0.4));
+    else e.rotation.set(-w.run * 0.35 * mv, 0, side * twitch * 0.35);
+  });
+  j.tail?.forEach((tb, i) => {
+    let x = 0, y = 0;
+    if (p.tail === 'wag') { const glad = 0.35 + still * 0.65 * (1 - lie * 0.7); x = (i === 0 ? 0.45 - th * 0.6 - sit * 0.75 - lie * 0.5 - w.run * 0.3 : 0.12); y = Math.sin(t * (10 + still * 4) - i * 0.9) * (i === 0 ? 0.5 : 0.3) * glad; }
+    else if (p.tail === 'swish') { x = i === 0 ? mv * 0.45 * (1 - w.run) - th * 0.7 - sit * 0.55 - lie * 0.15 + w.run * 0.15 : mv * (1 - w.run) * 0.25 + still * 0.08; y = Math.sin(t * 1.4 - i * 0.8 + b.seed) * (0.12 + still * 0.28) * (i ? 1 : 0.5) + (sit + lie) * (i === 0 ? 0.5 : 0.35); }
+    else if (p.tail === 'bush') { x = (i === 0 ? -th * 0.85 - mv * 0.9 : -mv * 0.25) + Math.sin(t * 7 + i) * 0.05 * still; y = Math.sin(t * 2.1 - i) * 0.08; }
+    else if (p.tail === 'curl') { x = 0; y = Math.sin(t * 12 - i) * 0.25 * (0.3 + still * 0.7); }
+    else { x = i === 0 ? th * 0.5 : 0; y = Math.sin(t * 9) * 0.06 * still; }
+    tb.rotation.set(x, y, 0);
+  });
+  j.dangle?.forEach((d, i) => d.rotation.set(Math.sin(t * 2.2 + i) * 0.18 + nod * 2 - w.sniff * 0.5 + Math.sin(TAU * cyc * 2) * 0.2 * mv, 0, Math.sin(t * 1.5 + i * 2) * 0.2));
+  j.stalk?.forEach((d, i) => d.rotation.set(Math.sin(t * 0.9 + i * 2.1) * 0.14 - w.run * 0.4 * mv, 0, Math.sin(t * 0.7 + i * 1.3) * 0.14));
+}
+
+/** Two legs and wings. */
+function bird(b: Beast, phase: number, t: number): void {
+  const p = b.plan, w = b.w, j = b.j, mv = w.move * (1 - w.fly) * (1 - w.swim), g = w.run > 0.5 ? p.run : p.walk, cyc = fract(phase / TAU), still = 1 - mv;
+  const L0 = p.legs[0]!, reach = L0.a + L0.b, aloft = Math.max(w.fly, w.swim);
+  // Pecking: head down three times, then a look round.
+  const pc = (t * 1.0) % 3.1, peck = pc < 1.5 ? Math.max(0, Math.sin(pc * Math.PI * 2)) * w.peck : 0;
+  const leap = g.hop ? leapArc(cyc, g.duty) * g.hop * reach * mv : 0, bob = g.bob * reach * Math.cos(TAU * g.beats * cyc) * mv;
+  const squat = w.sit * reach * 0.55 * (1 - aloft), drop = w.swim * (L0.y - L0.ankle + p.float * (p.py - L0.y) * 0.5);
+  const th = peck * 0.75 + w.fly * 0.2 - g.pitch * Math.sin(TAU * (cyc - 0.05)) * mv + w.sniff * 0.4;
+  const y = p.py + leap + bob - squat - drop + Math.sin(t * 2.1) * 0.006 * w.swim + Math.sin(t * 26) * 0.012 * w.fly, roll = Math.sin(TAU * cyc) * p.waddle * mv + Math.sin(t * 1.3) * 0.04 * w.swim;
+  const c = Math.cos(th), s = Math.sin(th);
+  const body = j.body?.[0];
+  if (body) { body.position.set(0, y, 0); body.rotation.set(th, -Math.sin(TAU * cyc) * p.waddle * 0.6 * mv, roll); }
+  const stance = Math.min(g.duty * ANIMAL_SPEC[b.kind].stride[w.run > 0.5 ? 1 : 0], reach * 1.3);
+  p.legs.forEach((L, i) => {
+    const ly = L.y - p.py, lz = L.z - p.pz, hipY = y + ly * c - lz * s, hipZ = ly * s + lz * c;
+    footCycle(cyc + g.off[i]!, g.duty, step);
+    let fy = L.ankle + step.y * g.lift * reach * mv, fz = L.z + step.z * stance * mv, toe = step.y * 0.7 * mv;
+    // In the air or on the water the feet trail behind, tucked up; on the water they paddle.
+    const paddle = Math.sin(t * 5 + i * Math.PI) * w.swim * reach * 0.25;
+    fy = lerp(fy, hipY - reach * 0.45, aloft); fz = lerp(fz, hipZ - reach * 0.55 + paddle, aloft); toe = lerp(toe, 1.1, aloft);
+    plant(b.legs[i]!, L, hipY, hipZ, fy, fz, th, 0, toe, 0);
+  });
+  // A pigeon's head stays put while the body walks past it, then snaps forward: twice a stride.
+  const pump = (0.5 - fract(cyc * 2)) * 0.5 * p.pump * mv, look = (Math.sin(t * 0.7) * 0.5 + Math.sin(t * 0.31 + 1) * 0.4) * still * (1 - w.peck * 0.6);
+  const neck = j.neck?.[0], head = j.head?.[0];
+  if (neck) neck.rotation.set(-th * 0.5 + peck * 1.0 - pump + w.fly * 0.5 + w.sit * 0.25 + w.sniff * 0.5, look * 0.5, 0);
+  if (head) head.rotation.set(peck * 0.5 - w.fly * 0.3 + Math.sin(t * 6) * 0.05 * w.sniff, look * 0.7, Math.sin(t * 0.43 + b.seed) * 0.2 * still * (1 - peck));
+  // Wings: folded flat against the flank, or out and beating. A leap gets a little flap for balance.
+  const beat = Math.sin(t * 26 + b.seed), open = Math.max(w.fly, g.hop ? leapArc(cyc, g.duty) * mv * 0.6 : 0, w.run * mv * 0.35);
+  j.wing?.forEach((wing, i) => {
+    const side = i ? -1 : 1;
+    qFlap.setFromAxisAngle(AZ, side * (beat * 0.95 * open + 0.1));
+    qFold.setFromAxisAngle(AY, side * 1.42).multiply(qRoll.setFromAxisAngle(AX, -1.25)).premultiply(qRoll.setFromAxisAngle(AZ, side * -0.12));
+    wing.quaternion.copy(qFold).slerp(qFlap, Math.min(1, open * 1.2));
+    wing.scale.setScalar(lerp(0.74, 1, open));
+    const tip = j.wingtip?.[i];
+    if (tip) tip.rotation.set(0, side * 0.2 * (1 - open), side * Math.sin(t * 26 + b.seed - 0.9) * 0.5 * open);
+  });
+  j.tail?.forEach((tb) => tb.rotation.set(-peck * 0.5 + w.fly * 0.1 + Math.sin(t * 9) * 0.1 * w.swim * still, Math.sin(TAU * cyc) * 0.25 * mv * (p.waddle ? 2 : 1) + Math.max(0, Math.sin(t * 0.8 + b.seed) - 0.8) * Math.sin(t * 14) * 1.2 * still, 0));
+  j.dangle?.forEach((d, i) => d.rotation.set(Math.sin(t * 2.6 + i) * 0.15 - leap * 3 + Math.sin(TAU * cyc * 2) * 0.25 * mv, 0, Math.sin(t * 1.9 + i) * 0.2));
+}
+
+/**
+ * Poses an animal for this frame. `phase` is its stride phase in radians (add distance * animalPhaseRate(kind, running)
+ * as it moves), `time` the running clock. Modes ease into one another. 'rest' picks idle behaviours by itself; a bird
+ * in 'fly' tucks its feet and beats its wings (move the root up yourself), in 'swim' sinks to float with the root at
+ * the water's surface.
+ */
+export function animateAnimal(rig: AnimalRig, mode: AnimalMode, phase: number, time: number): void {
+  const b = beasts.get(rig.root);
+  if (!b) return;
+  const dt = time - b.last, fresh = b.last < 0 || dt <= 0 || dt > 0.4, k = fresh ? 1 : 1 - Math.exp(-dt * 8), t = time + b.seed, w = b.w;
+  b.last = time;
+  const m = mode === 'rest' ? restMode(b.kind, time, b.seed) : mode, on = (v: boolean): number => (v ? 1 : 0);
+  w.move += (on(m === 'walk' || m === 'run') - w.move) * k;
+  w.run += (on(m === 'run') - w.run) * (fresh ? 1 : Math.min(1, k * 2));
+  w.sit += (on(m === 'sit' || m === 'scratch') - w.sit) * k * 0.7;
+  w.lie += (on(m === 'lie') - w.lie) * k * 0.6;
+  w.sniff += (on(m === 'sniff') - w.sniff) * k * 0.6;
+  w.scratch += (on(m === 'scratch') - w.scratch) * k;
+  w.fly += (on(m === 'fly') - w.fly) * k;
+  w.swim += (on(m === 'swim') - w.swim) * k;
+  w.peck += (on(m === 'peck') - w.peck) * k;
+  if (fresh) { w.sit = on(m === 'sit' || m === 'scratch'); w.lie = on(m === 'lie'); w.sniff = on(m === 'sniff'); }
+  if (b.plan.form === 'bird') bird(b, phase, t); else beast(b, phase, t);
+}
+
+let flock: { body: THREE.BufferGeometry; wing: THREE.BufferGeometry; material: THREE.MeshToonMaterial } | null = null;
+/**
+ * A pigeon for flocks drawn as instanced meshes (dozens of birds, two draw calls): a body standing on y = 0 with its
+ * beak toward +z, head, beak, tail and feet all in one geometry, and a wing hinged at its own origin reaching out along
+ * +x (mirror it for the other side). Use the material given: it multiplies each instance's colour into the feathers.
+ */
+export function flockBird(): { body: THREE.BufferGeometry; wing: THREE.BufferGeometry; material: THREE.MeshToonMaterial } {
+  if (flock) return flock;
+  const was = Q;
+  Q = 0.34;
+  try {
+    const k = new Kit(), LEG = 0xe58a92;
+    k.add(sph(0.07, 16, 10), W, [0, 0.118, 0], { s: [0.88, 0.9, 1.38], r: [-0.18, 0, 0] });
+    k.add(sph(0.05, 12, 8), 0xdedede, [0, 0.105, 0.045], { s: [0.9, 0.9, 1] }); // breast
+    k.add(horn([0, 0.13, 0.05, 0.036, 0, 0.17, 0.078, 0.03, 0, 0.2, 0.088, 0.026], 8), 0x9fb8a8);
+    k.add(sph(0.037, 12, 8), W, [0, 0.215, 0.092]);
+    k.add(cone(0.011, 0.032, 6).rotateX(H), 0x5a5d6a, [0, 0.21, 0.136]);
+    for (const sd of [-1, 1]) k.add(sph(0.007, 6, 4), 0x1d1b2a, [sd * 0.027, 0.222, 0.108]);
+    k.add(sph(0.04, 10, 6), 0xbcbcbc, [0, 0.118, -0.13], { s: [0.85, 0.16, 1.7], r: [0.2, 0, 0] }); // tail
+    for (const sd of [-1, 1]) {
+      k.add(cyl(0.011, 0.007, 0.03, 6), W, [sd * 0.027, 0.062, -0.006]);
+      k.add(cyl(0.0055, 0.005, 0.05, 6), LEG, [sd * 0.027, 0.028, -0.006]);
+      for (const t of [-1, 0, 1]) k.add(bar([sd * 0.027, 0.005, -0.006], [sd * 0.027 + t * 0.016, 0.004, 0.028 - Math.abs(t) * 0.005], 0.007, 0.006), LEG);
+    }
+    const w = new Kit();
+    w.add(sph(0.05, 12, 6), 0xcfcfcf, [0.05, 0, -0.008], { s: [1.15, 0.14, 1] });
+    w.add(sph(0.045, 12, 6), 0xa8a8a8, [0.118, 0, -0.022], { s: [1.25, 0.1, 0.8] });
+    flock = { body: k.model().geo, wing: w.model().geo, material: modelPaint() };
+  } finally { Q = was; }
+  return flock;
 }
 
 // --- Traffic -------------------------------------------------------------------

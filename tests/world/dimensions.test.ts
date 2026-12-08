@@ -4,8 +4,8 @@ import { BODY_SIZE } from '../../src/sim/player';
 import { BlockIndex, type Block } from '../../src/world/blocks';
 import { DIMENSIONS, buildDimensions, dimensionAt, dimensionGround } from '../../src/world/dimensions';
 
-const R = Math.max(BODY_SIZE.mick.r, BODY_SIZE.forty.r);
-const TALL = Math.max(BODY_SIZE.mick.h, BODY_SIZE.forty.h);
+const R = Math.max(BODY_SIZE.bram.r, BODY_SIZE.pip.r);
+const TALL = Math.max(BODY_SIZE.bram.h, BODY_SIZE.pip.h);
 
 /**
  * The collider rule: ghost blocks that look solid (over 0.4 m in two dimensions) and that a hero could stand inside.
@@ -15,7 +15,7 @@ const TALL = Math.max(BODY_SIZE.mick.h, BODY_SIZE.forty.h);
 function walkThroughProps(blocks: Block[], ground: (x: number, z: number) => number): string[] {
   const index = new BlockIndex(blocks, 4);
   const round = new Set(['cyl', 'sphere', 'dome', 'cone']);
-  const r = BODY_SIZE.forty.r, bad: string[] = [];
+  const r = BODY_SIZE.pip.r, bad: string[] = [];
   for (const g of blocks) {
     if (!g.ghost || [g.w, g.h, g.d].filter((v) => v > 0.4).length < 2) continue;
     const bot = g.y - g.h / 2, top = g.y + g.h / 2, isRound = round.has(g.shape ?? 'box');
@@ -31,7 +31,7 @@ function walkThroughProps(blocks: Block[], ground: (x: number, z: number) => num
         if (hit) break;
         if (level > top - 0.25 || level < floor - 0.01) continue;
         if (near.some((s) => s.y + s.h / 2 > level + 1e-6 && s.y + s.h / 2 <= level + STEP_HEIGHT)) continue; // a body there is stepped up onto something higher
-        for (const h of [BODY_SIZE.forty.h, BODY_SIZE.mick.h]) {
+        for (const h of [BODY_SIZE.pip.h, BODY_SIZE.bram.h]) {
           if (level + h <= bot + 0.05) continue;
           if (isRound) {
             const ta = Math.min(1, Math.max(0, (level - bot) / g.h)), tb = Math.min(1, (level + h - bot) / g.h);
@@ -107,7 +107,7 @@ function walkable(w: World, from: [number, number], to: [number, number]): boole
 }
 
 /** Where the marked way from each arrival leads: the foot of the climb up the last lollipop, the fountain, the foot of the stack. */
-const CENTREPIECE: Record<string, [number, number]> = { 'Candy Wasteland': [33.5, -7.5], 'Upside-Down Mall': [4, 8], 'Low-Gravity Moon': [-4, -16.5] };
+const CENTREPIECE: Record<string, [number, number]> = { 'Candy Wasteland': [33.5, -7.5], 'Topsy-Turvy Mall': [4, 8], 'Low-Gravity Moon': [-4, -16.5] };
 
 describe.each(worlds)('$d.name', (w) => {
   const { d, blocks } = w;

@@ -3,7 +3,7 @@ import { Rng } from '../../src/core/rng';
 import { STEP_HEIGHT } from '../../src/sim/collide';
 import { BlockIndex, box, type Block } from '../../src/world/blocks';
 import { SPAWN, buildHouse } from '../../src/world/house';
-import { STREETS, drum, type Spot } from '../../src/world/kit';
+import { STREETS, bush, drum, flowers, road, tree, tuft, type Spot } from '../../src/world/kit';
 import { FURNITURE, KERB, PAVE, WALK, previewStreet, streetLife } from '../../src/world/streetlife';
 import { BOUNDS, LAKE, groundHeight } from '../../src/world/terrain';
 import { buildWorld, previewPlaces } from '../../src/world/town';
@@ -26,8 +26,14 @@ function hits(x: number, z: number, r: number, y0: number, y1: number): Block[] 
 
 describe('the town', () => {
   it('stays under the block budget', () => {
-    expect(world.blocks.length).toBeLessThan(60_000);
-    expect(world.blocks.length).toBeGreaterThan(8000);
+    // The town itself, on the ground inside its bounds: the academy's crag, the bunker's halls and the pocket worlds stand elsewhere
+    // and keep their own budgets. Most of the town is finish: `detail` is drawn within about a hundred metres, `inside` (interiors,
+    // and the finest paint out of doors: see NEAR in kit.ts) within about fifty. What is drawn from any distance is counted apart.
+    const town = world.blocks.filter((b) => Math.abs(b.x) < 260 && Math.abs(b.z) < 260 && b.y > -3);
+    expect(town.length).toBeLessThan(92_000);
+    expect(town.length).toBeGreaterThan(8000);
+    expect(town.filter((b) => !b.detail && !b.inside).length).toBeLessThan(16_000); // what is drawn from any distance
+    expect(town.filter((b) => b.detail).length).toBeLessThan(36_000); // what is drawn within a hundred metres
   });
 
   it('keeps the way to every front door open: nothing solid in a corridor 1.2 m wide from 2 m out to the doorstep', () => {
@@ -149,6 +155,19 @@ describe('the town', () => {
     for (const [x, z] of [[150, -142], [150, -143], [150, -145.4]] as const) expect(free(x, z, oy + 0.2), `observatory ${x}, ${z}`).toBe(true);
     expect(free(40, 141.99, 3), 'over the school door there is wall').toBe(false);
   });
+
+  it('gives the landmarks their second pass without blocking them', () => {
+    // The junkyard: sheets on the fence, the gate leaves folded back, and the lanes still open from the gate to the crusher.
+    expect(world.blocks.filter((b) => b.ghost && b.detail && Math.abs(b.z - 130) < 0.3 && b.x > 115 && b.x < 185 && b.h > 2.4).length).toBeGreaterThan(30);
+    expect(hits(145.75, 132.3, 0.05, 0.5, 2).length + hits(154.25, 132.3, 0.05, 0.5, 2).length).toBe(2);
+    for (let z = 128; z < 171; z += 0.5) expect(hits(150, z, 3.3, 0.35, 1.9).map(where), `junkyard lane at z ${z}`).toEqual([]);
+    for (let x = 122; x < 181; x += 0.5) expect(hits(x, 159, 2.3, 0.35, 1.9).map(where), `junkyard cross lane at x ${x}`).toEqual([]);
+    // The pier: a solid handrail on the north side, the deck itself and its T left clear to walk on.
+    expect(hits(LAKE.x + 29, LAKE.z + 1.62, 0.03, 1, 1.1).length).toBe(1);
+    for (let x = LAKE.x + 10; x < LAKE.x + 44; x += 0.5) expect(hits(x, LAKE.z, 1.1, 0.5, 2).map(where), `pier at x ${x}`).toEqual([]);
+    // The camp fire by the lake has its three logs to sit on.
+    expect(world.seats.filter((s) => s.name === 'Lake camp fire').length).toBe(3);
+  });
 });
 
 describe('street life', () => {
@@ -195,6 +214,24 @@ describe('street life', () => {
 });
 
 describe('the kit', () => {
+  it('keeps the near tier to thin paint: a ghost there with some body would catch the camera', () => {
+    const mid = (b: Block): number => [b.w, b.h, b.d].sort((p, q) => p - q)[1]!;
+    const made = [...flowers(3, 4, 0xff0000, 4), ...tuft(5, 6), ...tree(7, 8), ...bush(9, 10, 1.6, 1.1, 0x00ff00, 0xff00ff), ...road('x', 20, -40, 40)];
+    const near = made.filter((b) => b.inside);
+    expect(near.length).toBeGreaterThan(20);
+    for (const b of near) { expect(b.ghost, where(b)).toBe(true); expect(mid(b), where(b)).toBeLessThan(0.35); }
+    // Out of doors over the whole town, the same holds for everything that is not under a roof and not a lamp.
+    const roofs = new BlockIndex(world.blocks.filter((b) => !b.ghost && !b.inside && !b.detail && b.w * b.d > 4));
+    const bad: string[] = [];
+    for (const b of world.blocks) {
+      if (!b.inside || !b.ghost || b.glow || mid(b) < 0.35 || Math.abs(b.x) > 260 || Math.abs(b.z) > 260 || b.y < -3) continue;
+      let under = false;
+      roofs.query(b.x - 0.1, b.x + 0.1, b.z - 0.1, b.z + 0.1, (k) => { if (Math.abs(k.x - b.x) < k.w / 2 && Math.abs(k.z - b.z) < k.d / 2 && k.y + k.h / 2 > b.y + b.h / 2 - 0.05) under = true; });
+      if (!under) bad.push(where(b));
+    }
+    expect(bad.length, bad.slice(0, 12).join('; ')).toBeLessThan(1);
+  });
+
   it('hides the colliding boxes of a drum inside the cylinder that is drawn', () => {
     const [shell, ...core] = drum(0, 0, 0, 10, 2, 1);
     expect(shell!.ghost).toBe(true);

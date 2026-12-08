@@ -1,10 +1,11 @@
 import { Rng } from '../core/rng';
 import { box, wall, type Block, type Gap, type Shape } from './blocks';
 import { CASTLE, buildCastle } from './castle';
+import { buildBunker, clearLiftShaft } from './bunker';
 import { buildDimensions } from './dimensions';
-import { SETBACK, buildHome, home } from './homes';
+import { SETBACK, buildHome, finishedHome as home } from './homes';
 import { buildHouse } from './house';
-import { BENCH_SEATS, CAR_COLORS, CAR_KINDS, G, P, STREETS, at, bench, car, drum, lamp, letters, pine, road, sign, slopeRoad, spot, strip, tree, type Place, type Q, type Spot } from './kit';
+import { BENCH_SEATS, CAR_COLORS, CAR_KINDS, G, NEAR, P, STREETS, at, bench, birch, bush, car, drum, flowers, lamp, letters, pine, poplar, road, shade, sign, slopeRoad, spot, strip, tree, tuft, type Place, type Q, type Spot } from './kit';
 import { C } from './palette';
 import { communityHall, downtown, motel } from './shops';
 import { PICNIC_SEATS, bikeRack, bin, chalk, cone, parasol, picnicTable, planter, roadSign, small, stool, streetLife } from './streetlife';
@@ -12,7 +13,7 @@ import { BOUNDS, HILL, LAKE, TOWN_EXTENT, groundHeight } from './terrain';
 
 // The town used to be one file; these keep the old import paths working.
 export { BOUNDS, CRAG, HILL, LAKE, TOWN_EXTENT, groundHeight } from './terrain';
-export { STREETS, hollow, lamp, road, shell, tree, type Place, type Spot, type Street } from './kit';
+export { STREETS, birch, bush, flowers, hollow, lamp, pine, poplar, road, shell, tree, tuft, type Place, type Spot, type Street } from './kit';
 
 export interface World {
   blocks: Block[];
@@ -233,6 +234,7 @@ class Taken {
   add(blocks: Block[], from = 0, pad = 1): void {
     for (let i = from; i < blocks.length; i++) {
       const k = blocks[i]!;
+      if (k.ghost && k.detail && k.y + k.h / 2 - groundHeight(k.x, k.z) < 0.16) continue; // paint on the ground reserves nothing
       if (Math.abs(k.x) < 300) this.rect(k.x - k.w / 2 - pad, k.x + k.w / 2 + pad, k.z - k.d / 2 - pad, k.z + k.d / 2 + pad);
     }
   }
@@ -674,7 +676,7 @@ function park(rng: Rng): Part {
   // Duck pond: ankle deep, a stone rim, a bridge with rails across the middle.
   p.add(box(26, 0.03, -106, 18, 0.05, 12.5, C.sand, sh('cyl', G)), box(26, 0.06, -106, 16, 0.06, 10.5, C.water, sh('cyl', G)), P(26, 0, -106, 1.8, 0.3, 12.8, C.wood), P(25.15, 0.3, -106, 0.1, 0.85, 12.8, C.woodDark), P(26.85, 0.3, -106, 0.1, 0.85, 12.8, C.woodDark));
   for (let i = 0; i < 18; i++) { const a = (i * Math.PI) / 9 + 0.17, x = 26 + Math.cos(a) * 8.35, z = -106 + Math.sin(a) * 5.6; if (Math.abs(x - 26) > 1.5) p.add(P(x, 0, z, 1.1, 0.2, 0.9, i % 2 ? C.stone : C.concrete, sh('round', DT))); }
-  for (const [x, z, k] of [[20, -104, 0], [31, -108, 1], [22, -109, 1], [32, -103, 0], [29.5, -105.5, 0]] as const) p.add(k ? P(x, 0.09, z, 1, 0.03, 1, C.leaf, sh('cyl', DG)) : P(x, 0.1, z, 0.5, 0.35, 0.75, C.trim, sh('sphere', DG)), k ? P(x, 0.1, z, 0.3, 0.25, 0.3, C.pink, sh('sphere', DG)) : P(x, 0.35, z + 0.3, 0.26, 0.26, 0.26, C.trim, sh('sphere', DG)));
+  for (const [x, z, k] of [[20, -104, 1], [31, -108, 1], [22, -109, 1], [32, -103, 1], [29.5, -105.5, 1]] as const) p.add(k ? P(x, 0.09, z, 1, 0.03, 1, C.leaf, sh('cyl', DG)) : P(x, 0.1, z, 0.5, 0.35, 0.75, C.trim, sh('sphere', DG)), k ? P(x, 0.1, z, 0.3, 0.25, 0.3, C.pink, sh('sphere', DG)) : P(x, 0.35, z + 0.3, 0.26, 0.26, 0.26, C.trim, sh('sphere', DG)));
   p.add(P(21.6, 0.09, -106.8, 1, 0.5, 1, C.wood, DT), P(21.6, 0.59, -106.8, 1.3, 0.5, 1.3, C.roofRed, sh('prismX', DG)), P(21.6, 0.2, -106.29, 0.3, 0.3, 0.02, C.black, sh('dome', DG)));
   p.wait(26, -98.6, Math.PI, 'Duck pond'); p.wait(22.4, -98.4, Math.PI * 0.9, 'Duck pond'); p.wait(26, -106, Math.PI / 2, 'Duck pond', 0.3);
   // Playground: swings, a slide you can climb and walk down, a roundabout, a seesaw, two things on springs.
@@ -776,6 +778,331 @@ function billboardLot(rng: Rng): Part {
   return p;
 }
 
+/**
+ * The finishing touches to the places above, built after them and round them: nothing here stands where something solid already
+ * does, or where somebody sits or waits. Beds, borders and mown stripes in the park; cattails, lily pads, stones and deeper water
+ * at the lake; wreckage, stumps and evidence markers at the crash site; a scale model of the planets up the hill road and a pair
+ * of pay telescopes at the top.
+ */
+function finishing(rng: Rng, standing: Part[]): Part {
+  const p = new Part(), gh = groundHeight, FLOWER = [C.pink, C.yellow, C.violet, C.tangerine, C.red, C.trim] as const;
+  const solid = standing.flatMap((q) => q.blocks).filter((k) => !k.ghost), spots = standing.flatMap((q) => [...q.seats, ...q.stalls]);
+  const clear = (x: number, z: number, r: number): boolean => {
+    const g = gh(x, z);
+    return !solid.some((k) => Math.abs(k.x - x) < k.w / 2 + r && Math.abs(k.z - z) < k.d / 2 + r && k.y + k.h / 2 > g + 0.08 && k.y - k.h / 2 < g + 2.4) && !spots.some((q) => Math.hypot(q.x - x, q.z - z) < r + 1);
+  };
+  const soil = 0x7a6250;
+
+  // --- The park ---------------------------------------------------------------------------------------------
+  // Mown stripes across the lawns (paths, sand and water lie over them).
+  for (let z = -144.5; z < -96; z += 3.2) p.add(P(9, -0.1, z, 66, 0.106, 1.6, shade(C.grass, -0.05), DG));
+  // Four round beds on the diagonals of the bandstand: a clipped shrub in a ring of flowers, edged with stones.
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+    const x = -5 + sx * 7.4, z = -121 + sz * 7.4;
+    if (!clear(x, z, 1.9)) continue;
+    p.add(P(x, -0.1, z, 3.2, 0.17, 3.2, soil, sh('cyl', DG)), ...bush(x, z, 1.5, 1.6, C.hedge, C.pink), P(x, 1.25, z, 0.9, 0.8, 0.9, shade(C.hedge, 0.1), sh('sphere', DG)));
+    const a = rng.pick(FLOWER), c = rng.pick(FLOWER);
+    for (let i = 0; i < 12; i++) p.add(P(x + Math.cos(i * 0.5236) * 1.15, 0.05, z + Math.sin(i * 0.5236) * 1.15, 0.34, 0.3, 0.34, i % 2 ? a : c, sh('sphere', DG)));
+    for (let i = 0; i < 10; i++) p.add(P(x + Math.cos(i * 0.6283 + 0.3) * 1.62, 0, z + Math.sin(i * 0.6283 + 0.3) * 1.62, 0.42, 0.16, 0.34, i % 2 ? C.stone : C.concrete, sh('round', DG)));
+  }
+  // Borders along the two paths: soil, flowers and tufts by turns, wherever nothing else is.
+  const border = (x: number, z: number, i: number, alongZ: boolean): void => {
+    if (!clear(x, z, 0.5)) return;
+    p.add(P(x, -0.1, z, alongZ ? 0.7 : 2.12, 0.135, alongZ ? 2.12 : 0.7, soil, DG));
+    if (i % 3 === 2) p.add(...bush(x, z, 0.9, 0.7, rng.pick([C.hedge, C.leaf, C.leafAlt]), undefined, true)); else p.add(...flowers(x - 0.3, z, rng.pick(FLOWER), 3, 0.04), ...flowers(x + 0.35, z + 0.1, rng.pick(FLOWER), 3, 0.04));
+  };
+  let n = 0;
+  for (const side of [-1, 1]) {
+    for (let z = -99; z > -145; z -= 2.1) if (Math.abs(z + 121) > 6.5) border(-5 + side * 2.15, z, n++, true);
+    for (let x = -22; x < 40; x += 2.1) if (Math.abs(x + 5) > 6.5) border(x, -121 + side * 2.15, n++, false);
+  }
+  // A row of poplars down the west side, birches in threes, flowering shrubs in the corners.
+  for (let z = -100; z > -146; z -= 6.5) if (clear(-26.6, z, 0.8)) p.add(...poplar(-26.6, z, rng.range(0.95, 1.2)));
+  for (const [x, z] of [[14, -141], [16.6, -143.2], [13.2, -144], [36.5, -99.5], [38.6, -101.4], [-20, -110], [-21.6, -112.6], [3, -140.5], [4.8, -142.6]] as const) if (clear(x, z, 0.7)) p.add(...birch(x, z, rng.range(0.95, 1.3)));
+  for (const [x, z] of [[-23, -98.6], [43, -98.4], [43, -146], [-23, -143], [18, -98.2], [34, -128], [-14, -128.5], [12, -114]] as const) if (clear(x, z, 1.2)) p.add(...bush(x, z, rng.range(1.5, 2.2), rng.range(1.1, 1.5), rng.pick([C.hedge, C.leaf]), rng.pick(FLOWER)));
+
+  // --- The lake ---------------------------------------------------------------------------------------------
+  const lx = LAKE.x, lz = LAKE.z, deep = shade(C.water, -0.12), glint = shade(C.water, 0.4);
+  p.add(box(lx, -0.432, lz, LAKE.r * 1.1, 0.08, LAKE.r * 1.1, deep, sh('cyl', G)), box(lx - 3, -0.426, lz + 2, LAKE.r * 0.62, 0.08, LAKE.r * 0.62, shade(C.water, -0.2), sh('cyl', G)));
+  for (let i = 0; i < 16; i++) { const a = rng.range(0, 6.283), r = rng.range(4, 27); p.add(P(lx + Math.cos(a) * r, -0.41, lz + Math.sin(a) * r, rng.range(1.2, 2.8), 0.035, 0.16, glint, sh('round', DG))); }
+  // Cattails in the shallows all round, except where the pier, the beach and the slipway are.
+  for (let a = 1.05; a < 5.5; a += rng.range(0.09, 0.2)) {
+    const r = rng.range(29.4, 31.6), x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r, g = gh(x, z);
+    if (!clear(x, z, 0.6)) continue;
+    for (let i = 0; i < 3; i++) {
+      const sx = x + rng.range(-0.45, 0.45), sz = z + rng.range(-0.45, 0.45), h = rng.range(1.5, 2.2);
+      p.add(P(sx, g, sz, 0.07, h, 0.07, C.leaf, sh('cyl', DG)));
+      if (i < 2) p.add(P(sx, g + h - 0.1, sz, 0.14, 0.36, 0.14, C.woodDark, sh('cyl', DG)));
+    }
+    p.add(P(x, g, z, 0.5, 1, 0.5, C.hedge, sh('cone', DG)));
+  }
+  // Lily pads, some in flower; stones along the bank.
+  for (let i = 0; i < 18; i++) {
+    const a = 1.2 + i * 0.235 + rng.range(-0.05, 0.05), r = rng.range(22, 28), x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r, w = rng.range(0.7, 1.1);
+    p.add(P(x, -0.395, z, w, 0.03, w, i % 3 ? C.leaf : C.leafAlt, sh('cyl', DG)));
+    if (i % 3 === 0) p.add(P(x + 0.1, -0.37, z, 0.26, 0.2, 0.26, i % 2 ? C.pink : C.trim, sh('sphere', DG)), P(x + 0.5, -0.395, z + 0.4, w * 0.6, 0.03, w * 0.6, C.leaf, sh('cyl', DG)));
+  }
+  for (let i = 0; i < 26; i++) {
+    const a = 0.95 + i * 0.178, r = rng.range(31.4, 33.2), x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r, w = rng.range(0.45, 0.95);
+    if (clear(x, z, 0.5)) p.add(P(x, gh(x, z) - 0.12, z, w, w * 0.6, w * 0.85, i % 2 ? C.concrete : C.stone, sh('sphere', DG)));
+  }
+
+  // --- The crash site: what came off on the way in, what it knocked over, what the men in suits left ------------------
+  const fx = -160, fz = 130;
+  for (let i = 0; i < 16; i++) {
+    const x = fx + rng.range(6, 34), z = fz + rng.range(-5, 5), w = rng.range(0.3, 0.9);
+    if (clear(x, z, 0.6)) p.add(P(x, 0.02, z, w, rng.range(0.08, 0.5), w * rng.range(0.4, 1), rng.pick([C.metal, C.metalDark, C.metal, C.red]), sh(rng.pick(['box', 'prismX', 'prismZ'] as const), DG)));
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7 + rng.range(0, 0.3), r = rng.range(14.5, 19), x = fx + Math.cos(a) * r, z = fz + Math.sin(a) * r;
+    if (Math.abs(z - fz) < 4 && x > fx || !clear(x, z, 0.8)) continue;
+    if (i % 3) p.add(P(x, -0.1, z, 0.6, 0.6 + rng.range(0, 0.5), 0.6, 0x3a2f2a, sh('cyl', DT)), P(x + 0.1, 0.5, z, 0.3, 0.5, 0.2, 0x3a2f2a, sh('cone', DG)), P(x, -0.05, z, 1.5, 0.062, 1.5, 0x4a3d33, sh('cyl', DG)));
+    else p.add(P(x, 0, z, 3, 0.5, 0.5, shade(C.trunk, -0.35), sh('round', DT)), P(x + 1.2, 0.3, z + 0.3, 0.5, 0.12, 0.9, shade(C.trunk, -0.35), DG));
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = fx + 8 + i * 3.1 + rng.range(-0.6, 0.6), z = fz + (i % 2 ? 3.4 : -3.2) + rng.range(-0.4, 0.4);
+    if (clear(x, z, 0.4)) p.add(P(x, 0, z, 0.3, 0.26, 0.22, C.yellow, sh('prismX', DG)), P(x, 0.08, z + 0.112, 0.12, 0.1, 0.01, C.black, DG));
+  }
+  for (const [dx, dz] of [[-9, 10], [10, 11]] as const) {
+    const x = fx + dx, z = fz + dz;
+    if (!clear(x, z, 0.8)) continue;
+    p.add(P(x, 0, z, 0.1, 2.6, 0.1, C.metalDark, sh('cyl', DT)), P(x, 2.5, z, 0.9, 0.5, 0.3, C.metalDark, DG), P(x, 2.55, z - Math.sign(dz) * 0.16, 0.76, 0.4, 0.04, C.lamp, DL));
+    for (const [ex, ez] of [[0.5, 0.4], [-0.5, 0.4], [0, -0.6]] as const) p.add(P(x + ex * 0.5, 0, z + ez * 0.5, 0.05, 0.9, 0.05, C.metalDark, DG));
+  }
+
+  // --- The hill: the planets to scale (more or less) up the road, two pay telescopes at the top ---------------------------
+  const PLANETS: readonly [number, number][] = [[0.3, C.metal], [0.5, C.wallYellow], [0.55, C.blue], [0.42, C.rust], [1.3, C.tangerine], [1.1, C.sand], [0.8, C.wallTeal], [0.78, C.violet]];
+  PLANETS.forEach(([d, color], i) => {
+    const x = HILL.x + (i % 2 ? 6.6 : -6.6), z = -64 - i * 8.5, g = gh(x, z);
+    if (!clear(x, z, 0.5)) return;
+    p.add(P(x, g - 0.2, z, 0.14, 1.75, 0.14, C.metalDark, sh('cyl')), P(x, g - 0.2, z, 0.5, 0.32, 0.5, C.concrete, DT), P(x, g + 1.5, z, d, d, d, color, sh('sphere', DG)), P(x, g + 0.75, z + 0.08, 0.34, 0.24, 0.03, C.trim, DG));
+    if (i === 5) p.add(P(x, g + 1.5 + d / 2 - 0.03, z, d * 1.9, 0.05, d * 1.9, C.wallYellow, sh('cyl', DG)));
+    if (i === 4) p.add(P(x, g + 1.5 + d * 0.42, z, d * 1.01, 0.12, d * 1.01, C.rust, sh('cyl', DG)));
+  });
+  const oy = gh(HILL.x, HILL.z);
+  for (const sx of [-1, 1]) {
+    const x = HILL.x + sx * 13.5, z = HILL.z + 13.5;
+    if (Math.abs(gh(x, z) - oy) > 0.3 || !clear(x, z, 0.7)) continue;
+    p.add(P(x, oy, z, 0.2, 1.25, 0.2, C.metalDark, sh('cyl')), P(x, oy, z, 0.6, 0.1, 0.6, C.concrete, DT), P(x, oy + 1.2, z + 0.1, 0.3, 0.32, 0.8, C.metal, sh('round', DT)), P(x, oy + 1.28, z + 0.52, 0.2, 0.2, 0.06, C.glassDark, sh('cyl', DG)), P(x + 0.2, oy + 0.9, z, 0.14, 0.24, 0.16, C.red, DG));
+    p.wait(x, z - 0.8, 0, 'Observatory lookout');
+  }
+  return p;
+}
+
+/**
+ * A second pass over the landmarks, built after finishing(): what makes each of them a place and not a diagram. The junkyard gets
+ * a fence of odd sheets, a gate that stands open, dirt, oil and the small stuff a yard collects; the lake a wet shore, a pier with
+ * rails, lamps and plank seams, a camp fire and a far jetty; the school and the observatory get the mouldings of public buildings.
+ * Like finishing(), nothing solid here stands where something already does or where somebody sits or waits.
+ */
+function landmarks(rng: Rng, standing: Part[]): Part {
+  const p = new Part(), gh = groundHeight;
+  const solid = standing.flatMap((q) => q.blocks).filter((k) => !k.ghost), spots = standing.flatMap((q) => [...q.seats, ...q.stalls]);
+  const clear = (x: number, z: number, r: number): boolean => {
+    const g = gh(x, z);
+    return !solid.some((k) => Math.abs(k.x - x) < k.w / 2 + r && Math.abs(k.z - z) < k.d / 2 + r && k.y + k.h / 2 > g + 0.08 && k.y - k.h / 2 < g + 2.4) && !spots.some((q) => Math.hypot(q.x - x, q.z - z) < r + 1);
+  };
+  /** Stands blocks only if the spot is free; what is stood is solid from then on for whatever comes after. */
+  const stand = (x: number, z: number, r: number, blocks: Block[]): boolean => {
+    if (!clear(x, z, r)) return false;
+    for (const k of blocks) { p.add(k); if (!k.ghost) solid.push(k); }
+    return true;
+  };
+
+  // --- The junkyard ------------------------------------------------------------------------------------------
+  const jx = 150, jz = 160, J0 = jz - 30, J1 = jz + 30, JW = jx - 35, JE = jx + 35;
+  // The fence: sheets of whatever came in, no two the same height, ribbed, on rusty posts, wire along the top.
+  const sheets = (axis: 'x' | 'z', line: number, a: number, b: number, gap?: readonly [number, number]): void => {
+    for (let t = a; t < b - 0.01; t += 2.5) {
+      const len = Math.min(2.5, b - t), m = t + len / 2;
+      if (gap && m > gap[0] && m < gap[1]) continue;
+      for (const s of [-1, 1]) {
+        const r = rng.next(), color = r < 0.5 ? shade(C.metalDark, rng.range(-0.12, 0.16)) : r < 0.72 ? C.rust : r < 0.8 ? shade(C.rust, -0.22) : r < 0.88 ? C.roofTeal : r < 0.94 ? shade(C.wallYellow, -0.1) : C.metal, hh = 2.5 + rng.range(0, 0.55);
+        p.add(strip(axis, m, line + s * 0.17, hh / 2, len - 0.05, 0.04, hh, color, DG), strip(axis, m - len * 0.25, line + s * 0.2, hh / 2, 0.08, 0.03, hh, shade(color, -0.2), NEAR), strip(axis, m + len * 0.25, line + s * 0.2, hh / 2, 0.08, 0.03, hh, shade(color, -0.2), NEAR));
+        if (rng.next() < 0.16) p.add(strip(axis, m + rng.range(-0.5, 0.5), line + s * 0.215, rng.range(1, 1.9), rng.range(0.5, 0.9), 0.02, rng.range(0.4, 0.7), rng.pick([C.trim, C.yellow, C.red, C.tangerine]), DG)); // a notice, or a patch
+      }
+    }
+    for (let t = a; t <= b + 0.01; t += 5) if (!gap || t < gap[0] - 0.5 || t > gap[1] + 0.5) p.add(strip(axis, t, line, 1.6, 0.3, 0.46, 3.2, shade(C.rust, -0.12), DG));
+    for (const [from, to] of gap ? [[a, gap[0] - 0.4], [gap[1] + 0.4, b]] : [[a, b]]) for (const y of [3.06, 3.22]) p.add(strip(axis, (from! + to!) / 2, line, y, to! - from!, 0.03, 0.03, C.metal, DG));
+  };
+  sheets('x', J0, JW, JE, [jx - 4.6, jx + 4.6]); sheets('x', J1, JW, JE); sheets('z', JW, J0, J1); sheets('z', JE, J0, J1);
+  // The gate: two leaves of mesh in a frame, swung in against the lane's edges, and a chain hanging off one.
+  for (const s of [-1, 1]) {
+    const x = jx + s * 4.25;
+    if (!stand(x, J0 + 2.3, 0.05, [P(x, 0.1, J0 + 2.3, 0.12, 2.3, 3.9, shade(C.metalDark, 0.1), DT)])) continue;
+    for (const y of [0.1, 1.2, 2.32]) p.add(P(x, y, J0 + 2.3, 0.18, 0.1, 3.96, C.rust, DG));
+    for (const dz of [-1.9, 0, 1.9]) p.add(P(x, 0.1, J0 + 2.3 + dz, 0.18, 2.3, 0.1, C.rust, DG));
+    p.add(P(x - s * 0.1, 1.3, J0 + 3.6, 0.03, 0.5, 0.36, C.yellow, DG), P(x - s * 0.105, 1.42, J0 + 3.6, 0.03, 0.08, 0.26, C.black, DG));
+  }
+  // Under it all: beaten earth where the wrecks stand, wheel ruts down the lanes, oil, puddles after rain.
+  const earth = shade(K.dirt, -0.07);
+  p.add(box(132, 0.021, 147.5, 30, 0.04, 14, earth, sh('round', G)), box(170, 0.021, 145, 28, 0.04, 26, earth, sh('round', G)), box(135, 0.021, 172.5, 26, 0.04, 17, earth, sh('round', G)), box(150, 0.021, 186, 60, 0.04, 6, earth, sh('round', G)));
+  for (const s of [-1.3, 1.3]) p.add(box(jx + s, 0.05, 151, 0.4, 0.012, 41, shade(K.dirt, -0.2), DG), box(jx, 0.05, 159 + s, 61, 0.012, 0.4, shade(K.dirt, -0.2), DG));
+  for (let i = 0; i < 34; i++) {
+    const x = rng.range(JW + 3, JE - 3), z = rng.range(J0 + 3, J1 - 3), w = rng.range(0.7, 2.2);
+    p.add(P(x, 0.012, z, w, 0.045, w * rng.range(0.6, 1), i % 5 ? shade(C.asphalt, -0.45) : shade(C.water, -0.18), sh('cyl', DG)));
+    if (i % 5 === 0) p.add(P(x + 0.1, 0.014, z - 0.05, w * 0.5, 0.045, w * 0.3, shade(C.water, 0.25), sh('cyl', DG)));
+  }
+  // Leaning on the inside of the fence: doors, bonnets, bumpers, sheets nobody has sorted. Out of reach of anybody's feet.
+  const lean = (x: number, z: number, alongX: boolean): void => {
+    if (!clear(x, z, 0.5)) return;
+    const n = rng.int(2, 4);
+    for (let i = 0; i < n; i++) {
+      const t = (i - (n - 1) / 2) * 0.9 + rng.range(-0.1, 0.1), w = rng.range(0.7, 1.2), hh = rng.range(0.7, 1.5), color = rng.pick([...CAR_COLORS, C.rust, C.metal]);
+      p.add(alongX ? P(x + t, 0, z, w, hh, 0.1, color, DG) : P(x, 0, z + t, 0.1, hh, w, color, DG));
+      if (hh > 1.1) p.add(alongX ? P(x + t, hh * 0.55, z, w * 0.7, hh * 0.3, 0.12, C.glassDark, DG) : P(x, hh * 0.55, z + t, 0.12, hh * 0.3, w * 0.7, C.glassDark, DG));
+    }
+  };
+  for (let x = JW + 4; x < JE - 3; x += 6.5) { lean(x + rng.range(-1, 1), J1 - 0.42, true); if (Math.abs(x - jx) > 8) lean(x + rng.range(-1, 1), J0 + 0.42, true); }
+  for (let z = J0 + 5; z < J1 - 3; z += 6.5) { lean(JW + 0.42, z + rng.range(-1, 1), false); lean(JE - 0.42, z + rng.range(-1, 1), false); }
+  // Hubcaps nailed up by the office, biggest first.
+  for (let i = 0; i < 14; i++) { const d = 0.56 - (i % 7) * 0.03; p.add(P(118.5 + (i % 7) * 0.72, 1.1 + Math.floor(i / 7) * 0.72, J0 + 0.24, d, d, 0.06, i % 3 ? C.metal : C.trim, sh('sphere', DG)), P(118.5 + (i % 7) * 0.72, 1.1 + Math.floor(i / 7) * 0.72 + d * 0.32, J0 + 0.27, d * 0.36, d * 0.36, 0.05, C.metalDark, sh('sphere', DG))); }
+  // Tyres in stacks, drums in clumps, pallets, an engine on a stand: all of it in your way, none of it where a lane is.
+  const lane = (x: number, z: number, r: number): boolean => Math.abs(x - jx) < 4.6 + r && z < 173 || Math.abs(z - 159) < 3.6 + r;
+  for (let i = 0, made = 0; i < 90 && made < 26; i++) {
+    const x = rng.range(JW + 1.6, JE - 1.6), z = rng.range(J0 + 1.6, J1 - 1.6), kind = made % 5;
+    if (lane(x, z, 1)) continue;
+    const g: Block[] = [];
+    if (kind === 0) { const n = rng.int(2, 5); g.push(P(x, 0, z, 1, 0.3 * n, 1, C.tyre, sh('cyl', DT))); for (let k = 1; k < n; k++) g.push(P(x, 0.3 * k - 0.015, z, 1.03, 0.03, 1.03, C.black, sh('cyl', DG))); g.push(P(x, 0.3 * n, z, 0.5, 0.012, 0.5, C.black, sh('cyl', DG)), P(x + 1, 0, z + 0.3, 1, 0.3, 1, C.tyre, sh('cyl', DG)), P(x + 1, 0.3, z + 0.3, 0.5, 0.012, 0.5, C.black, sh('cyl', DG))); }
+    else if (kind === 1) { for (const [dx, dz] of [[0, 0], [0.8, 0.15], [0.35, 0.75]] as const) { const color = rng.pick([C.rust, C.blue, C.red, C.metalDark, C.yellow]); g.push(P(x + dx, 0, z + dz, 0.66, 0.95, 0.66, color, sh('cyl', DT)), P(x + dx, 0.3, z + dz, 0.69, 0.05, 0.69, shade(color, -0.25), sh('cyl', DG)), P(x + dx, 0.64, z + dz, 0.69, 0.05, 0.69, shade(color, -0.25), sh('cyl', DG))); } }
+    else if (kind === 2) { const n = rng.int(2, 5); for (let k = 0; k < n; k++) g.push(P(x + (k % 2) * 0.05, k * 0.17, z, 1.2, 0.05, 1, C.wood, k ? DG : DT), P(x + (k % 2) * 0.05, k * 0.17 + 0.05, z, 1.2, 0.12, 0.12, C.woodDark, DG), P(x + (k % 2) * 0.05, k * 0.17 + 0.05, z - 0.42, 1.2, 0.12, 0.12, C.woodDark, DG), P(x + (k % 2) * 0.05, k * 0.17 + 0.05, z + 0.42, 1.2, 0.12, 0.12, C.woodDark, DG)); g[0] = P(x, 0, z, 1.2, n * 0.17, 1, C.wood, DT); }
+    else if (kind === 3) g.push(P(x, 0, z, 0.9, 0.5, 0.7, C.metalDark, DT), P(x, 0.5, z, 0.8, 0.5, 0.6, C.metal, sh('round', DT)), P(x, 1, z, 0.5, 0.16, 0.4, C.metalDark, DG), P(x + 0.3, 0.9, z + 0.2, 0.12, 0.4, 0.12, C.rust, sh('cyl', DG)), P(x - 0.47, 0.6, z, 0.06, 0.3, 0.3, C.black, sh('sphere', DG)), P(x, 0.004, z + 0.5, 1.1, 0.045, 0.7, shade(C.asphalt, -0.45), sh('cyl', DG)));
+    else { const color = rng.pick(CAR_COLORS); g.push(P(x, 0, z, 1.7, 0.5, 0.9, color, sh('round', DT)), P(x + 0.2, 0.5, z, 0.9, 0.3, 0.7, rng.pick(SCRAP), DT), P(x - 0.5, 0.5, z + 0.1, 0.5, 0.5, 0.5, C.tyre, sh('cyl', DG)), P(x + 0.9, 0, z + 0.6, 0.7, 0.14, 0.7, C.metal, sh('cyl', DG))); }
+    if (stand(x, z, 0.95, g)) made++;
+  }
+  // The small stuff: nuts, plates, springs, glass; weeds along the fence where nothing is ever moved.
+  for (let i = 0; i < 80; i++) {
+    const x = rng.range(JW + 1, JE - 1), z = rng.range(J0 + 1, J1 - 1), w = rng.range(0.12, 0.3);
+    if (clear(x, z, 0.3)) p.add(P(x, 0.03, z, w, rng.range(0.04, 0.16), w * rng.range(0.5, 1.1), rng.pick([...SCRAP, C.glass, C.black, C.metal]), sh(rng.pick(['box', 'box', 'cyl', 'prismX'] as const), NEAR)));
+  }
+  for (let i = 0; i < 56; i++) {
+    const side = i % 4, t = rng.range(-33, 33), x = side === 0 ? JW + rng.range(0.5, 1.1) : side === 1 ? JE - rng.range(0.5, 1.1) : jx + t, z = side === 2 ? J0 + rng.range(0.5, 1.1) : side === 3 ? J1 - rng.range(0.5, 1.1) : jz + t * 0.85;
+    if (clear(x, z, 0.3) && !lane(x, z, -0.5)) p.add(...tuft(x, z, rng.range(0.9, 1.7), i % 3 ? C.grassDark : shade(C.sand, -0.2)));
+  }
+  // Two containers nobody has the key to, one on the other, and a third by the back fence.
+  const container = (x: number, y0: number, z: number, color: number): Block[] => {
+    const o: Block[] = [P(x, y0, z, 6.1, 2.6, 2.5, color), P(x, y0 + 2.5, z, 6.16, 0.1, 2.56, shade(color, -0.25), DG), P(x, y0, z, 6.16, 0.14, 2.56, shade(color, -0.25), DG), P(x + 3.06, y0 + 0.2, z - 0.6, 0.03, 2.2, 1.1, shade(color, 0.1), DG), P(x + 3.06, y0 + 0.2, z + 0.6, 0.03, 2.2, 1.1, shade(color, 0.1), DG)];
+    for (const dz of [-0.2, 0.2]) o.push(P(x + 3.09, y0 + 0.25, z + dz, 0.03, 2.1, 0.05, C.metal, DG));
+    for (let i = 0; i < 11; i++) for (const s of [-1, 1]) o.push(P(x - 2.75 + i * 0.55, y0 + 0.18, z + s * 1.26, 0.2, 2.26, 0.03, shade(color, -0.12), NEAR));
+    return o;
+  };
+  if (stand(119.5, 137, 0.5, [...container(119.5, 0, 137, C.roofRed), ...container(119.8, 2.6, 137.1, C.blue)])) p.add(P(120.6, 3.6, 135.83, 1.6, 0.5, 0.02, C.trim, DG), P(120.6, 3.78, 135.82, 1.2, 0.08, 0.02, C.black, DG));
+  stand(155, 187.6, 0.4, container(155, 0, 187.6, C.roofTeal));
+  // Bulbs on a wire from the gate to the office, and a board of what things cost.
+  for (let i = 0; i < 9; i++) p.add(P(141 + i * 0.6, 2.95 - Math.sin((i / 8) * Math.PI) * 0.3, J0 + 0.5, 0.14, 0.16, 0.14, [C.lamp, C.red, C.lamp, C.lime, C.lamp, C.tangerine][i % 6]!, sh('sphere', DL)));
+  p.add(P(143.4, 3.02, J0 + 0.5, 5.2, 0.02, 0.02, C.black, DG));
+  if (stand(144.4, 137.4, 0.3, [P(144.4, 0, 137.4, 0.1, 2, 0.1, C.woodDark, DT), P(144.4, 0, 139.2, 0.1, 2, 0.1, C.woodDark, DT)])) {
+    p.add(P(144.4, 0.7, 138.3, 0.08, 1.4, 1.9, C.black, DT), P(144.4, 2.1, 138.3, 0.14, 0.1, 2.1, C.woodDark, DG));
+    for (let i = 0; i < 5; i++) p.add(P(144.45, 1.8 - i * 0.24, 138.05, 0.02, 0.1, rng.range(0.7, 1.1), C.trim, DG), P(144.45, 1.8 - i * 0.24, 138.95, 0.02, 0.1, 0.3, C.yellow, DG));
+  }
+
+  // --- The lake ----------------------------------------------------------------------------------------------
+  const lx = LAKE.x, lz = LAKE.z, wet = shade(C.sand, -0.16), mud = shade(K.dirt, -0.22);
+  // The shore: a band of wet sand at the waterline and darker mud in it, all the way round but for the beach and the slipway.
+  for (let a = 0.95; a < 5.5; a += 0.08) {
+    const r = 31.6 + Math.sin(a * 5) * 0.5, x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r, w = 3.1 + (Math.sin(a * 11) + 1) * 0.5;
+    p.add(P(x, gh(x, z) - 0.07, z, w, 0.1, w, wet, sh('cyl', DG)));
+    if (Math.sin(a * 7) > 0.2) { const mx = lx + Math.cos(a) * (r - 1.3), mz = lz + Math.sin(a) * (r - 1.3); p.add(P(mx, gh(mx, mz) - 0.06, mz, 1.6, 0.1, 1.2, mud, sh('cyl', DG))); }
+  }
+  // The pier: seams between the planks, a beam along each edge, a handrail on the north side and rope on posts on the south,
+  // two lamps, cleats, a ladder down at the end of the T.
+  for (let x = lx + 11.5; x < lx + 45.4; x += 0.5) p.add(P(x, 0.199, lz, 0.03, 0.006, 3.4, C.woodDark, NEAR));
+  for (let z = lz - 5.25; z < lz + 5.4; z += 0.5) p.add(P(lx + 9.5, 0.199, z, 3, 0.006, 0.03, C.woodDark, NEAR));
+  for (const s of [-1, 1]) p.add(P(lx + 28.25, 0.2, lz + s * 1.62, 34.5, 0.1, 0.14, C.woodDark, DG));
+  p.add(P(lx + 8.08, 0.2, lz, 0.14, 0.1, 11, C.woodDark, DG));
+  // (The piles stand 1.1 m proud of the water every six metres on both sides: the rail runs from pile to pile.)
+  p.add(P(lx + 29, 1, lz + 1.62, 30, 0.09, 0.12, C.wood, DT), P(lx + 29, 0.6, lz + 1.62, 30, 0.06, 0.06, C.wood, DG));
+  for (let x = lx + 17; x < lx + 44; x += 6) p.add(P(x, 0.2, lz + 1.62, 0.12, 0.8, 0.12, C.woodDark, DT));
+  for (const y of [0.62, 0.98]) p.add(P(lx + 29, y, lz - 1.6, 30, 0.035, 0.035, shade(C.sand, -0.25), DG));
+  for (let x = lx + 14; x < lx + 45; x += 6) for (const s of [-1.6, 1.6]) p.add(P(x, 1.1, lz + s, 0.36, 0.05, 0.36, C.trim, sh('cyl', DG)));
+  for (const x of [lx + 20, lx + 32]) p.add(P(x, 1.1, lz + 1.6, 0.1, 1.8, 0.1, C.metalDark, DG), P(x, 2.9, lz + 1.35, 0.3, 0.3, 0.3, C.lamp, sh('round', DL)), P(x, 3.2, lz + 1.4, 0.4, 0.06, 0.5, C.metalDark, DG), P(x, 2.86, lz + 1.5, 0.05, 0.05, 0.3, C.metalDark, DG));
+  for (const [x, z] of [[lx + 24, lz + 1.3], [lx + 28, lz + 1.3], [lx + 8.4, lz - 4.4], [lx + 8.4, lz + 2]] as const) p.add(P(x, 0.2, z, 0.12, 0.1, 0.34, C.metalDark, DG), P(x, 0.26, z, 0.08, 0.05, 0.5, C.metalDark, DG));
+  for (const s of [-0.25, 0.25]) p.add(P(lx + 7.96, -1.1, lz + 0.8 + s, 0.05, 1.9, 0.05, C.metal, DG));
+  for (let y = -0.9; y < 0.7; y += 0.32) p.add(P(lx + 7.96, y, lz + 0.8, 0.05, 0.04, 0.5, C.metal, DG));
+  // A camp fire on the south shore: stones in a ring, three logs to sit on, somebody's kettle.
+  { const x = lx - 8, z = lz + 38.5, g = gh(x, z);
+    if (clear(x, z, 3.4)) {
+      p.add(P(x, g - 0.04, z, 4.6, 0.07, 4.6, shade(K.dirt, -0.1), sh('cyl', DG)), P(x, g, z, 1, 0.07, 1, C.black, sh('cyl', DG)));
+      for (let i = 0; i < 9; i++) p.add(P(x + Math.cos(i * 0.698) * 0.62, g - 0.05, z + Math.sin(i * 0.698) * 0.62, 0.34, 0.26, 0.3, i % 2 ? C.stone : C.concrete, sh('sphere', DG)));
+      p.add(P(x - 0.12, g + 0.02, z, 0.7, 0.14, 0.14, C.woodDark, DG), P(x + 0.05, g + 0.02, z - 0.1, 0.14, 0.14, 0.7, C.trunk, DG), P(x, g + 0.1, z, 0.34, 0.5, 0.34, C.tangerine, sh('cone', DL)), P(x + 0.05, g + 0.1, z + 0.04, 0.18, 0.3, 0.18, C.yellow, sh('cone', DL)));
+      p.add(P(x + 0.9, g, z + 0.5, 0.26, 0.24, 0.26, C.metalDark, sh('cyl', DG)), P(x + 0.9, g + 0.24, z + 0.5, 0.1, 0.08, 0.1, C.metalDark, sh('sphere', DG)));
+      for (const [dx, dz, alongX, yaw] of [[0, 1.75, true, Math.PI], [-1.75, 0, false, Math.PI / 2], [1.75, -0.2, false, -Math.PI / 2]] as const) {
+        const bark = shade(C.trunk, -0.1);
+        p.add(alongX ? P(x + dx, g - 0.06, z + dz, 2.1, 0.5, 0.5, bark, sh('round', DT)) : P(x + dx, g - 0.06, z + dz, 0.5, 0.5, 2.1, bark, sh('round', DT)));
+        p.add(alongX ? P(x + dx + 1.05, g + 0.02, z + dz, 0.02, 0.34, 0.34, C.floorWood, DG) : P(x + dx, g + 0.02, z + dz + 1.05, 0.34, 0.34, 0.02, C.floorWood, DG));
+        p.seat(x + dx, z + dz, yaw, 'Lake camp fire', g + 0.44);
+      }
+    }
+  }
+  // A fisherman's jetty on the far side with a boat on a line, boulders at the north bank, a boat hauled out keel up,
+  // a duck house on a pole.
+  { const x = lx - 27.6;
+    if (clear(x, lz, 2)) {
+      p.add(P(x, -0.28, lz, 7.2, 0.2, 1.7, C.wood, DT));
+      for (const dx of [-3.2, 0, 3.2]) for (const s of [-0.8, 0.8]) p.add(P(x + dx, -1.4, lz + s, 0.22, 1.5, 0.22, C.woodDark, sh('cyl', DG)));
+      for (let dx = -3.3; dx < 3.5; dx += 0.55) p.add(P(x + dx, -0.081, lz, 0.03, 0.006, 1.7, C.woodDark, DG));
+      p.add(P(x + 5.6, -0.62, lz + 1.6, 3.4, 0.6, 1.5, C.wallBlue, sh('round', DT)), P(x + 5.6, -0.06, lz + 1.6, 2.8, 0.04, 1, C.wood, DG), P(x + 5.6, -0.02, lz + 1.6, 0.2, 0.06, 1.2, C.woodDark, DG), P(x + 3.6, -0.14, lz + 1.1, 0.8, 0.03, 0.03, C.sand, DG));
+      p.add(P(x - 2.6, -0.08, lz + 0.4, 0.3, 0.32, 0.3, C.metal, sh('cyl', DG)), P(x + 3.2, -0.08, lz - 0.6, 0.04, 1.5, 0.04, C.woodDark, DG), P(x + 3.9, 1.38, lz - 0.6, 1.4, 0.03, 0.03, C.woodDark, DG));
+    }
+  }
+  for (const [a, r, w] of [[1.95, 32.6, 2.4], [2.03, 33.9, 1.5], [1.88, 34, 1.1], [3.55, 33, 1.9], [3.62, 34.1, 1.2]] as const) {
+    const x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r;
+    stand(x, z, w / 2, [P(x, gh(x, z) - w * 0.3, z, w, w * 0.85, w * 0.9, a > 3 ? C.concrete : C.stone, sh('sphere')), P(x + w * 0.2, gh(x, z) + w * 0.38, z - w * 0.1, w * 0.5, w * 0.2, w * 0.5, C.leaf, sh('sphere', DG))]);
+  }
+  { const x = lx + Math.cos(4.35) * 35.5, z = lz + Math.sin(4.35) * 35.5, g = gh(x, z);
+    stand(x, z, 1.2, [P(x, g - 0.05, z, 3.6, 0.62, 1.4, C.roofRed, sh('round', DT)), P(x, g + 0.55, z, 3.2, 0.08, 0.1, C.woodDark, DG), P(x - 1.2, g - 0.02, z + 0.9, 0.08, 0.06, 1.9, C.wood, DG), P(x - 0.9, g - 0.02, z + 1, 0.08, 0.06, 1.9, C.wood, DG)]); }
+  p.add(P(lx - 13, -1.4, lz - 13, 0.16, 2, 0.16, C.woodDark, sh('cyl', DG)), P(lx - 13, 0.6, lz - 13, 1.1, 0.06, 0.9, C.wood, DG), P(lx - 13, 0.66, lz - 13, 0.7, 0.5, 0.6, C.wallYellow, DG), P(lx - 13, 1.16, lz - 13, 0.9, 0.36, 0.8, C.roofRed, sh('prismX', DG)), P(lx - 13, 0.74, lz - 12.69, 0.24, 0.26, 0.02, C.black, sh('sphere', DG)));
+
+  // --- The school: a base course, pilasters between the windows, sills and heads, a cornice, clipped hedges under the classrooms,
+  // a rack of bicycles, a noticeboard, honours on the front path -----------------------------------------------------
+  const sx0 = 18, sx1 = 62, zf = 142, sF = 0.2, face = zf - 0.125, base = shade(C.wallCream, -0.22), mould = shade(C.trim, -0.04);
+  for (const [a, b] of [[sx0, 38.5], [41.5, sx1]] as const) p.add(P((a + b) / 2, sF, face - 0.02, b - a, 0.55, 0.05, base, DG), P((a + b) / 2, sF + 0.55, face - 0.03, b - a, 0.07, 0.07, mould, DG), P((a + b) / 2, sF + 2.95, face - 0.03, b - a, 0.25, 0.07, mould, DG));
+  for (let i = 0; i < 5; i++) for (const from of [19.5, 44.9]) {
+    const m = from + i * 3.4 + 1;
+    p.add(P(m, sF + 0.82, face - 0.05, 2.3, 0.08, 0.12, mould, DG), P(m, sF + 2.4, face - 0.035, 2.3, 0.14, 0.08, mould, DG), P(m - 1.08, sF + 0.9, face - 0.03, 0.1, 1.5, 0.07, mould, DG), P(m + 1.08, sF + 0.9, face - 0.03, 0.1, 1.5, 0.07, mould, DG));
+    if (i < 4) p.add(P(m + 1.7, sF + 0.62, face - 0.04, 0.5, 2.33, 0.09, shade(C.wallCream, -0.08), DG));
+    stand(m, zf - 0.85, 0.42, [P(m, 0, zf - 0.85, 2.6, 0.78, 0.8, C.hedge, sh('round', DT)), P(m - 0.5, 0.6, zf - 0.85, 1.2, 0.3, 0.7, shade(C.hedge, 0.1), sh('round', DG)), P(m, 0.002, zf - 0.85, 3.1, 0.05, 1.2, 0x7a6250, DG)]);
+  }
+  for (const x of [sx0 + 0.3, 38.2, 41.8, sx1 - 0.3]) p.add(P(x, sF, face - 0.05, 0.6, 3.2, 0.11, shade(C.wallCream, -0.08), DG), P(x, sF + 3, face - 0.06, 0.74, 0.2, 0.13, mould, DG), P(x, sF, face - 0.06, 0.74, 0.6, 0.13, base, DG));
+  // The side walls and the tall back range get the base course and a band at each ceiling.
+  for (const [x, n] of [[sx0 - 0.125, -1], [sx1 + 0.125, 1]] as const) {
+    p.add(P(x + n * 0.02, sF, 151, 0.05, 0.55, 18, base, DG), P(x + n * 0.03, sF + 0.55, 151, 0.07, 0.07, 18, mould, DG), P(x + n * 0.03, sF + 5.3, 155.6, 0.07, 0.3, 8.8, mould, DG), P(x + n * 0.03, sF + 2.95, 146.6, 0.07, 0.25, 9.2, mould, DG));
+    for (const z of [151.2, 159.7]) p.add(P(x + n * 0.05, sF, z, 0.11, 5.6, 0.6, shade(C.wallCream, -0.08), DG));
+  }
+  p.add(P(40, sF, 160.125 + 0.02, 44, 0.55, 0.05, base, DG), P(40, sF + 5.3, 160.125 + 0.03, 44, 0.3, 0.07, mould, DG));
+  for (let x = 20; x < 62; x += 6) p.add(P(x, sF, 160.125 + 0.05, 0.6, 5.6, 0.11, shade(C.wallCream, -0.08), DG));
+  // Bicycles in their rack, a noticeboard under a little roof, the year the school was built set in the path.
+  if (stand(33, 138.2, 0.5, [P(33, 0, 138.2, 4.6, 0.75, 0.08, C.metal, DT)])) {
+    for (let i = 0; i < 5; i++) {
+      const x = 31.1 + i * 0.95, color = BRIGHT[(i * 3) % BRIGHT.length]!;
+      p.add(P(x, 0, 138.2, 0.06, 0.8, 0.5, C.metalDark, DG));
+      if (i === 2) continue;
+      p.add(P(x + 0.3, 0, 137.75, 0.06, 0.62, 0.62, C.tyre, sh('sphere', DG)), P(x + 0.3, 0, 138.75, 0.06, 0.62, 0.62, C.tyre, sh('sphere', DG)), P(x + 0.3, 0.42, 138.25, 0.06, 0.08, 0.9, color, DG), P(x + 0.3, 0.3, 138.05, 0.06, 0.34, 0.07, color, DG), P(x + 0.3, 0.72, 138.6, 0.2, 0.06, 0.26, C.black, DG), P(x + 0.3, 0.8, 137.82, 0.46, 0.05, 0.05, C.metalDark, DG));
+    }
+  }
+  if (stand(46.2, 137.2, 0.4, [P(45.3, 0, 137.2, 0.12, 2.1, 0.12, C.woodDark, DT), P(47.1, 0, 137.2, 0.12, 2.1, 0.12, C.woodDark, DT), P(46.2, 0.9, 137.2, 1.8, 1.1, 0.1, K.cork, DT)])) {
+    p.add(P(46.2, 2.05, 137.2, 2.3, 0.3, 0.6, C.roofRed, sh('prismX', DG)));
+    for (let i = 0; i < 6; i++) p.add(P(45.6 + (i % 3) * 0.6, 1.05 + Math.floor(i / 3) * 0.5, 137.14, 0.42, 0.36, 0.02, [C.trim, C.yellow, C.wallBlue, C.pink, C.trim, C.lime][i]!, DG));
+  }
+  for (let i = 0; i < 4; i++) p.add(P(39.1 + i * 0.6, 0.05, 133, 0.42, 0.055, 0.8, C.trim, DG));
+
+  // --- The observatory: a plinth course, pilasters, tall blind windows with keystones on the three back walls, bronze by the
+  // door ------------------------------------------------------------------------------
+  const ox = HILL.x, oz = HILL.z, oy = gh(ox, oz), oF = 0.2, stoneD = shade(C.trim, -0.16);
+  for (const [alongX, n] of [[true, 1], [true, -1], [false, 1], [false, -1]] as const) {
+    const on = (t: number, y0: number, len: number, hh: number, proud: number, color: number, extra: X = DG): Block =>
+      alongX ? P(ox + t, oy + oF + y0, oz + n * (7.15 + proud / 2), len, hh, proud, color, extra) : P(ox + n * (7.15 + proud / 2), oy + oF + y0, oz + t, proud, hh, len, color, extra);
+    const front = alongX && n > 0;
+    for (const [a, b] of front ? [[-7.2, -1.5], [1.5, 7.2]] : [[-7.2, 7.2]]) p.add(on((a! + b!) / 2, 0, b! - a!, 0.7, 0.06, stoneD), on((a! + b!) / 2, 0.7, b! - a!, 0.09, 0.09, C.trim));
+    for (const t of [-6.85, -2.4, 2.4, 6.85]) p.add(on(t, 0, 0.7, 5.6, 0.1, shade(C.trim, -0.07)), on(t, 0, 0.84, 0.8, 0.13, stoneD), on(t, 3.95, 0.84, 0.26, 0.13, C.trim));
+    for (const t of front ? [-4.6, 4.6] : [-4.6, 0, 4.6]) {
+      p.add(on(t, 1.2, 1.5, 2.5, 0.05, stoneD), on(t, 1.3, 1.26, 2.3, 0.06, C.glassDark), on(t, 3.5, 1.26, 0.66, 0.06, C.glassDark, sh('dome', DG)), on(t, 1.3, 0.06, 2.3, 0.075, C.trim), on(t, 2.4, 1.26, 0.06, 0.075, C.trim), on(t, 1.08, 1.8, 0.12, 0.16, C.trim), on(t, 4.05, 0.3, 0.32, 0.1, C.trim));
+    }
+  }
+  p.add(P(ox + 1.75, oy + oF + 1.2, oz + 7.19, 0.5, 0.66, 0.04, 0xb08d57, DG), P(ox + 1.75, oy + oF + 1.62, oz + 7.2, 0.36, 0.06, 0.04, shade(0xb08d57, -0.3), DG), P(ox + 1.75, oy + oF + 1.42, oz + 7.2, 0.36, 0.06, 0.04, shade(0xb08d57, -0.3), DG));
+  return p;
+}
+
 export function buildWorld(): World {
   const b: Block[] = [];
   const rng = new Rng(4242);
@@ -785,7 +1112,7 @@ export function buildWorld(): World {
   const hangouts: World['hangouts'] = [{ x: 0, z: 26, alien: false }, { x: 28, z: 14.4, alien: false }];
 
   // --- The house lot -----------------------------------------------------
-  b.push(...buildHouse());
+  b.push(...clearLiftShaft(buildHouse())); // the lift to the bunker stands in the garage: see bunker.ts
   b.push(...wall('x', -14, -9.6, 19, 0, 1.0, 0.15, C.trim, [], { breakable: true }));
   b.push(P(-10.6, 0, -4, 0.9, 1.2, 20, C.hedge, { shape: 'round' }), P(20.6, 0, -4, 0.9, 1.2, 20, C.hedge, { shape: 'round' }), ...tree(-6.5, 11.3, 0.9));
   b.push(P(2.2, 0, 12.6, 0.16, 1, 0.16, C.woodDark), P(2.2, 1, 12.6, 0.32, 0.3, 0.6, C.teal, { shape: 'round', ghost: true }), P(2.38, 1.2, 12.6, 0.03, 0.2, 0.12, C.red, DG));
@@ -802,7 +1129,7 @@ export function buildWorld(): World {
     for (let i = 0; i < n; i++) {
       const t = from + lot * (i + 0.5);
       const h = buildHome(rng, lot, depth, rear), hx = q & 1 ? c : t, hz = q & 1 ? t : c;
-      b.push(...at(h.blocks, hx, hz, q));
+      b.push(...at(h.blocks, hx, hz, q), ...at(h.extras, hx, hz, q));
       homes.push(spot(h.front.x, h.front.z, Math.PI, hx, hz, q));
     }
   };
@@ -842,6 +1169,8 @@ export function buildWorld(): World {
 
   // --- The places out of the centre, each on its own dice ------------------
   const parts = [school(new Rng(4301)), junkyard(new Rng(4302)), lakeside(new Rng(4303)), crashSite(new Rng(4304)), observatory(new Rng(4305)), park(new Rng(4306)), utilities(new Rng(4307)), billboardLot(new Rng(4308))];
+  parts.push(finishing(new Rng(4309), parts));
+  parts.push(landmarks(new Rng(4310), parts));
   for (const part of parts) for (const k of part.blocks) b.push(k);
 
   // --- Out of town: community hall, the track to the tower, motel, billboards ---
@@ -878,7 +1207,11 @@ export function buildWorld(): World {
       taken.add(b, from, 0.5);
     }
   };
-  const leafy = (x: number, z: number): Block[] => tree(x, z, rng.range(0.9, 1.5), rng.pick([C.leaf, C.leaf, C.leafAlt, C.autumn]));
+  // One in five of the leafy ones is a birch or a poplar, by the spot it stands on: the dice are rolled the same either way.
+  const leafy = (x: number, z: number): Block[] => {
+    const s = rng.range(0.9, 1.5), color = rng.pick([C.leaf, C.leaf, C.leafAlt, C.autumn]), kind = Math.abs(Math.round(x * 7 + z * 13)) % 10;
+    return kind === 0 ? birch(x, z, s) : kind === 1 ? poplar(x, z, s * 0.9) : tree(x, z, s, color);
+  };
   grow(210, -244, -96, 30, 244, (x, z, i) => (i % 4 ? pine(x, z, rng.range(0.9, 1.7)) : tree(x, z, rng.range(1, 1.5)).slice(0, 2)));
   grow(80, -95, 70, -246, -156, (x, z, i) => (i % 5 ? pine(x, z, rng.range(0.9, 1.6)) : leafy(x, z)));
   grow(45, LAKE.x - 75, LAKE.x + 44, LAKE.z - 75, LAKE.z + 50, (x, z, i) => (i % 3 ? pine(x, z, rng.range(0.9, 1.4)) : tree(x, z, rng.range(0.9, 1.3), C.leafAlt)));
@@ -895,6 +1228,52 @@ export function buildWorld(): World {
     return [P(x, g, z, w, h, d, C.concrete, { shape: 'sphere', ghost: true }), P(x, g + h * 0.16, z, w * 0.62, h * 0.68, d * 0.62, C.concrete)];
   });
 
+  // --- Ground cover, on its own dice: meadow patches, wild flowers, stones; ferns, toadstools, logs and stumps under the pines.
+  // All of it keeps to open ground (nothing built, paved or planted there) and all but the logs and stumps is only looked at.
+  const wild = new Rng(4399), GC: X = { ghost: true, detail: true };
+  const open = (x: number, z: number): boolean => !taken.has(x, z) && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r - 12 && Math.hypot(x - fx, z - fz) > 17 && !(x > fx + 9 && x < fx + 36 && Math.abs(z - fz) < 14) && Math.hypot(x - HILL.x, z - HILL.z) > 20;
+  const strew = (n: number, x0: number, x1: number, z0: number, z1: number, make: (x: number, z: number, i: number) => Block[], claim = false): void => {
+    for (let i = 0; i < n; i++) {
+      const x = wild.range(x0, x1), z = wild.range(z0, z1), from = b.length;
+      if (!open(x, z)) continue;
+      b.push(...make(x, z, i));
+      if (claim) taken.add(b, from, 0.5);
+    }
+  };
+  const WILD = [C.trim, C.yellow, C.pink, C.violet, C.tangerine] as const;
+  const meadow = (x: number, z: number, i: number): Block[] => {
+    const g = groundHeight(x, z), flat = Math.abs(groundHeight(x + 1.2, z) - g) + Math.abs(groundHeight(x, z + 1.2) - g) < 0.02, w = wild.range(1.8, 3.4), o: Block[] = [];
+    if (flat) o.push(P(x, g - 0.1, z, w, 0.11, w * wild.range(0.6, 1), shade(C.grassDark, 0.12), { shape: 'cyl', ...GC }));
+    o.push(...tuft(x + wild.range(-0.6, 0.6), z + wild.range(-0.5, 0.5), wild.range(0.8, 1.4)), ...tuft(x + wild.range(-1, 1), z + wild.range(-0.8, 0.8), wild.range(0.6, 1.1), C.leaf));
+    if (i % 3 === 0) o.push(...flowers(x + wild.range(-0.8, 0.8), z + wild.range(-0.6, 0.6), wild.pick(WILD), 3));
+    return o;
+  };
+  strew(260, -200, 200, -200, 200, meadow);
+  strew(130, -244, 244, -244, 244, meadow);
+  strew(200, -220, 220, -220, 220, (x, z) => { // a drift of wild flowers, all of one colour
+    const color = wild.pick(WILD), o: Block[] = [];
+    for (let k = 0; k < 3; k++) o.push(...flowers(x + wild.range(-0.9, 0.9), z + wild.range(-0.9, 0.9), color, 2));
+    return o;
+  });
+  strew(110, -240, 240, -240, 240, (x, z) => { const w = wild.range(0.25, 0.6); return [P(x, groundHeight(x, z) - w * 0.2, z, w, w * 0.6, w * 0.8, wild.pick([C.concrete, C.stone]), { shape: 'sphere', ...GC })]; });
+  const woods: readonly [number, number, number, number][] = [[-244, -100, 34, 244], [-95, 70, -246, -158], [50, 246, -246, -52]];
+  for (const [x0, x1, z0, z1] of woods) {
+    const area = ((x1 - x0) * (z1 - z0)) / 30000;
+    strew(Math.round(46 * area), x0, x1, z0, z1, (x, z) => [...tuft(x, z, wild.range(1.5, 2.2), C.leaf), ...tuft(x + 0.5, z + 0.3, wild.range(1, 1.6), C.hedge)]); // ferns
+    strew(Math.round(34 * area), x0, x1, z0, z1, (x, z) => { // toadstools
+      const g = groundHeight(x, z), o: Block[] = [];
+      for (let k = 0; k < 3; k++) { const dx = wild.range(-0.4, 0.4), dz = wild.range(-0.4, 0.4), s = wild.range(0.6, 1.2); o.push(P(x + dx, g - 0.02, z + dz, 0.07 * s, 0.2 * s, 0.07 * s, C.trim, { shape: 'cyl', ...GC }), P(x + dx, g + 0.15 * s, z + dz, 0.26 * s, 0.14 * s, 0.26 * s, k ? C.red : C.tangerine, { shape: 'dome', ...GC })); }
+      return o;
+    });
+    strew(Math.round(12 * area), x0, x1, z0, z1, (x, z, i) => { // a fallen log or a stump: these you do bump into
+      const g = groundHeight(x, z), bark = shade(C.trunk, -0.12);
+      if (Math.abs(groundHeight(x + 1.5, z) - g) + Math.abs(groundHeight(x, z + 1.5) - g) > 0.12) return [];
+      if (i % 2) return [P(x, g - 0.08, z, 0.7, 0.55, 0.7, bark, { shape: 'cyl', detail: true }), P(x, g + 0.47, z, 0.56, 0.02, 0.56, C.floorWood, { shape: 'cyl', ...GC }), P(x, g + 0.47, z, 0.26, 0.025, 0.26, C.wood, { shape: 'cyl', ...GC })];
+      const alongX = i % 4 === 0, len = wild.range(2.2, 3.6);
+      return [P(x, g - 0.05, z, alongX ? len : 0.5, 0.5, alongX ? 0.5 : len, bark, { shape: 'round', detail: true }), P(x + (alongX ? len / 2 : 0), g + 0.02, z + (alongX ? 0 : len / 2), alongX ? 0.03 : 0.36, 0.36, alongX ? 0.36 : 0.03, C.floorWood, { shape: 'sphere', ...GC }), ...tuft(x + 0.4, z + 0.4, 1, C.leaf)];
+    }, true);
+  }
+
   b.push(box(LAKE.x, -0.45, LAKE.z, LAKE.r * 1.86, 0.1, LAKE.r * 1.86, C.water, { shape: 'cyl', ghost: true }));
 
   // --- The academy on the crag (castle.ts), then the pocket dimensions ---
@@ -902,6 +1281,7 @@ export function buildWorld(): World {
   places.push(...CASTLE.places);
   hangouts.push(...CASTLE.hangouts);
   b.push(...buildDimensions());
+  for (const k of buildBunker()) b.push(k); // the ten floors under the garage (far-off halls of their own) and the lift cabin
   // Spots: street life first, then the places; whatever downtown hands out on top of its doors comes along too.
   const more = dt as { seats?: Spot[]; stalls?: Spot[] };
   const seats: Spot[] = [...life.seats, ...parts.flatMap((part) => part.seats), ...(more.seats ?? [])];
@@ -930,5 +1310,8 @@ export function buildWorld(): World {
 
 /** The out-of-centre places on their own, for the block viewer and the tests: no homes, no downtown, no greenery. */
 export function previewPlaces(): Block[] {
-  return [school(new Rng(4301)), junkyard(new Rng(4302)), lakeside(new Rng(4303)), crashSite(new Rng(4304)), observatory(new Rng(4305)), park(new Rng(4306)), utilities(new Rng(4307)), billboardLot(new Rng(4308))].flatMap((part) => part.blocks);
+  const parts = [school(new Rng(4301)), junkyard(new Rng(4302)), lakeside(new Rng(4303)), crashSite(new Rng(4304)), observatory(new Rng(4305)), park(new Rng(4306)), utilities(new Rng(4307)), billboardLot(new Rng(4308))];
+  parts.push(finishing(new Rng(4309), parts));
+  parts.push(landmarks(new Rng(4310), parts));
+  return parts.flatMap((part) => part.blocks);
 }

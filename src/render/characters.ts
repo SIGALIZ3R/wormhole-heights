@@ -73,6 +73,23 @@ export interface ArmPose {
   recoil: number;
   /** Overhead swing for hand weapons, 0..1 through the stroke. */
   swing: number;
+  /**
+   * Riding something: the whole body takes the seat (astride a broom or a glorp, sat in a car or a saucer, balanced on a
+   * hoverboard) and the weapon poses are ignored. Any other name (a road car) is sat in like a car. The caller still
+   * lowers the rig onto the seat: see rideDrop.
+   */
+  ride?: RideKind | (string & {}) | null;
+}
+
+export type RideKind = 'car' | 'saucer' | 'glorp' | 'broom' | 'board';
+
+/**
+ * How far to lower a rig's root from the seat it rides on (the simulation keeps a rider's feet at seat height): the
+ * length of its own legs, less how high its hips sit over that seat. Nothing for a hoverboard, which is stood on.
+ */
+export function rideDrop(rig: CharacterRig, ride: string): number {
+  const g = rig.fx?.gait, hip = g ? g.thigh + g.shin + g.ankle : 0.75;
+  return ride === 'board' ? 0 : hip - (ride === 'broom' ? 0.14 : ride === 'glorp' ? 0.55 : 0.4);
 }
 
 export interface CharacterRig {
@@ -398,30 +415,30 @@ function shoeSole(w: number, len: number, thick: number): THREE.BufferGeometry {
 // --- Outfits ------------------------------------------------------------------------------------------
 
 /**
- * Unlockable colourways, three colours each. Mick: [coat, trousers, roll-neck]. Forty: [T-shirt, shorts, sneakers].
+ * Unlockable colourways, three colours each. Bram: [coat, trousers, roll-neck]. Pip: [T-shirt, shorts, sneakers].
  */
 export const OUTFITS: Record<string, Record<CharacterId, Look>> = {
-  default: { mick: [0xefe4c9, 0x3e3f4d, 0xc7643a], forty: [C.teal, 0x3e3f4d, C.red] },
-  night: { mick: [0x34376e, 0x1f1d2e, 0x4a7dff], forty: [0x2b2d5c, 0x1f1d2e, 0x4a7dff] },
-  candy: { mick: [0xf2a7c6, 0x6b4a86, C.yellow], forty: [C.pink, 0x6b4a86, C.yellow] },
-  gold: { mick: [0xe8b923, 0x4d3d24, 0xfff1a8], forty: [0xd9862b, 0x4d3d24, 0xfff1a8] },
+  default: { bram: [0x4b6a84, 0x3e3f4d, 0xc7643a], pip: [C.teal, 0x3e3f4d, C.red] },
+  night: { bram: [0x34376e, 0x1f1d2e, 0x4a7dff], pip: [0x2b2d5c, 0x1f1d2e, 0x4a7dff] },
+  candy: { bram: [0xf2a7c6, 0x6b4a86, C.yellow], pip: [C.pink, 0x6b4a86, C.yellow] },
+  gold: { bram: [0xe8b923, 0x4d3d24, 0xfff1a8], pip: [0xd9862b, 0x4d3d24, 0xfff1a8] },
 };
 
 type Built = Omit<CharacterRig, 'root' | 'body'> & { fx: CharacterFx; grip: THREE.Object3D };
 
 const newMotion = (): Motion => ({ t: NaN, air: 0, wasAir: false, land: 0, tail: [0, 0, 0, 0, 0, 0, 0, 0], tailV: [0, 0, 0, 0, 0, 0, 0, 0], flop: 0, flopV: 0 });
 
-// --- Mick ---------------------------------------------------------------------------------------------
+// --- Bram ---------------------------------------------------------------------------------------------
 
-const MICK: Gait = {
-  id: 'mick', thigh: 0.44, shin: 0.42, ankle: 0.09, foot: 0.12, heel: 0.07, upper: 0.3, fore: 0.28, hand: 0.068,
+const BRAM: Gait = {
+  id: 'bram', thigh: 0.44, shin: 0.42, ankle: 0.09, foot: 0.12, heel: 0.07, upper: 0.3, fore: 0.28, hand: 0.068,
   reach: [0.78, 1.05], walk: 2.6, run: 5.4, lift: [0.09, 0.3], bob: 0.022, armSwing: [0.42, 0.72], lean: [0.1, 0.3], elbow: [0.18, 1.2],
   sway: 0.016, hipTwist: 0.13, twist: 0.15, toeOut: 0.16, crouch: 0.1, breath: 1.5,
   aim: [-0.27, 0.45, 0.5, 0.5], air: [-0.85, 1.35, 0.3, 0.7, -0.5, 1.0, 0.6],
 };
 
-/** Mick's skull, from a unit sphere to head space: tall in the forehead, long in the jaw, a square chin pushed forward. */
-function mickSkull(p: THREE.Vector3): void {
+/** Bram's skull, from a unit sphere to head space: tall in the forehead, long in the jaw, a square chin pushed forward. */
+function bramSkull(p: THREE.Vector3): void {
   const t = Math.max(0, -p.y);
   if (t > 0) { const k = Math.pow(1 - Math.pow(t, 2.8), 1 / 2.8) / Math.sqrt(Math.max(1e-6, 1 - t * t)); p.x *= k; p.z *= k; }
   const wx = 0.09 * (1 - 0.36 * smooth(t, 0.12, 1)) * (1 - 0.05 * bump(t, 0.42, 0.25) * smooth(p.z, 0, 0.5));
@@ -445,13 +462,13 @@ function faceZ(skull: (p: THREE.Vector3) => void, x: number, y: number): number 
 }
 
 /**
- * Mick: a very tall, very thin professor with a stoop. Long narrow head, long nose, round wire glasses, grey stubble and a
- * cloud of chalk-white hair blown up and back off a thinning crown. Open cream lab coat with rolled sleeves over a
+ * Bram: a very tall, very thin inventor with a stoop. Long narrow head, long nose, round wire glasses, grey stubble, a
+ * tweed flat cap over what is left of his white hair. An open slate-blue workshop coat with rolled sleeves over a
  * rust roll-neck, charcoal trousers, scuffed brown boots.
  */
-function buildMick(body: THREE.Group, look: Look): Built {
+function buildBram(body: THREE.Group, look: Look): Built {
   const [coat, trousers, knit] = look;
-  const g = MICK, skin = SKIN, hairC = 0xf5f1e8, browC = 0xd8d3c8, leather = 0x7d5434, tread = 0x33271f;
+  const g = BRAM, skin = SKIN, hairC = 0xf5f1e8, browC = 0xd8d3c8, leather = 0x7d5434, tread = 0x33271f;
   const stitch = shade(coat, 0.8), roll = shade(coat, 0.9), wire = 0x3a3530;
   const HIP = g.ankle + g.shin + g.thigh;
 
@@ -584,7 +601,7 @@ function buildMick(body: THREE.Group, look: Look): Built {
   // Skull: one sculpted piece with the stubble painted on.
   const CY = 0.1, CZ = 0.02;
   const stubble = (p: THREE.Vector3): number => blend(skin, 0x9f9a96, 0.6 * smooth(0.06 - p.y, 0, 0.035) * smooth(p.z, -0.035, 0.01) * (1 - 0.75 * bump(p.y, 0.004, 0.02) * bump(p.x, 0, 0.034)));
-  const hp = new Part(head).add(sculpt(ball(1, 44, 30), mickSkull), stubble);
+  const hp = new Part(head).add(sculpt(ball(1, 44, 30), bramSkull), stubble);
   // Long nose with a drooping tip.
   hp.rod([0, 0.143, 0.106], [0, 0.092, 0.152], 0.0095, 0.0145, skin, true, 14);
   hp.rod([0, 0.092, 0.152], [0, 0.056, 0.164], 0.0145, 0.0185, skin, true, 14);
@@ -594,11 +611,11 @@ function buildMick(body: THREE.Group, look: Look): Built {
     // Round wire glasses, and the bags under his eyes.
     hp.add(new THREE.TorusGeometry(0.031, 0.0034, 8, 30), wire, [s * 0.04, 0.127, 0.124], [0, s * 0.12, 0], 1, false);
     hp.rod([s * 0.071, 0.132, 0.12], [s * 0.094, 0.128, 0.02], 0.0028, 0.0028, wire, false, 6);
-    hp.add(new THREE.TorusGeometry(0.019, 0.0026, 6, 14, 1.5).rotateZ(-Math.PI / 2 - 0.75), shade(skin, 0.74), [s * 0.04, 0.115, faceZ(mickSkull, 0.04, 0.115) + 0.002], [0.1, s * 0.15, 0], 1, false);
+    hp.add(new THREE.TorusGeometry(0.019, 0.0026, 6, 14, 1.5).rotateZ(-Math.PI / 2 - 0.75), shade(skin, 0.74), [s * 0.04, 0.115, faceZ(bramSkull, 0.04, 0.115) + 0.002], [0.1, s * 0.15, 0], 1, false);
   }
   hp.add(new THREE.TorusGeometry(0.011, 0.0032, 8, 12, Math.PI), wire, [0, 0.131, 0.126], ZERO, 1, false);
   // Forehead lines.
-  for (const y of [0.176, 0.192]) for (const s of [-1, 1]) hp.rod([0, y + 0.002, faceZ(mickSkull, 0, y) + 0.001], [s * 0.034, y - 0.002, faceZ(mickSkull, 0.034, y) + 0.001], 0.0022, 0.0018, shade(skin, 0.76), false, 5);
+  for (const y of [0.176, 0.192]) for (const s of [-1, 1]) hp.rod([0, y + 0.002, faceZ(bramSkull, 0, y) + 0.001], [s * 0.034, y - 0.002, faceZ(bramSkull, 0.034, y) + 0.001], 0.0022, 0.0018, shade(skin, 0.76), false, 5);
   hp.bake();
 
   const face: Face = { lids: [], pupils: [], brows: [] };
@@ -611,33 +628,29 @@ function buildMick(body: THREE.Group, look: Look): Built {
     new Part(brow).add(puff(1, 3 + i * 5, 0.2), browC, ZERO, ZERO, [0.03, 0.0115, 0.013], false).add(puff(1, 7 + i, 0.25), browC, [s * 0.02, 0.003, -0.004], ZERO, [0.016, 0.01, 0.011], false).bake();
     face.brows.push(brow);
   });
-  const mouth = put(head, ball(1, 16, 10), 0x4a2326, 0.004, 0.006, faceZ(mickSkull, 0.004, 0.006) - 0.003, false);
+  const mouth = put(head, ball(1, 16, 10), 0x4a2326, 0.004, 0.006, faceZ(bramSkull, 0.004, 0.006) - 0.003, false);
   mouth.scale.set(0.027, 0.003, 0.01);
   mouth.rotation.z = 0.07;
 
-  // Hair: a horseshoe of frizz round the sides and back, locks blown up and back off it, next to nothing on the crown.
+  // Hair: a neat horseshoe of white round the sides and back, short tufts over the ears, and a flat cap over the bald crown.
   const hair = group(head, 0, CY, CZ);
   const hr = new Part(hair);
   hr.round = [0, 0.02, -0.045, 0.8];
-  const mass: number[][] = [[0, 0.0, -0.09, 0.104, 0.1, 0.072], [0.088, 0.0, -0.05, 0.056, 0.086, 0.07], [-0.084, 0.0, -0.054, 0.05, 0.08, 0.066], [0.012, 0.08, -0.08, 0.09, 0.07, 0.068]];
+  const mass: number[][] = [[0, -0.01, -0.085, 0.098, 0.082, 0.066], [0.086, -0.012, -0.05, 0.05, 0.07, 0.064], [-0.084, -0.012, -0.052, 0.048, 0.068, 0.062]];
   mass.forEach(([x, y, z, rx, ry, rz], i) => hr.add(puff(1, i * 2.1 + 1, 0.1, 0.05), hairC, [x!, y!, z!], ZERO, [rx!, ry!, rz!]));
   const centre: V3 = [0, 0, -0.04];
   const locks: [V3, V3, number][] = [
-    // his left, the wilder side
-    [[0.1, 0.03, -0.03], [0.205, 0.115, -0.09], 0.1], [[0.105, -0.035, -0.055], [0.19, -0.02, -0.135], 0.085], [[0.07, 0.085, -0.055], [0.135, 0.205, -0.135], 0.095],
-    // his right
-    [[-0.095, 0.03, -0.035], [-0.17, 0.09, -0.1], 0.08], [[-0.09, -0.04, -0.06], [-0.152, -0.035, -0.13], 0.07], [[-0.06, 0.085, -0.055], [-0.105, 0.17, -0.125], 0.08],
-    // up and back off the crown, and the nape
-    [[0.0, 0.095, -0.075], [0.025, 0.215, -0.175], 0.105], [[0.03, 0.055, -0.115], [0.065, 0.1, -0.22], 0.095], [[-0.035, 0.035, -0.115], [-0.075, 0.065, -0.205], 0.085], [[0.0, -0.05, -0.105], [0.012, -0.095, -0.17], 0.09],
-    // what is left at the temples
-    [[0.078, 0.075, 0.012], [0.115, 0.14, -0.015], 0.05], [[-0.074, 0.078, 0.006], [-0.105, 0.13, -0.02], 0.044],
+    // over each ear, and the nape
+    [[0.1, 0.0, -0.03], [0.135, -0.03, -0.075], 0.07], [[-0.098, 0.0, -0.035], [-0.13, -0.03, -0.078], 0.066],
+    [[0.03, -0.045, -0.105], [0.045, -0.085, -0.15], 0.075], [[-0.03, -0.045, -0.105], [-0.04, -0.09, -0.148], 0.07],
   ];
-  locks.forEach(([a, b, w], i) => hr.add(lock(a, b, w, w * 0.78, centre, i % 3 === 0 ? 0.02 : -0.01, i * 1.9 + 0.4, 0.86, 0.075), hairC));
-  // A few survivors combed over the crown.
-  for (const [x0, x1, z] of [[-0.03, 0.05, -0.02], [0.0, 0.07, -0.05], [-0.05, 0.02, -0.065]] as const) {
-    hr.rod([x0, 0.118, z], [(x0 + x1) / 2, 0.136, z + 0.004], 0.0028, 0.0028, hairC, false, 5);
-    hr.rod([(x0 + x1) / 2, 0.136, z + 0.004], [x1, 0.124, z + 0.012], 0.0028, 0.002, hairC, false, 5);
-  }
+  locks.forEach(([a, b, w], i) => hr.add(lock(a, b, w, w * 0.78, centre, -0.01, i * 1.9 + 0.4, 0.86, 0.075), hairC));
+  // The cap: a soft low crown in workshop tweed, pulled forward over a short stiff peak, with a button on top.
+  const capC = 0x6b5a48, capDark = shade(capC, 0.78);
+  hr.add(ball(1, 28, 16), capC, [0, 0.098, 0.012], [-0.14, 0, 0], [0.108, 0.05, 0.128]);
+  hr.add(new THREE.TorusGeometry(0.094, 0.011, 8, 30).rotateX(Math.PI / 2), capDark, [0, 0.074, 0.004], [-0.1, 0, 0], [1, 1, 1.14]);
+  hr.add(slab(0.15, 0.012, 0.085, 0.45), capDark, [0, 0.072, 0.128], [0.2, 0, 0]);
+  hr.add(ball(0.012, 10, 8), capDark, [0, 0.148, 0.004]);
   hr.bake();
 
   const grip = group(aR.wrist, 0.03, -0.07, 0.03);
@@ -651,17 +664,17 @@ function buildMick(body: THREE.Group, look: Look): Built {
   };
 }
 
-// --- Forty --------------------------------------------------------------------------------------------
+// --- Pip --------------------------------------------------------------------------------------------
 
-const FORTY: Gait = {
-  id: 'forty', thigh: 0.175, shin: 0.175, ankle: 0.065, foot: 0.075, heel: 0.045, upper: 0.155, fore: 0.145, hand: 0.047,
+const PIP: Gait = {
+  id: 'pip', thigh: 0.175, shin: 0.175, ankle: 0.065, foot: 0.075, heel: 0.045, upper: 0.155, fore: 0.145, hand: 0.047,
   reach: [0.3, 0.42], walk: 2.0, run: 4.6, lift: [0.05, 0.13], bob: 0.012, armSwing: [0.5, 0.95], lean: [0.02, 0.32], elbow: [0.22, 1.5],
   sway: 0.01, hipTwist: 0.2, twist: 0.22, toeOut: 0.06, crouch: 0.06, breath: 2.2,
   aim: [-0.21, 0.2, 0.24, 0.7], air: [-1.0, 1.5, -0.45, 1.3, -2.45, 0.95, 0.4],
 };
 
-/** Forty's skull, from a unit sphere to head space: big and round, full in the cheeks, a small soft chin. `k` swells it (hair). */
-function fortySkull(p: THREE.Vector3, k = 1): void {
+/** Pip's skull, from a unit sphere to head space: big and round, full in the cheeks, a small soft chin. `k` swells it (hair). */
+function pipSkull(p: THREE.Vector3, k = 1): void {
   const t = Math.max(0, -p.y);
   const wx = 0.2 * (1 + 0.045 * bump(p.y, -0.32, 0.4) - 0.16 * smooth(t, 0.6, 1));
   p.set(p.x * wx * k, p.y * (p.y > 0 ? 0.205 : 0.198) * k, p.z * 0.186 * (p.z > 0 ? 0.95 : 1.03) * k);
@@ -670,14 +683,14 @@ function fortySkull(p: THREE.Vector3, k = 1): void {
 }
 
 /**
- * Forty: a small thin kid with a big round head on a thin neck. Wide eyes, snub nose, freckles, worried brows and
+ * Pip: a small thin kid with a big round head on a thin neck. Wide eyes, snub nose, freckles, worried brows and
  * short messy auburn hair with a cowlick. Plain teal ringer T-shirt, charcoal shorts, red sneakers.
  */
-function buildForty(body: THREE.Group, look: Look): Built {
+function buildPip(body: THREE.Group, look: Look): Built {
   const [tee, shorts, kicks] = look;
-  const g = FORTY, skin = SKIN, hairC = 0x7b3620, band = 0xf7f3ea, rubber = 0xf3efe6;
+  const g = PIP, skin = SKIN, hairC = 0x7b3620, band = 0xf7f3ea, rubber = 0xf3efe6;
   const HIP = g.ankle + g.shin + g.thigh;
-  const skull = (p: THREE.Vector3): void => fortySkull(p);
+  const skull = (p: THREE.Vector3): void => pipSkull(p);
 
   const hips = group(body, 0, HIP, 0);
   new Part(hips).add(ball(1, 20, 14), shorts, [0, -0.062, -0.004], ZERO, [0.102, 0.056, 0.067]).bake();
@@ -719,6 +732,7 @@ function buildForty(body: THREE.Group, look: Look): Built {
     const root = group(torso, s * 0.108, 0.262, 0);
     new Part(root)
       .add(ball(0.039, 16, 10), tee, ZERO, ZERO, [1, 0.5, 1])
+      .add(ball(0.045, 16, 10), tee, [-s * 0.02, 0.004, 0], ZERO, [1.3, 0.62, 1.02]) // shoulder seam: the sleeve cap runs into the shirt
       .add(new THREE.CylinderGeometry(0.038, 0.041, 0.085, 16), tee, [0, -0.045, 0])
       .add(new THREE.TorusGeometry(0.04, 0.007, 8, 20).rotateX(Math.PI / 2), band, [0, -0.088, 0])
       .add(taper(0.025, 0.022, g.upper), skin)
@@ -764,7 +778,7 @@ function buildForty(body: THREE.Group, look: Look): Built {
   hr.add(sculpt(ball(1, 40, 26), (p) => {
     const az = Math.atan2(p.x, p.z), front = Math.cos(az);
     const line = mix(-0.42, 0.5, smooth(front, -0.15, 0.95)) + 0.05 * Math.sin(az * 7 + 1) + 0.035 * Math.sin(az * 13 + 2);
-    fortySkull(p, p.y > line ? 1.05 + 0.012 * Math.sin(az * 9) * Math.sin(p.y * 7) : 0.9);
+    pipSkull(p, p.y > line ? 1.05 + 0.012 * Math.sin(az * 9) * Math.sin(p.y * 7) : 0.9);
   }), hairC);
   hr.add(puff(1, 4, 0.08), hairC, [0, CY + 0.085, CZ - 0.02], ZERO, [0.186, 0.14, 0.172]);
   const centre: V3 = [0, CY, CZ];
@@ -810,7 +824,7 @@ export function buildCharacter(id: CharacterId, outfit = 'default'): CharacterRi
   const body = new THREE.Group();
   root.add(body);
   const look = (OUTFITS[outfit] ?? OUTFITS.default!)[id];
-  const rig: CharacterRig = { root, body, ...(id === 'mick' ? buildMick(body, look) : buildForty(body, look)) };
+  const rig: CharacterRig = { root, body, ...(id === 'bram' ? buildBram(body, look) : buildPip(body, look)) };
   animateCharacter(rig, 0, 0, false, 0);
   rig.fx!.state.t = NaN;
   return rig;
@@ -883,6 +897,101 @@ function spring(pos: number[], vel: number[], i: number, to: number, dt: number,
 }
 
 const hash = (n: number): number => frac(Math.sin(n * 127.1 + 31.7) * 43758.5453);
+
+/** Leans the torso forward just far enough for both hands to reach (x, y, z) in body space, and puts them there. */
+function gripAhead(rig: CharacterRig, fx: CharacterFx, x: number, y: number, z: number, least: number, most: number, twist: number, stagger: number): number {
+  const g = fx.gait, reach = (g.upper + g.fore) * 0.93;
+  let lean = least;
+  for (; lean < most; lean += 0.05) {
+    // The shoulder, swung forward about the hips by the lean.
+    const sy = rig.armL.position.y, sz = rig.armL.position.z, py = fx.torso.position.y + sy * Math.cos(lean) - sz * Math.sin(lean), pz = fx.torso.position.z + sy * Math.sin(lean) + sz * Math.cos(lean);
+    if (Math.hypot(y - py, z + stagger - pz, Math.abs(rig.armL.position.x) - x) <= reach) break;
+  }
+  fx.torso.rotation.set(lean, twist, 0);
+  qT.copy(fx.torso.quaternion).invert();
+  vS.set(x, y, z - stagger).sub(fx.torso.position).applyQuaternion(qT);
+  reachArm(rig.armL, fx.elbowL, g.upper, g.fore, vS, vO.set(0.8, -1, -0.3), 1);
+  vS.set(-x, y, z + stagger).sub(fx.torso.position).applyQuaternion(qT);
+  reachArm(rig.armR, fx.elbowR, g.upper, g.fore, vS, vO.set(-0.8, -1, -0.3), 1);
+  return lean;
+}
+
+/** Seats the rig on a ride. Runs after the standing pose, so breathing, blinking, hair and coat tails carry on underneath. */
+function rideCharacter(rig: CharacterRig, fx: CharacterFx, ride: string, time: number): void {
+  const g = fx.gait, legLen = g.thigh + g.shin, hipY = g.ankle + legLen, seed = fx.seed, breath = Math.sin(time * g.breath + seed);
+  const curl = (joints: THREE.Object3D[], a: number, b: number): void => { joints[0]!.rotation.z = -a; joints[1]!.rotation.z = -b; };
+  const glance = Math.sin(time * 0.41 + seed) + 0.5 * Math.sin(time * 0.9 + seed * 3);
+  rig.body.position.y = 0;
+  fx.hips.position.x = 0; fx.torso.position.x = 0;
+  fx.wristL.rotation.set(0, 0, 0); fx.wristR.rotation.set(0, 0, 0);
+  let lean = 0;
+  if (ride === 'broom') {
+    // Astride the handle like a jockey: thighs forward along it and gripping, shins folded back, toes trailing; the
+    // weight is on the hands, both wrapped round the stick out in front.
+    fx.hips.rotation.set(0.22, 0, 0);
+    for (const [leg, knee, ankle, side] of [[rig.legL, fx.kneeL, fx.ankleL, 1], [rig.legR, fx.kneeR, fx.ankleR, -1]] as const) {
+      const w = Math.sin(time * 1.7 + seed + side) * 0.03;
+      leg.rotation.set(-1.32 + w, side * 0.1, side * 0.26);
+      knee.rotation.x = 1.95 - w * 2;
+      ankle.rotation.x = 0.75;
+    }
+    lean = gripAhead(rig, fx, 0.03, hipY - 0.1, 0.16 + (g.upper + g.fore) * 0.42, 0.4, 1.0, 0, 0.045) + breath * 0.008;
+    curl(fx.fingersL, 1.2, 1.3); curl(fx.fingersR, 1.2, 1.3);
+    fx.wristL.rotation.x = fx.wristR.rotation.x = -0.5;
+  } else if (ride === 'glorp') {
+    // Astride something as wide as a sofa: thighs out and down over its flanks, heels in, hands on the saddle horn.
+    const out = clamp(1.02 - legLen * 0.42, 0.62, 1.0), bob = Math.sin(time * 5.2 + seed) * 0.02;
+    fx.hips.rotation.set(0.05, 0, 0);
+    for (const [leg, knee, ankle, side] of [[rig.legL, fx.kneeL, fx.ankleL, 1], [rig.legR, fx.kneeR, fx.ankleR, -1]] as const) {
+      leg.rotation.set(-0.62, side * 0.25, side * out);
+      knee.rotation.x = 0.95 + bob;
+      ankle.rotation.x = -0.15;
+    }
+    lean = gripAhead(rig, fx, 0.045, hipY + 0.02, 0.1 + (g.upper + g.fore) * 0.4, 0.06, 0.7, 0, 0.02);
+    curl(fx.fingersL, 1.1, 1.2); curl(fx.fingersR, 1.1, 1.2);
+  } else if (ride === 'board') {
+    // Side-on with the front foot leading, knees soft, arms out for balance, eyes where it is going.
+    const dip = Math.sin(time * 2.1 + seed) * 0.04, hip = 0.46 + dip, splay = 0.34, drop = legLen * (1 - Math.cos(hip) * Math.cos(splay));
+    rig.body.position.y = -drop;
+    fx.hips.rotation.set(0, -1.15, 0);
+    for (const [leg, knee, ankle, side] of [[rig.legL, fx.kneeL, fx.ankleL, 1], [rig.legR, fx.kneeR, fx.ankleR, -1]] as const) {
+      leg.rotation.set(-hip, 0, side * splay);
+      knee.rotation.x = hip * 2;
+      ankle.rotation.x = -hip;
+    }
+    lean = 0.16;
+    fx.torso.rotation.set(lean, -0.95, Math.sin(time * 1.3 + seed) * 0.04);
+    rig.armL.rotation.set(0.1, 0, 1.15 + dip * 2); rig.armR.rotation.set(-0.1, 0, -0.95 + dip * 2);
+    fx.elbowL.rotation.set(-0.25, 0, 0); fx.elbowR.rotation.set(-0.35, 0, 0);
+    curl(fx.fingersL, 0.3, 0.4); curl(fx.fingersR, 0.3, 0.4);
+    rig.head.rotation.set(-0.05, 0.95 + glance * 0.08, 0);
+    return;
+  } else {
+    // Sat in a seat: thighs level, shins down, hands on the knees (or on whatever there is to steer with).
+    fx.hips.rotation.set(-0.08, 0, 0);
+    for (const [leg, knee, ankle, side] of [[rig.legL, fx.kneeL, fx.ankleL, 1], [rig.legR, fx.kneeR, fx.ankleR, -1]] as const) {
+      leg.rotation.set(-1.42, 0, side * 0.07);
+      knee.rotation.x = 1.38;
+      ankle.rotation.x = 0.05;
+    }
+    lean = -0.06 + breath * 0.006;
+    fx.torso.rotation.set(lean, 0, 0);
+    rig.armL.rotation.set(-0.72, 0, 0.1); rig.armR.rotation.set(-0.72, 0, -0.1);
+    fx.elbowL.rotation.set(-0.7, 0, 0); fx.elbowR.rotation.set(-0.7, 0, 0);
+    curl(fx.fingersL, 0.9, 1.0); curl(fx.fingersR, 0.9, 1.0);
+  }
+  // Coat tails: the front pair lies over the thighs, the back pair drapes off the seat (and flutters on a broom).
+  const front = ride === 'broom' ? -0.95 : ride === 'glorp' ? -0.45 : -1.2, back = ride === 'broom' ? 0.55 + Math.sin(time * 7 + seed) * 0.08 : ride === 'glorp' ? 0.5 : 0.25;
+  fx.tails.forEach((tail, i) => {
+    const side = i % 2 ? -1 : 1, lower = tail.children[tail.children.length - 1]!;
+    tail.rotation.x = (i < 2 ? front : back) - lean * 0.6;
+    tail.rotation.z = side * (i < 2 ? 0.35 : 0.12);
+    lower.rotation.x = i < 2 ? 0.75 : ride === 'broom' ? 0.3 + Math.sin(time * 9 + seed + i) * 0.1 : -0.35;
+    lower.rotation.z = 0;
+  });
+  // Chin up: the head undoes the lean and keeps a look-out.
+  rig.head.rotation.set(-lean * 0.82 + breath * 0.01, glance * 0.2, 0);
+}
 
 /**
  * Poses the rig for this frame. `phase` advances by 2π per walk cycle, `speed` is horizontal speed, `air` whether
@@ -1006,6 +1115,7 @@ export function animateCharacter(rig: CharacterRig, phase: number, speed: number
   fx.hair.scale.y = 1 + st.flop * 0.25;
 
   if (!pose) return;
+  if (pose.ride) { rideCharacter(rig, fx, pose.ride, time); return; }
   if (pose.swing > 0) {
     // Wind up over the shoulder, then chop down through the target.
     const t = pose.swing, hit = smooth(t, 0.25, 0.75);

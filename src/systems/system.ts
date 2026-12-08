@@ -69,6 +69,8 @@ export interface GameCtx {
   say(text: string, seconds?: number): void;
   /** Loud things from this step (shots, blasts). Read it in step(); game.ts empties it after every system has run. */
   noises: Noise[];
+  /** Time of day, 0..1 (0.25 sunrise, 0.5 noon). Absent in tests: keep a clock of your own then. */
+  dayTime?(): number;
 }
 
 export interface System {

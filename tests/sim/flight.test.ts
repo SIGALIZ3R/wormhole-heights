@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bankAngle, cornerSpeed, gapAhead, junction, makePath, nearestS, pathPos, pathTangent, pathTurn, stepRiders, type Rider, type Vec3 } from '../../src/sim/flight';
+import {
+  RACE_PATIENCE, TIMETABLE, bankAngle, castNearest, cornerSpeed, gapAhead, isNight, junction, makePath, nearestS, newRace, nextStop, pathPos, pathTangent, pathTurn, periodAt, placeDice, stationShare, stepRace,
+  stepRiders, throughHoop, untilBell, type Hoop, type PeriodKind, type RaceEvent, type RaceMove, type Rider, type Vec3,
+} from '../../src/sim/flight';
 
 /** An uneven, hilly loop: nothing like a circle, so nothing passes by symmetry. */
 const LOOP: Vec3[] = [[0, 90, 60], [48, 96, 40], [70, 88, -5], [40, 100, -55], [-10, 104, -62], [-62, 92, -30], [-58, 86, 28], [-22, 95, 44]];
@@ -146,5 +149,155 @@ describe('junction', () => {
     const ta = pathTangent(a, j.sa), tc = pathTangent(c, j.sb);
     expect(ta[0] * tc[0] + ta[1] * tc[1] + ta[2] * tc[2]).toBeGreaterThan(0.35);
     expect(junction(a, makePath(circle(50).map(([x, y, z]): Vec3 => [x + 400, y, z])))).toBeNull();
+  });
+});
+
+describe('the ring race', () => {
+  // Three hoops in a row along +z, each facing down the course.
+  const hoops: Hoop[] = [0, 20, 40].map((z) => ({ x: 0, y: 10, z, yaw: 0, r: 3 }));
+  const fly = (z0: number, z1: number, x = 0, y = 10): RaceMove => ({ riding: true, flying: true, ax: x, ay: y, az: z0, bx: x, by: y, bz: z1 });
+  const idle: RaceMove = { riding: true, flying: true, ax: 50, ay: 10, az: 50, bx: 50, by: 10, bz: 50.1 };
+
+  it('knows a pass through the hoop from a pass beside it, either way', () => {
+    const h = hoops[0]!;
+    expect(throughHoop(h, 0, 10, -1, 0, 10, 1)).toBe(true);
+    expect(throughHoop(h, 1, 11, 1, 1, 11, -1)).toBe(true);
+    expect(throughHoop(h, 5, 10, -1, 5, 10, 1)).toBe(false); // wide
+    expect(throughHoop(h, 0, 10, -3, 0, 10, -1)).toBe(false); // never reached it
+    expect(throughHoop(h, 3.2, 10, -1, 3.2, 10, 1)).toBe(true); // clipped the rim: forgiven
+    // A hoop turned a quarter is crossed along x.
+    expect(throughHoop({ ...h, yaw: Math.PI / 2 }, -1, 10, 0, 1, 10, 0)).toBe(true);
+    expect(throughHoop({ ...h, yaw: Math.PI / 2 }, 2, 10, -1, 2, 10, 1)).toBe(false);
+  });
+
+  it('starts at the first hoop, counts them in order and stops the clock at the last', () => {
+    const race = newRace(), seen: RaceEvent[] = [];
+    const go = (m: RaceMove, dt = 0.5): void => { seen.push(...stepRace(race, hoops, dt, [m])); };
+    go(fly(19, 21)); // the second hoop first: nothing
+    expect(race.racer).toBe(-1);
+    go(fly(-1, 1));
+    expect(race).toMatchObject({ racer: 0, next: 1, time: 0 });
+    go(fly(39, 41)); // skipping one does not count
+    expect(race.next).toBe(1);
+    go(fly(19, 21)); go(fly(39, 41));
+    expect(seen.map((e) => e.type)).toEqual(['ring', 'ring', 'ring', 'finish']);
+    const end = seen[3]!;
+    expect(end.type === 'finish' && end.best && end.before === Infinity).toBe(true);
+    expect(end.type === 'finish' && end.time).toBeCloseTo(1.5, 6);
+    expect(race).toMatchObject({ racer: -1, next: 0, laps: 1 });
+    expect(race.best).toBeCloseTo(1.5, 6);
+    // A slower second lap is no best, and the best stands.
+    seen.length = 0;
+    go(fly(-1, 1)); go(idle, 5); go(fly(19, 21)); go(fly(39, 41));
+    const again = seen.find((e) => e.type === 'finish')!;
+    expect(again.type === 'finish' && !again.best && again.before).toBeCloseTo(1.5, 6);
+    expect(race.best).toBeCloseTo(1.5, 6);
+  });
+
+  it('gives up on a racer who dawdles or gets off, and lets the first hoop be taken again', () => {
+    const race = newRace();
+    stepRace(race, hoops, 0.1, [fly(-1, 1)]);
+    // Back through the first hoop a moment later: the clock starts again.
+    for (let i = 0; i < 20; i++) stepRace(race, hoops, 0.1, [idle]);
+    expect(race.time).toBeCloseTo(2, 6);
+    expect(stepRace(race, hoops, 0.1, [fly(1, -1)])).toEqual([{ type: 'ring', ring: 0, of: 3, racer: 0 }]);
+    expect(race.time).toBe(0);
+    let out: RaceEvent[] = [];
+    for (let t = 0; t < RACE_PATIENCE + 1 && !out.length; t += 0.5) out = stepRace(race, hoops, 0.5, [idle]);
+    expect(out).toEqual([{ type: 'out', why: 'slow', racer: 0 }]);
+    expect(race.racer).toBe(-1);
+    stepRace(race, hoops, 0.1, [fly(-1, 1)]);
+    expect(stepRace(race, hoops, 0.1, [{ ...idle, riding: false, flying: false }])).toEqual([{ type: 'out', why: 'left', racer: 0 }]);
+  });
+
+  it('keeps the course for whoever started: the other flyer cannot take their hoops', () => {
+    const race = newRace();
+    stepRace(race, hoops, 0.1, [idle, fly(-1, 1)]);
+    expect(race.racer).toBe(1);
+    stepRace(race, hoops, 0.1, [fly(19, 21), idle]);
+    expect(race.next).toBe(1);
+    stepRace(race, hoops, 0.1, [idle, fly(19, 21)]);
+    expect(race.next).toBe(2);
+    expect(stepRace(newRace(), [], 0.1, [fly(-1, 1)])).toEqual([]);
+  });
+});
+
+describe('the school day', () => {
+  it('has a period for every moment and rings the bell between them', () => {
+    for (let i = 1; i < TIMETABLE.length; i++) expect(TIMETABLE[i]!.from).toBeGreaterThan(TIMETABLE[i - 1]!.from);
+    for (let t = 0; t < 1; t += 0.001) expect(TIMETABLE[periodAt(t)]).toBeDefined();
+    TIMETABLE.forEach((p, i) => {
+      expect(periodAt(p.from + 1e-6)).toBe(i);
+      expect(periodAt(p.from - 1e-6)).toBe((i + TIMETABLE.length - 1) % TIMETABLE.length);
+    });
+    // Round midnight it is still last night's last period; times outside 0..1 wrap.
+    expect(periodAt(0.01)).toBe(TIMETABLE.length - 1);
+    expect(periodAt(1.4)).toBe(periodAt(0.4));
+    expect(periodAt(-0.6)).toBe(periodAt(0.4));
+    expect(TIMETABLE[periodAt(0.4)]!.kind).toBe('lesson'); // the game opens mid-morning
+    expect(untilBell(0.4)).toBeCloseTo(0.06, 6);
+    expect(untilBell(0.97)).toBeCloseTo(0.3, 6);
+    expect(isNight(0.02) && isNight(0.9) && !isNight(0.5)).toBe(true);
+  });
+
+  it('fills the rooms a period is for and empties the others', () => {
+    expect(stationShare('lesson', 'Knacks', 'teacher')).toBe(1);
+    expect(stationShare('meal', 'Knacks', 'teacher')).toBe(0);
+    expect(stationShare('lesson', 'Knacks', 'pupil')).toBeGreaterThan(0.5);
+    expect(stationShare('free', 'Knacks', 'pupil')).toBe(0);
+    expect(stationShare('meal', 'Refectory', 'seat')).toBeGreaterThan(stationShare('lesson', 'Refectory', 'seat') * 3);
+    expect(stationShare('assembly', 'Assembly Hall', 'seat')).toBeGreaterThan(stationShare('lesson', 'Assembly Hall', 'seat') * 5);
+    expect(stationShare('free', 'Cloister', 'seat')).toBeGreaterThan(stationShare('lesson', 'Cloister', 'seat'));
+    expect(stationShare('meal', 'Cook', 'post')).toBe(1);
+    expect(stationShare('sleep', 'Cook', 'post')).toBe(0);
+    expect(stationShare('sleep', 'Undercroft guard', 'post')).toBe(1);
+    expect(stationShare('assembly', 'Assembly speaker', 'post')).toBe(1);
+    expect(stationShare('lesson', 'Assembly speaker', 'post')).toBe(0);
+    expect(stationShare('lesson', 'Broom lawn', 'hover')).toBe(1);
+    // A room nobody has heard of still gets somebody by day and nobody at night.
+    expect(stationShare('free', 'Orangery', 'seat')).toBeGreaterThan(0);
+    expect(stationShare('sleep', 'Orangery', 'seat')).toBe(0);
+    for (const kind of ['sleep', 'meal', 'lesson', 'free', 'assembly'] as PeriodKind[]) for (const room of ['Refectory', 'Library', 'Cook', 'x']) for (const role of ['seat', 'post', 'pupil', 'teacher', 'hover'] as const) {
+      const s = stationShare(kind, room, role);
+      expect(s).toBeGreaterThanOrEqual(0);
+      expect(s).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('throws the same dice for a place every time, and fair ones', () => {
+    expect(placeDice(17, 3)).toBe(placeDice(17, 3));
+    expect(placeDice(17, 3)).not.toBe(placeDice(17, 4));
+    expect(placeDice(17, 3)).not.toBe(placeDice(18, 3));
+    for (let salt = 0; salt < 9; salt++) {
+      let under = 0;
+      for (let i = 0; i < 400; i++) { const d = placeDice(i, salt); expect(d).toBeGreaterThanOrEqual(0); expect(d).toBeLessThan(1); if (d < 0.45) under++; }
+      expect(under).toBeGreaterThan(400 * 0.36);
+      expect(under).toBeLessThan(400 * 0.54);
+    }
+  });
+
+  it('casts the nearest wanted places, no more than there are bodies, and holds on to the ones it has', () => {
+    const dist = [50, 10, 30, 20, 40, 5], wanted = [1, 1, 1, 1, 1, 0], none = [0, 0, 0, 0, 0, 0];
+    expect(castNearest(dist, wanted, none, 3)).toEqual([1, 3, 2]);
+    expect(castNearest(dist, wanted, none, 99)).toEqual([1, 3, 2, 4, 0]);
+    expect(castNearest(dist, wanted, none, 0)).toEqual([]);
+    // Place 4 (40 m) is held: it counts as 32 m, not enough to beat 30; place 0 at 50 held counts as 40 and loses too.
+    expect(castNearest(dist, wanted, [0, 0, 0, 0, 1, 0], 3)).toEqual([1, 3, 2]);
+    expect(castNearest([50, 10, 36, 20, 40, 5], wanted, [0, 0, 0, 0, 1, 0], 3)).toEqual([1, 3, 4]);
+  });
+
+  it('walks a loop round and a line there and back', () => {
+    expect(nextStop(3, 1, 4, true)).toEqual([0, 1]);
+    expect(nextStop(0, -1, 4, true)).toEqual([3, -1]);
+    expect(nextStop(3, 1, 4, false)).toEqual([2, -1]);
+    expect(nextStop(0, -1, 4, false)).toEqual([1, 1]);
+    expect(nextStop(1, 1, 4, false)).toEqual([2, 1]);
+    expect(nextStop(1, 1, 2, false)).toEqual([0, -1]);
+    expect(nextStop(0, 1, 1, false)).toEqual([0, 1]);
+    // There and back along a line of five visits every stop.
+    let at = 0, dir: 1 | -1 = 1;
+    const seen: number[] = [];
+    for (let i = 0; i < 8; i++) { [at, dir] = nextStop(at, dir, 5, false); seen.push(at); }
+    expect(seen).toEqual([1, 2, 3, 4, 3, 2, 1, 0]);
   });
 });

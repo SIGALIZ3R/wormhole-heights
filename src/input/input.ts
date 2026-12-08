@@ -49,6 +49,8 @@ const KEY_TURN = 2.5, KEY_TILT = 1.9, STICK_TURN = 3.3, STICK_TILT = 2.3;
 
 /** Pointer lock is refused in some embeds; the game still works with drag-to-look. */
 export function lockPointer(el: HTMLElement): void {
+  // A browser driven by a test must never take the real mouse of the person at the machine.
+  if (navigator.webdriver) return;
   try {
     const p = el.requestPointerLock?.() as unknown as Promise<void> | undefined;
     p?.catch?.(() => undefined);
@@ -79,11 +81,66 @@ export const KEYS_PAD: KeyNames = {
   weapon: 'LB', dest: 'R3', swap: 'Y', down: 'B', map: 'Back', pause: 'Start',
 };
 
+const MODS: readonly (readonly [string, 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'])[] = [['Control', 'ctrlKey'], ['Shift', 'shiftKey'], ['Alt', 'altKey'], ['Meta', 'metaKey']];
+/** What a key event says about the modifier keys, as far as the key book needs it. */
+export interface KeyEventLike { code: string; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean }
+
+/**
+ * Which keys are held, kept honest. Browsers lose key-ups: on a Mac every key let go while Command is held (a screenshot
+ * shortcut, Cmd+C) never reports it, and a modifier let go while another window has the keys is not reported either. A key
+ * that sticks like that is invisible on foot and fatal in the air (a stuck "down" key cancels "up" for good), so:
+ * every event's own modifier flags correct the book, a Command chord is never a game key, and letting go of Command lets go
+ * of everything. No DOM in here: Keyboard feeds it.
+ */
+export class KeyBook {
+  readonly down = new Set<string>();
+  /** When each held key went down (ms). */
+  readonly downAt = new Map<string, number>();
+
+  /** A key went down. True if it is a fresh press of a game key (not auto-repeat, not part of a Command chord). */
+  press(e: KeyEventLike, now: number): boolean {
+    this.sync(e);
+    if (e.code.startsWith('Meta')) { this.clear(); return false; }
+    if (e.metaKey) return false;
+    if (this.down.has(e.code)) return false;
+    this.down.add(e.code); this.downAt.set(e.code, now);
+    return true;
+  }
+
+  /** A key came up. True if it had been held for less than `tapMs`: a tap. */
+  release(e: KeyEventLike, now: number, tapMs: number): boolean {
+    const tap = this.down.has(e.code) && now - (this.downAt.get(e.code) ?? 0) < tapMs;
+    this.down.delete(e.code);
+    this.sync(e);
+    if (e.code.startsWith('Meta')) this.clear();
+    return tap;
+  }
+
+  /** Drops any modifier the event says is not held (except the key the event is about). */
+  private sync(e: KeyEventLike): void {
+    for (const [name, flag] of MODS) {
+      if (e[flag] !== false || e.code.startsWith(name)) continue;
+      this.down.delete(`${name}Left`); this.down.delete(`${name}Right`);
+    }
+  }
+
+  clear(): void { this.down.clear(); }
+
+  /** Of two keys that pull opposite ways, the one pressed last wins while both are down: 1 for `plus`, -1 for `minus`, 0 for neither. */
+  latest(plus: readonly string[], minus: readonly string[]): number {
+    let p = -1, m = -1;
+    for (const k of plus) if (this.down.has(k)) p = Math.max(p, this.downAt.get(k) ?? 0);
+    for (const k of minus) if (this.down.has(k)) m = Math.max(m, this.downAt.get(k) ?? 0);
+    return p < 0 && m < 0 ? 0 : p >= m ? 1 : -1;
+  }
+}
+
 export class Keyboard {
-  private readonly down = new Set<string>();
+  private readonly book = new KeyBook();
+  private readonly down = this.book.down;
   private readonly pressed = new Set<string>();
   /** When each held key went down, to tell a tap from a hold. */
-  private readonly downAt = new Map<string, number>();
+  private readonly downAt = this.book.downAt;
   private mouseDX = 0;
   private mouseDY = 0;
   private buttons = 0;
@@ -91,16 +148,20 @@ export class Keyboard {
 
   constructor(private readonly canvas: HTMLElement) {
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Tab' || e.code === 'Space' || e.code === 'Backspace') e.preventDefault();
-      if (!this.down.has(e.code)) { this.pressed.add(e.code); this.downAt.set(e.code, performance.now()); }
-      this.down.add(e.code);
+      // A menu button that was clicked and then hidden (Start, Resume, a setting) can keep the keyboard's focus in some
+      // browsers; Space and Enter would then press it again instead of flying or firing.
+      const el = document.activeElement;
+      if (el instanceof HTMLElement && el !== document.body && el.getClientRects().length === 0) el.blur();
+      const typing = el instanceof HTMLInputElement && el.getClientRects().length > 0;
+      if (!e.metaKey && !e.ctrlKey && !typing && (e.code === 'Tab' || e.code === 'Space' || e.code === 'Backspace')) e.preventDefault();
+      if (this.book.press(e, performance.now())) this.pressed.add(e.code);
     });
     window.addEventListener('keyup', (e) => {
       // Noted here and not in read(), so a tap shorter than one frame still counts.
-      if (this.down.has(e.code) && performance.now() - (this.downAt.get(e.code) ?? 0) < HOLD_MS) this.pressed.add(`Tap${e.code}`);
-      this.down.delete(e.code);
+      if (this.book.release(e, performance.now(), HOLD_MS)) this.pressed.add(`Tap${e.code}`);
     });
-    window.addEventListener('blur', () => { this.down.clear(); this.buttons = 0; });
+    window.addEventListener('blur', () => { this.book.clear(); this.buttons = 0; });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { this.book.clear(); this.buttons = 0; } });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; if (!this.locked) this.buttons = 0; });
     window.addEventListener('mousemove', (e) => {
       // Without pointer lock (embedded previews, or before the first click) dragging looks around.
@@ -155,8 +216,10 @@ export class Keyboard {
     // With a wheel open the turn keys step round it instead of turning the view.
     if (c.wheel || c.destWheel) c.wheelStep = (right ? 1 : 0) - (left ? 1 : 0);
     else { c.lookX = this.axis('KeyO', 'KeyU') * KEY_TURN * dt; c.lookY = this.axis('Comma', 'Digit8') * KEY_TILT * dt; }
-    c.jump = c.up = d.has('KeyN');
-    c.down = d.has('KeyB');
+    c.jump = d.has('KeyN');
+    // Up and down at once is whichever was pressed last, so a key that sticks can never pin a flyer to the ground.
+    const lift2 = this.book.latest(['KeyN'], ['KeyB']);
+    c.up = lift2 > 0; c.down = lift2 < 0;
     c.sprint = d.has('ShiftRight');
     c.fire = d.has('Enter') || d.has('NumpadEnter') || this.once('Enter');
     c.altFire = d.has('Backspace') || this.once('Backspace');
@@ -175,12 +238,14 @@ export class Keyboard {
     c.lookX = this.mouseDX * 0.0024 + this.axis('ArrowRight', 'ArrowLeft') * KEY_TURN * dt;
     c.lookY = this.mouseDY * 0.0024 + this.axis('ArrowDown', 'ArrowUp') * KEY_TILT * dt;
     this.mouseDX = this.mouseDY = 0;
-    c.jump = c.up = d.has('Space');
+    c.jump = d.has('Space');
     c.sprint = d.has('ShiftLeft');
     // A tap shorter than one frame still counts as a shot.
     c.fire = (this.buttons & 1) !== 0 || d.has('KeyF') || this.once('KeyF') || this.once('Mouse0');
     c.altFire = (this.buttons & 4) !== 0 || d.has('KeyG') || this.once('KeyG') || this.once('Mouse2');
-    c.down = d.has('ControlLeft') || d.has('KeyC');
+    // Up and down at once is whichever was pressed last, so a key that sticks can never pin a flyer to the ground.
+    const lift = this.book.latest(['Space'], ['ControlLeft', 'KeyC']);
+    c.up = lift > 0; c.down = lift < 0;
     c.swap = this.once('Tab');
     c.interact = this.once('KeyE');
     c.useItem = this.once('KeyQ');
@@ -339,8 +404,10 @@ export class Pads {
     c.stickY = axis(s.axes[3]);
     c.lookX = curve(c.stickX) * STICK_TURN * dt;
     c.lookY = curve(c.stickY) * STICK_TILT * dt;
-    c.jump = c.up = !!b[PAD.A];
-    c.down = !!b[PAD.B];
+    c.jump = !!b[PAD.A];
+    // Both at once: the one pressed last.
+    c.up = !!b[PAD.A] && (!b[PAD.B] || (s.downAt[PAD.A] ?? 0) >= (s.downAt[PAD.B] ?? 0));
+    c.down = !!b[PAD.B] && !c.up;
     c.sprint = !!b[PAD.LT] || !!b[PAD.L3];
     c.fire = !!b[PAD.RT];
     c.altFire = !!b[PAD.RB];
@@ -362,5 +429,7 @@ export function merge(a: Controls, b: Controls): Controls {
     if (typeof x === 'number' && typeof y === 'number') (out[k] as number) = Math.abs(x) > Math.abs(y) ? x : y;
     else (out[k] as boolean) = (x as boolean) || (y as boolean);
   }
+  // Climb on one device and sink on the other (a pad button that sticks, say): climbing wins, so nothing can pin a flyer down.
+  if (out.up && out.down) out.down = false;
   return out;
 }

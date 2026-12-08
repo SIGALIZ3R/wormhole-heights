@@ -16,7 +16,7 @@ export interface Dimension {
 
 export const DIMENSIONS: Dimension[] = [
   { name: 'Candy Wasteland', x: 1000, z: 0, half: 90, groundColor: 0xe6c3bd, sky: 0xd9a48c, gravity: 1, arrive: { x: 1000, y: 0, z: 60 } },
-  { name: 'Upside-Down Mall', x: 2000, z: 0, half: 70, groundColor: 0x4a4458, sky: 0x17141f, gravity: 1, arrive: { x: 2000, y: 0.3, z: 50 } },
+  { name: 'Topsy-Turvy Mall', x: 2000, z: 0, half: 70, groundColor: 0x4a4458, sky: 0x17141f, gravity: 1, arrive: { x: 2000, y: 0.3, z: 50 } },
   { name: 'Low-Gravity Moon', x: 3000, z: 0, half: 100, groundColor: 0xb4b6c2, sky: 0x05060f, gravity: 0.28, arrive: { x: 3000, y: 0, z: 60 } },
 ];
 
@@ -301,7 +301,7 @@ function buildCandy(b: Block[], rng: Rng): void {
   }, wet);
 }
 
-/** Upside-Down Mall: a dead mall whose shops hang from the ceiling. Ride an escalator, hop the drifting slabs, walk the ring of shop fronts. */
+/** Topsy-Turvy Mall: a dead mall whose shops hang from the ceiling. Ride an escalator, hop the drifting slabs, walk the ring of shop fronts. */
 function buildMall(b: Block[], rng: Rng): void {
   const m = DIMENSIONS[1]!, put = putter(b, m), H = 26, F = 0.2;
   const lights = [K.neonPink, K.neonCyan, K.neonAmber, K.neonLime];
@@ -774,7 +774,7 @@ function candyLife(put: Put, gy: (x: number, z: number) => number, keep: Spot[])
   }
 }
 
-/** Upside-Down Mall, the part still switched on: arrows to the fountain, an arcade, vending machines, a staircase of parcels up to the shops, the clock. */
+/** Topsy-Turvy Mall, the part still switched on: arrows to the fountain, an arcade, vending machines, a staircase of parcels up to the shops, the clock. */
 function mallLife(put: Put, keep: Spot[], H: number, F: number): void {
   const rng = new Rng(7782);
   const lights = [K.neonPink, K.neonCyan, K.neonAmber, K.neonLime];

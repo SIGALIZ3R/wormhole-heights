@@ -4,9 +4,9 @@ export type ItemId = 'brew' | 'drops' | 'leaf' | 'bulk' | 'shrink' | 'turbo';
 
 export interface ItemSpec { name: string; seconds: number; color: number; blurb: string }
 
-/** The consumables. All are made-up cartoon concoctions from Mick's fabricator. */
+/** The consumables. All are made-up cartoon concoctions from Bram's fabricator. */
 export const ITEMS: Record<ItemId, ItemSpec> = {
-  brew: { name: 'Space Brew', seconds: 20, color: 0xffb347, blurb: 'Wobbly legs, swaying view, shots hit harder' },
+  brew: { name: 'Moon Malt', seconds: 20, color: 0xffb347, blurb: 'Wobbly legs, swaying view, shots hit harder' },
   drops: { name: 'Kaleido Drops', seconds: 25, color: 0xff6fb0, blurb: 'Colours melt, friends appear, hidden stardust shows' },
   leaf: { name: 'Couch Leaf', seconds: 20, color: 0x58c98a, blurb: 'The world slows down and you float' },
   bulk: { name: 'Bulk Pill', seconds: 18, color: 0xe5484d, blurb: 'Triple size: slow, heavy, smashes crates and fences' },

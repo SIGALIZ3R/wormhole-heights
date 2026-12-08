@@ -3,6 +3,7 @@ import type { World } from '../world/town';
 import { DIMENSIONS } from '../world/dimensions';
 import { C } from '../world/palette';
 import { CRAG_ROAD } from '../world/terrain';
+import { Look } from './look';
 import { toonVertex } from './toon';
 
 /** What the sky dome is drawn from. applyTimeOfDay fills it in; without it (other dimensions) the dome is a plain gradient of `sky`. */
@@ -25,6 +26,8 @@ export interface SceneKit {
   /** Horizon and fog colour. */
   sky: THREE.Color;
   skyDome: SkyDome;
+  /** Shadows, lamp light and shade under roofs (full quality only): see render/look.ts. Also at scene.userData.look. */
+  look: Look;
 }
 
 const SKY_VERT = /* glsl */ `
@@ -80,6 +83,10 @@ void main() {
   float bite = smoothstep(0.9988, 0.9991, dot(dir, normalize(moonDir + vec3(0.022, 0.012, 0.0))));
   col = mix(col, vec3(0.93, 0.92, 0.84), moon * (1.0 - bite) * moonAmt * above);
 
+  // Depth: a band of haze low down, a far row of small clouds half lost in it, then the two near rows.
+  col = mix(col, mix(horizon, vec3(1.0), 0.22), (1.0 - smoothstep(0.0, 0.16, dir.y)) * 0.5 * above);
+  vec2 far = cloudRow(dir, 0.075, 13.0, 0.06, 0.71);
+  col = mix(col, mix(horizon, mix(cloudShade, cloudColor, far.y), 0.55), far.x * cloudAmt * 0.85);
   vec2 c = max(cloudRow(dir, 0.2, 7.0, 0.14, 0.0), cloudRow(dir, 0.46, 5.0, 0.19, 0.37));
   col = mix(col, mix(cloudShade, cloudColor, c.y), c.x * cloudAmt);
 
@@ -152,6 +159,7 @@ function groundMesh(world: World, cx: number, cz: number, size: number, seg: num
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, toonVertex());
   mesh.position.set(cx, 0, cz);
+  mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -195,7 +203,9 @@ function cragRoadMesh(world: World): THREE.Mesh {
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = -2;
   mat.polygonOffsetUnits = -4;
-  return new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /**
@@ -235,12 +245,62 @@ function cragMesh(world: World): THREE.Mesh {
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, toonVertex());
   mesh.position.set(cx, 0, cz);
+  mesh.receiveShadow = true;
   return mesh;
 }
 
 /** A nearby tone of a colour: darker or lighter, slightly greyer. */
 function shift(hex: number, light: number): number {
   return new THREE.Color(hex).offsetHSL(0, -0.05, light).getHex();
+}
+
+/**
+ * What lies past the edge of the map, so that from the air the land does not stop at a ruled line: an apron of rough
+ * pasture running out into the haze, and a ring of low wooded hills standing on it. Scenery only (nobody can get there);
+ * two draw calls.
+ */
+function horizon(world: World): THREE.Object3D[] {
+  const b = world.bounds, OUT = 560, y = -0.06;
+  // The apron: four strips round the map, a little below the ground's own edge.
+  const pos: number[] = [];
+  const quad = (x0: number, x1: number, z0: number, z1: number): void => { pos.push(x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0); };
+  quad(b.minX - OUT, b.maxX + OUT, b.maxZ, b.maxZ + OUT);
+  quad(b.minX - OUT, b.maxX + OUT, b.minZ - OUT, b.minZ);
+  quad(b.minX - OUT, b.minX, b.minZ, b.maxZ);
+  quad(b.maxX, b.maxX + OUT, b.minZ, b.maxZ);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  const apron = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: new THREE.Color(C.grassDark).lerp(new THREE.Color(C.grass), 0.35) }));
+  apron.name = 'horizon-apron';
+  apron.frustumCulled = false;
+  apron.receiveShadow = false;
+  // The hills: flattened half-spheres along the four sides, two ranks deep, sized and toned by where they stand.
+  const hill = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);
+  const spots: [number, number, number, number, number][] = [];
+  const rnd = (n: number): number => { const h = Math.sin(n * 127.1 + 311.7) * 43758.5453; return h - Math.floor(h); };
+  const side = (x0: number, z0: number, x1: number, z1: number, nx: number, nz: number, seed: number): void => {
+    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.round(len / 95);
+    for (let rank = 0; rank < 2; rank++) for (let i = 0; i <= n; i++) {
+      const k = seed + rank * 50 + i, t = (i + (rank ? 0.5 : 0)) / n, off = 90 + rank * 130 + rnd(k) * 60, r = 70 + rnd(k + 0.3) * 70 + rank * 30;
+      spots.push([x0 + (x1 - x0) * t + nx * off, z0 + (z1 - z0) * t + nz * off, r, 16 + rnd(k + 0.6) * 26 + rank * 16, rnd(k + 0.9)]);
+    }
+  };
+  side(b.minX, b.maxZ, b.maxX, b.maxZ, 0, 1, 1);
+  side(b.minX, b.minZ, b.maxX, b.minZ, 0, -1, 200);
+  side(b.minX, b.minZ, b.minX, b.maxZ, -1, 0, 400);
+  side(b.maxX, b.minZ, b.maxX, b.maxZ, 1, 0, 600);
+  const hills = new THREE.InstancedMesh(hill, new THREE.MeshLambertMaterial(), spots.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color(), wood = new THREE.Color(C.hedge), turf = new THREE.Color(C.grassDark);
+  spots.forEach(([x, z, r, h, tone], i) => {
+    hills.setMatrixAt(i, m.compose(p.set(x, y - 1, z), q, sc.set(r, h, r * (0.8 + tone * 0.4))));
+    hills.setColorAt(i, col.copy(turf).lerp(wood, 0.3 + tone * 0.5));
+  });
+  hills.instanceMatrix.needsUpdate = true;
+  if (hills.instanceColor) hills.instanceColor.needsUpdate = true;
+  hills.name = 'horizon-hills';
+  hills.frustumCulled = false;
+  return [apron, hills];
 }
 
 export function buildScene(world: World): SceneKit {
@@ -259,6 +319,9 @@ export function buildScene(world: World): SceneKit {
   // Ground follows the same height function the simulation uses.
   scene.add(groundMesh(world, 0, 0, world.extent * 2, 170, C.grass, C.grassDark, 0xa9b56a));
   if (world.bounds.minZ < -world.extent) scene.add(cragMesh(world), cragRoadMesh(world));
+  scene.add(...horizon(world));
   for (const d of DIMENSIONS) scene.add(groundMesh(world, d.x, d.z, d.half * 2, 80, d.groundColor, shift(d.groundColor, -0.09), shift(d.groundColor, 0.06)));
-  return { scene, sun, hemi, sky, skyDome: dome };
+  const look = new Look(scene, sun, world.blocks, world.ground);
+  scene.userData.look = look;
+  return { scene, sun, hemi, sky, skyDome: dome, look };
 }

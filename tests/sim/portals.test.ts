@@ -7,7 +7,7 @@ import {
 const home: Arrival = { name: 'Home', x: 1, y: 0, z: 2, yaw: 0 };
 const worlds: Arrival[] = [
   { name: 'Candy Wasteland', x: 1000, y: 0, z: 60, yaw: Math.PI, color: 0xff6fb0, blurb: 'Sugar dunes' },
-  { name: 'Upside-Down Mall', x: 2000, y: 0, z: 50 },
+  { name: 'Topsy-Turvy Mall', x: 2000, y: 0, z: 50 },
   { name: 'Low-Gravity Moon', x: 3000, y: 0, z: 60 },
 ];
 const places: Arrival[] = [
@@ -22,7 +22,7 @@ const list = listDestinations(home, worlds, places);
 describe('the destination wheel', () => {
   it('lists the linked pair, home, the worlds and then the places, in that order', () => {
     expect(list.map((d) => d.id)).toEqual([
-      'pair', 'home', 'world:Candy Wasteland', 'world:Upside-Down Mall', 'world:Low-Gravity Moon',
+      'pair', 'home', 'world:Candy Wasteland', 'world:Topsy-Turvy Mall', 'world:Low-Gravity Moon',
       'place:Main Street', 'place:Thistlewick Academy', 'place:Observatory', 'place:Lake pier', 'place:Junkyard',
     ]);
     expect(list.map((d) => d.kind)).toEqual(['pair', 'home', 'world', 'world', 'world', 'place', 'place', 'place', 'place', 'place']);

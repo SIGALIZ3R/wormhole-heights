@@ -132,11 +132,21 @@ const I: Record<string, string> = {
   info: `x:${circle(12, 12, 9)} M11 10.6h2v6.6h-2z${circle(12, 7.6, 1.25)}`,
   tip: 'x:M12 2.8a6.2 6.2 0 0 1 3.6 11.2c-.6.5-1 1.2-1 2v.6H9.4V16c0-.8-.4-1.5-1-2A6.2 6.2 0 0 1 12 2.8z|f:M9.6 18h4.8v1.4H9.6z M10.4 20.2h3.2v1.2h-3.2z',
   door: 'x:M5.6 3h12.8v18H5.6z M7.4 4.8h9.2V21H7.4z|f:M7.4 4.8l6 2.2v12.4l-6 1.6z|g:M13.4 7h3.2v12.4h-3.2z',
+  // --- The bunker: its lift and its floors -------------------------------------------------------------------------
+  lift: 'x:M4.6 2.6h14.8v18.8H4.6z M6.6 4.6v14.8h4.6V4.6z M12.8 4.6v14.8h4.6V4.6z|h1.5:M8.9 14.4V9.8M7.5 11.2l1.4-1.5 1.4 1.5M15.1 9.6v4.6M13.7 12.8l1.4 1.5 1.4-1.5',
+  gym: 'f:M2.4 9.4h2.3v5.2H2.4z M5.3 6.6h3.1v10.8H5.3z M15.6 6.6h3.1v10.8h-3.1z M19.3 9.4h2.3v5.2h-2.3z|h2.3:M8.4 12h7.2',
+  plant: 'f:M6.8 15.2h10.4l-1.2 5.4a1 1 0 0 1-1 .8H9a1 1 0 0 1-1-.8z|s1.7:M12 15.2V8.6|g:M12 9.6C12 6.2 9.6 4.3 5.8 4.5 5.8 8 8.3 9.9 12 9.6z M12 12c0-2.7 2.1-4.3 5.6-4.1 0 2.9-2.1 4.5-5.6 4.1z',
+  paw: `f:${oval(12, 15.8, 4.7, 3.9)}|g:${circle(6.2, 11, 1.9)}${circle(9.9, 7.2, 1.9)}${circle(14.1, 7.2, 1.9)}${circle(17.8, 11, 1.9)}`,
+  frost: 'h1.8:M12 2.8v18.4M4 7.4l16 9.2M4 16.6l16-9.2|s1.4:M9.7 4.6 12 6.7l2.3-2.1M9.7 19.4 12 17.3l2.3 2.1M4.4 10.4l2.9-.9-.7-3M19.6 13.6l-2.9.9.7 3M4.4 13.6l2.9.9-.7 3M19.6 10.4l-2.9-.9.7-3',
+  sushi: `f:M4.4 9.6a7.6 3.7 0 0 1 15.2 0v5.6a7.6 3.7 0 0 1-15.2 0z|g:${oval(12, 9.6, 4.7, 2)}|s1.4:M2.6 21.4 21.4 18.6`,
+  vault: `x:${circle(12, 12, 9.4)}${circle(12, 12, 6.2)}|f:${circle(12, 12, 2.3)}|s1.7:M12 6.6v3.1M12 14.3v3.1M6.6 12h3.1M14.3 12h3.1|g:${circle(12, 3.9, 0.9)}${circle(12, 20.1, 0.9)}${circle(3.9, 12, 0.9)}${circle(20.1, 12, 0.9)}`,
+  core: `g:${circle(12, 12, 2.7)}|s1.4:${oval(12, 12, 9.6, 3.7)}M7.2 3.69A9.6 3.7 60 1 0 16.8 20.31A9.6 3.7 60 1 0 7.2 3.69zM16.8 3.69A9.6 3.7 120 1 0 7.2 20.31A9.6 3.7 120 1 0 16.8 3.69z`,
   wheel: `f:${[0, 1, 2].map((i) => sector(12, 12, 4, 9.6, i * 90 + 50, i * 90 + 130)).join(' ')}|g:${sector(12, 12, 4, 10.6, -40, 40)}`,
 
   // --- The two heroes ----------------------------------------------------------------------------------------------
-  'face:mick': `x:${oval(12, 12.4, 4.7, 7)}${circle(9.8, 11.4, 2)}${circle(14.2, 11.4, 2)}|f:${circle(9.8, 11.4, 0.8)}${circle(14.2, 11.4, 0.8)} ${burst(5.9, 8.6, 7, 2.1, 4.3)} ${burst(18.1, 8.6, 7, 2.1, 4.3)} M5.4 23.4a6.6 2.8 0 0 1 13.2 0z`,
-  'face:forty': `x:${circle(12, 10.8, 7.4)}${circle(9.4, 12.4, 1.2)}${circle(14.6, 12.4, 1.2)} M5.5 9.9C7.8 7 16.2 7 18.5 9.9l-.8.6C15.7 8 8.3 8 6.3 10.5z|f:M10.2 4l1-2.6 1 1.9 1.4-1.6.4 2.5z M6.6 23.4a5.4 3.6 0 0 1 10.8 0z`,
+  // The inventor as his model is: a long face, round glasses, a flat cap with its peak.
+  'face:bram': `x:${oval(12, 13.4, 4.6, 6.4)}${circle(9.9, 12.8, 1.9)}${circle(14.1, 12.8, 1.9)}|f:${circle(9.9, 12.8, 0.75)}${circle(14.1, 12.8, 0.75)} M6.4 8.9C6.4 4.3 17.6 4.3 17.6 8.9z M5.8 8.5h14.4a.8.8 0 0 1 0 1.6H5.8z M5.4 23.4a6.6 2.8 0 0 1 13.2 0z`,
+  'face:pip': `x:${circle(12, 10.8, 7.4)}${circle(9.4, 12.4, 1.2)}${circle(14.6, 12.4, 1.2)} M5.5 9.9C7.8 7 16.2 7 18.5 9.9l-.8.6C15.7 8 8.3 8 6.3 10.5z|f:M10.2 4l1-2.6 1 1.9 1.4-1.6.4 2.5z M6.6 23.4a5.4 3.6 0 0 1 10.8 0z`,
 
   // --- Gamepad glyphs ----------------------------------------------------------------------------------------------
   'pad:south': face(0), 'pad:east': face(1), 'pad:west': face(2), 'pad:north': face(3),
@@ -157,6 +167,8 @@ const I: Record<string, string> = {
 
 /** Which picture stands for a place, by what its name says it is. First match wins. */
 const PLACE: [RegExp, string][] = [
+  // The bunker's floors, before anything their names might also match (the Rec Deck is no record shop).
+  [/\bgym\b/i, 'gym'], [/greenhouse/i, 'plant'], [/menagerie/i, 'paw'], [/\bstill\b/i, 'brew'], [/cold sleep/i, 'frost'], [/sushi/i, 'sushi'], [/rec deck/i, 'arcade'], [/\bvault\b/i, 'vault'], [/\bcore\b/i, 'core'], [/\blift\b/i, 'lift'],
   [/gate|door|portal|rift/i, 'door'], [/academy|castle|wizard|tower|keep\b/i, 'academy'], [/garage|\blab\b|workshop/i, 'lab'], [/pizza/i, 'pizza'], [/police|sheriff|jail/i, 'police'], [/fire/i, 'fire'],
   [/diner|burger|caf[eé]|restaurant|grill|kitchen|bakery|donut|taco|noodle|food/i, 'diner'], [/arcade|game/i, 'arcade'], [/gas|fuel|petrol|station/i, 'gas'],
   [/school|college|library/i, 'school'], [/junk|scrap|dump/i, 'junk'], [/lake|pier|dock|beach|pond|river|harbou?r/i, 'lake'], [/crash|crater|wreck|ufo|saucer/i, 'crash'],

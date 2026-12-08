@@ -1,6 +1,6 @@
 import { Rng } from '../core/rng';
 import { wall, type Block, type Gap } from './blocks';
-import { CAR_COLORS, G, P, at, car, tree } from './kit';
+import { CAR_COLORS, G, NEAR, P, at, bush, car, flowers, birch, poplar, tree, tuft } from './kit';
 import { C } from './palette';
 
 /**
@@ -21,6 +21,11 @@ export type HomePlan = 'bungalow' | 'classic' | 'ell' | 'twoStorey' | 'cottage';
 export interface HomeRoom { kind: RoomKind; x: number; y: number; z: number; x0: number; x1: number; z0: number; z1: number; things: string[] }
 export interface HomeInfo {
   blocks: Block[];
+  /**
+   * The finish: siding, window and door casings, shutters, gutters and downpipes, porch rails, fence posts, borders, mown stripes.
+   * Nearly all paint and greenery that is drawn close up only; it is not counted in a home's block budget. Stand it with the blocks.
+   */
+  extras: Block[];
   /** Every room, then the garage (if any), then the back yard. */
   rooms: HomeRoom[];
   plan: HomePlan;
@@ -1026,11 +1031,21 @@ export function buildHome(r: Rng, lot: number, depth: number, rear: boolean, for
   const hull = { x0: xa - 0.1, x1: (gar ? xb + GW : xb) + 0.1, z0: Math.min(zb, gar ? gb : zb) - 0.1, z1: zf + (wing ? WING : 0) + 0.1 };
   const mxs = (x: number): number => side * x;
   const plot: Lot = { lot, depth, rear, side, garage, quirk, wallColor, roofColor, doorColor, dx: mxs(dx), bx: mxs(bx), gx: mxs(gx), gf, zf, zb: hull.z0, porch: zf + 0.1 + pd, x0: Math.min(mxs(hull.x0), mxs(hull.x1)), x1: Math.max(mxs(hull.x0), mxs(hull.x1)), carIn: !!gar && gar.things.includes('car'), band: quirk === 'band', lean: false };
-  yard(q, lotBlocks, plot);
-  if (o.length + lotBlocks.length > CAP - 6) { lotBlocks.length = 0; yard(q, lotBlocks, { ...plot, lean: true }); }
+  const lotExtras: Block[] = [];
+  yard(q, lotBlocks, plot, lotExtras);
+  if (o.length + lotBlocks.length > CAP - 6) { lotBlocks.length = 0; lotExtras.length = 0; yard(q, lotBlocks, { ...plot, lean: true }, lotExtras); }
   let spare = two ? EXTRAS / 2 : EXTRAS;
   for (const [, blocks] of b.more.sort((p, k) => p[0] - k[0])) if (blocks.length <= spare && o.length + lotBlocks.length + blocks.length <= CAP) { o.push(...blocks); spare -= blocks.length; }
-  if (side < 0) for (const k of o) k.x = -k.x;
+  // --- The finish (not in the budget: see HomeInfo.extras), on dice of its own ----------------
+  const fin = new Rng(Math.floor(q.next() * 0x100000000)), ex: Block[] = [];
+  facade(b, ex, wallColor, doorColor, roofColor, fin);
+  roofTrim(ex, { cxm, xa, xb, zb, zf, W, D, top, ry, rh, style, wing: wing > 0, roofColor, gar: gar ? { gx, gz: (gb + gf) / 2 } : null }, fin);
+  porchTrim(ex, { px, pw, pd, zf, dx, big, wing: wing > 0, wood: b.wood });
+  backTrim(ex, { bx, zb, xa, xb }, fin);
+  interior(b, ex, o, new Rng(7717 + o.length * 131 + Math.round((xa + zf) * 1000)));
+  if (side < 0) for (const k of [...o, ...ex]) k.x = -k.x;
+  garden(fin, lotExtras, { ...plot, px: mxs(px), pw, wing0: wing ? Math.min(mxs(xa), mxs(wing)) - 0.2 : 0, wing1: wing ? Math.max(mxs(xa), mxs(wing)) + 0.2 : 0, front: hull.z1 });
+  ex.push(...lotExtras);
   const rooms: HomeRoom[] = b.rooms.map((rm) => {
     const [x, z] = rm.spot();
     return { kind: rm.kind, x: side * x, y: rm.y, z, x0: Math.min(side * rm.x0, side * rm.x1), x1: Math.max(side * rm.x0, side * rm.x1), z0: rm.z0, z1: rm.z1, things: rm.things };
@@ -1038,13 +1053,13 @@ export function buildHome(r: Rng, lot: number, depth: number, rear: boolean, for
   const back = { x: side * bx, z: zb - 1.7 }, zl = SETBACK - depth;
   rooms.push({ kind: 'yard', x: back.x, y: 0, z: back.z, x0: -lot / 2, x1: lot / 2, z0: zl, z1: hull.z0, things: [] });
   o.push(...lotBlocks);
-  return { blocks: o, rooms, plan, quirk, garage, hull: { ...hull, x0: Math.min(mxs(hull.x0), mxs(hull.x1)), x1: Math.max(mxs(hull.x0), mxs(hull.x1)) }, front: { x: side * dx, z: zf + 0.1 + pd + 0.8 }, back };
+  return { blocks: o, extras: ex, rooms, plan, quirk, garage, hull: { ...hull, x0: Math.min(mxs(hull.x0), mxs(hull.x1)), x1: Math.max(mxs(hull.x0), mxs(hull.x1)) }, front: { x: side * dx, z: zf + 0.1 + pd + 0.8 }, back };
 }
 
 interface Lot { lot: number; depth: number; rear: boolean; side: number; garage: boolean; quirk: string; wallColor: number; roofColor: number; doorColor: number; dx: number; bx: number; gx: number; gf: number; zf: number; zb: number; porch: number; x0: number; x1: number; carIn: boolean; band: boolean; /** Already a lot of home: leave the big lawn and yard pieces out. */ lean: boolean }
 
 /** The lot around the house, in the home's real (unmirrored) frame: paths, drive, fences, the lawn's one statement, the back yard. */
-function yard(r: Rng, o: Block[], k: Lot): void {
+function yard(r: Rng, o: Block[], k: Lot, ex: Block[] = []): void {
   const { lot, side, dx, gx, gf, zf } = k, L = lot / 2 - 0.3, zl = SETBACK - k.depth, D8 = { detail: true } as const, GD8 = { ghost: true, detail: true } as const;
   o.push(P(dx, 0.01, (k.porch + SETBACK) / 2, 1.3, 0.05, SETBACK - k.porch, C.sidewalk, { ghost: true, tag: 'drive' }));
   const mx = dx + (dx > 0 ? -1.3 : 1.3);
@@ -1053,7 +1068,7 @@ function yard(r: Rng, o: Block[], k: Lot): void {
     o.push(P(gx, 0.01, (gf + SETBACK) / 2, 4.6, 0.05, SETBACK - gf, C.concrete, { ghost: true, tag: 'drive' }));
     const parked = r.next();
     if (!k.carIn && !k.lean && parked < 0.36) o.push(...at(car(r.pick(CAR_COLORS)), gx + (k.band ? 0 : r.range(-0.9, 0.9)), gf + 3.4, r.next() < 0.5 ? 0 : 2));
-    else if (!k.carIn && !k.lean && parked < 0.42) o.push(...at(car(C.rust, false), gx, gf + 3.4, 0, 0.35), P(gx, 0, gf + 2.2, 1.5, 0.35, 0.4, C.concrete), P(gx, 0, gf + 4.8, 1.5, 0.35, 0.4, C.concrete)); // the project car, on blocks since forever
+    else if (!k.carIn && !k.lean && parked < 0.42) o.push(...at(car(C.rust), gx, gf + 3.4, 0)); // the project car: rust all over, off its blocks at last, and it runs
     else if (parked > 0.8) o.push(P(gx + 1.2, 0.011, gf + 2.6, 1, 0.05, 0.8, C.asphalt, { shape: 'cyl', ghost: true, detail: true })); // oil
     for (let i = 0; i < 2; i++) if (r.next() < 0.6) o.push(P(gx + side * (GW / 2 + 0.45), 0, gf - 1 - i * 0.8, 0.6, 1, 0.6, i ? C.metalDark : C.roofTeal, { shape: 'round', breakable: true, detail: true })); // bins
   } else {
@@ -1065,7 +1080,7 @@ function yard(r: Rng, o: Block[], k: Lot): void {
   if (k.rear) for (const s of [-1, 1]) o.push(P((s * lot) / 4, 0, zl + 0.1, lot / 2 - 0.06, 1.7, 0.12, C.wood, { breakable: true }));
   if (k.zb - zl > 0.6) o.push(P(-lot / 2 + 0.06, 0, (zl + k.zb) / 2, 0.12, 1.7, k.zb - zl - 0.3, C.wood, { breakable: true }));
   const tx = -side * (lot / 2 - 2.6), tz = Math.min(SETBACK - 1.3, zf + 4 + r.range(0, 1.5));
-  if (r.next() < 0.65 && Math.abs(tx - dx) > 1.6) o.push(...at(tree(0, 0, r.range(0.75, 1.05), r.pick([C.leaf, C.leaf, C.leafAlt, C.autumn])), tx, tz));
+  if (r.next() < 0.65 && Math.abs(tx - dx) > 1.6) { const t = tree(tx, tz, r.range(0.75, 1.05), r.pick([C.leaf, C.leaf, C.leafAlt, C.autumn])); o.push(...t.slice(0, 3)); ex.push(...t.slice(3)); }
   // The front lawn's one statement, on the side of the path away from the drive.
   const lawn = r.int(0, 9), away = dx - side * r.range(1.8, 3.2), lz = zf + r.range(3.2, 4.2);
   if (lawn < 2) o.push(P(-side * L, 0, 3.5, 0.9, 1.1, 11, C.hedge, { shape: 'round' }));
@@ -1098,6 +1113,262 @@ function yard(r: Rng, o: Block[], k: Lot): void {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The finish. Everything below is drawn close up only (detail) and, unless it says otherwise, is paint: never collided with.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** FINE is the finish too small to see from across the street: see NEAR in kit.ts. */
+const FINE = NEAR, FIN = { ghost: true, detail: true } as const, FINL = { ghost: true, detail: true, glow: true } as const;
+
+/**
+ * Dresses every outside wall: lap siding (courses of mortar on brick) broken at the openings, a casing round every window and
+ * door, shutters and window boxes on the homes that go in for them.
+ */
+function facade(b: Builder, ex: Block[], wallColor: number, doorColor: number, roofColor: number, r: Rng): void {
+  const brick = wallColor === C.wallBrick, line = shade(wallColor, brick ? 0.2 : -0.1), gap = brick ? 0.6 : 0.78;
+  const shutters = r.next() < 0.6, boxes = r.next() < 0.45, accent = r.next() < 0.5 ? shade(doorColor, -0.18) : shade(roofColor, -0.05);
+  const FLOWER = [C.pink, C.yellow, C.violet, C.tangerine, C.red, C.trim], done = new Set<Cut>();
+  for (const rm of b.rooms) for (const s of SIDES) {
+    const [axis, at] = rm.line(s), nx = -INX[s], nz = -INZ[s], alongX = axis === 'x', face = at + (alongX ? nz : nx) * (T / 2);
+    /** A flat piece on this wall: centred t along it, y0 its underside, `proud` how far its outer face stands off the wall. */
+    const on = (t: number, y0: number, len: number, h: number, proud: number, color: number, extra: Partial<Block> = FIN, thick = proud): Block =>
+      alongX ? P(t, y0, face + nz * (proud - thick / 2), len, h, thick, color, extra) : P(face + nx * (proud - thick / 2), y0, t, thick, h, len, color, extra);
+    const cuts = b.cuts.filter((c) => c.axis === axis && c.lvl === rm.lvl && mm(c.at) === mm(at) && !c.open).sort((p, q) => p.a - q.a);
+    for (const [p, q] of join(rm.ext[s])) {
+      const mine = cuts.filter((c) => c.b > p + 0.01 && c.a < q - 0.01);
+      for (let y = rm.y + gap; y < rm.y + rm.high - 0.12; y += gap) {
+        let from = p - T / 2;
+        for (const c of mine) {
+          if (y < c.floor + c.bottom - 0.14 || y > c.floor + c.top + 0.16) continue;
+          if (c.a - 0.2 - from > 0.12) ex.push(on((from + c.a - 0.2) / 2, y, c.a - 0.2 - from, 0.04, 0.002, line, FINE, 0.06));
+          from = c.b + 0.2;
+        }
+        if (q + T / 2 - from > 0.12) ex.push(on((from + q + T / 2) / 2, y, q + T / 2 - from, 0.04, 0.002, line, FINE, 0.06));
+      }
+      for (const c of mine) {
+        if (done.has(c)) continue;
+        done.add(c);
+        const mid = (c.a + c.b) / 2, len = c.b - c.a, y0 = c.floor + c.bottom, hh = c.top - c.bottom;
+        // Casing: head with a little cap, two jambs; a sill for a window, a threshold for a door.
+        ex.push(on(mid, y0 + hh, len + 0.34, 0.14, 0.05, C.trim), on(mid, y0 + hh + 0.14, len + 0.44, 0.04, 0.08, C.trim), on(c.a - 0.07, y0, 0.14, hh, 0.05, C.trim), on(c.b + 0.07, y0, 0.14, hh, 0.05, C.trim));
+        if (!c.bottom) { if (len < 2.5) ex.push(on(mid, c.floor - 0.02, len + 0.1, 0.05, 0.12, shade(C.concrete, -0.2))); continue; }
+        ex.push(on(mid, y0 - 0.09, len + 0.34, 0.09, 0.14, C.trim), on(mid, y0 + hh * 0.56, len, 0.05, 0.045, C.trim, FIN, 0.09));
+        const roomL = !mine.some((o) => o !== c && o.b > c.a - 0.75 && o.b <= c.a) && c.a - 0.5 > p, roomR = !mine.some((o) => o !== c && o.a < c.b + 0.75 && o.a >= c.b) && c.b + 0.5 < q;
+        if (shutters && hh < 1.7 && roomL && roomR) for (const e of [c.a - 0.31, c.b + 0.31]) ex.push(on(e, y0 - 0.02, 0.32, hh + 0.04, 0.04, accent), on(e, y0 + hh * 0.5, 0.24, 0.03, 0.05, shade(accent, -0.25), FINE));
+        if (boxes && nz > 0 && y0 < 1.3 + c.floor && y0 > c.floor + 0.6) {
+          ex.push(on(mid, y0 - 0.33, len - 0.1, 0.24, 0.26, shade(accent, -0.1), FIN, 0.24));
+          const n = Math.max(2, Math.round(len / 0.45)), col = r.pick(FLOWER);
+          for (let i = 0; i < n; i++) ex.push(on(c.a + (len * (i + 0.5)) / n, y0 - 0.14, 0.26, 0.22, 0.27, i % 2 ? C.leaf : col, FINE, 0.24));
+        }
+      }
+    }
+  }
+}
+
+interface RoofPlan { cxm: number; xa: number; xb: number; zb: number; zf: number; W: number; D: number; top: number; ry: number; rh: number; style: number; wing: boolean; roofColor: number; gar: { gx: number; gz: number } | null }
+
+/** Ridge caps, gutters under the eaves with their downpipes, a louvred vent in the gable, and on some roofs a dish or an aerial. */
+function roofTrim(ex: Block[], k: RoofPlan, r: Rng): void {
+  const cap = shade(k.roofColor, -0.22), pipe = shade(C.trim, -0.1), ridge = k.ry + k.rh;
+  const down = (x: number, z: number, tx: number, tz: number): void => { // a downpipe at a corner, with the swan neck back from the gutter
+    ex.push(P(x, F, z, 0.1, k.top - F + 0.1, 0.1, pipe, { shape: 'cyl', ...FIN }), P((x + tx) / 2, k.top + 0.02, (z + tz) / 2, Math.abs(tx - x) + 0.1, 0.1, Math.abs(tz - z) + 0.1, pipe, FIN), P(x, F, z, 0.16, 0.14, 0.16, pipe, FIN));
+  };
+  if (k.style) { // ridge along z: eaves down the sides
+    const half = (k.W + 1.4) / 2, len = k.D + 0.8;
+    ex.push(P(k.cxm, ridge - 0.07, 0, 0.24, 0.12, len + 0.06, cap, FIN));
+    for (const s of [-1, 1]) ex.push(P(k.cxm + s * (half + 0.04), k.ry - 0.04, 0, 0.14, 0.12, len, C.trim, FIN));
+    down(k.xa - 0.16, k.zb - 0.17, k.cxm - half - 0.04, k.zb - 0.17);
+    if (!k.gar) down(k.xb + 0.16, k.zb - 0.17, k.cxm + half + 0.04, k.zb - 0.17);
+    ex.push(P(k.cxm, k.ry + k.rh * 0.28, k.zf + 0.41, 0.7, 0.5, 0.04, C.trim, FIN), P(k.cxm, k.ry + k.rh * 0.28 + 0.07, k.zf + 0.43, 0.54, 0.36, 0.02, cap, FIN));
+    for (let i = 0; i < 3; i++) ex.push(P(k.cxm, k.ry + k.rh * 0.28 + 0.12 + i * 0.1, k.zf + 0.445, 0.54, 0.03, 0.02, C.trim, FINE));
+  } else { // ridge along x: eaves front and back
+    const half = (k.D + 1.4) / 2, len = k.W + 0.8;
+    ex.push(P(k.cxm, ridge - 0.07, 0, len + 0.06, 0.12, 0.24, cap, FIN));
+    for (const s of k.wing ? [-1] : [-1, 1]) ex.push(P(k.cxm, k.ry - 0.04, s * (half + 0.04), len, 0.12, 0.14, C.trim, FIN));
+    down(k.xa - 0.17, k.zb - 0.16, k.xa - 0.17, -half - 0.04);
+    if (!k.wing) down(k.xa - 0.17, k.zf + 0.16, k.xa - 0.17, half + 0.04);
+    for (const s of k.gar ? [-1] : [-1, 1]) {
+      const x = s < 0 ? k.cxm - len / 2 - 0.01 : k.cxm + len / 2 + 0.01;
+      ex.push(P(x, k.ry + k.rh * 0.3, 0, 0.04, 0.5, 0.7, C.trim, FIN), P(x + s * 0.02, k.ry + k.rh * 0.3 + 0.07, 0, 0.02, 0.36, 0.54, cap, FIN));
+      for (let i = 0; i < 3; i++) ex.push(P(x + s * 0.035, k.ry + k.rh * 0.3 + 0.12 + i * 0.1, 0, 0.02, 0.03, 0.54, C.trim, FINE));
+    }
+  }
+  if (k.gar) ex.push(P(k.gar.gx + 0.25, 3.05 + 1.5 - 0.07, k.gar.gz, 0.22, 0.12, GD + 0.76, cap, FIN));
+  const roll = r.next(), ax = k.xb - 1.2, az = k.zb + 1.4;
+  if (roll < 0.3) ex.push(P(ax, k.top, az, 0.07, 1.5, 0.07, C.metalDark, { shape: 'cyl', ...FIN }), P(ax + 0.22, k.top + 1.25, az - 0.2, 0.7, 0.7, 0.16, C.trim, { shape: 'sphere', ...FIN }), P(ax + 0.22, k.top + 1.52, az - 0.34, 0.05, 0.05, 0.3, C.metalDark, FIN)); // a dish
+  else if (roll < 0.55) { // an aerial
+    ex.push(P(ax, k.top, az, 0.06, k.ry + k.rh - k.top + 1.6, 0.06, C.metalDark, { shape: 'cyl', ...FIN }));
+    for (let i = 0; i < 3; i++) ex.push(P(ax, k.ry + k.rh + 0.7 + i * 0.3, az, 1.1 - i * 0.25, 0.04, 0.04, C.metalDark, FIN));
+  }
+}
+
+/** Steps up to the porch and, on the big ones, a balustrade between the posts: the top rail is solid, the balusters are not. */
+function porchTrim(ex: Block[], k: { px: number; pw: number; pd: number; zf: number; dx: number; big: boolean; wing: boolean; wood: number }): void {
+  const z1 = k.zf + 0.1 + k.pd, D8 = { detail: true } as const, x0 = k.px - k.pw / 2, x1 = k.px + k.pw / 2;
+  ex.push(P(clamp(k.dx, x0 + 0.8, x1 - 0.8), 0, z1 + 0.22, 1.5, F / 2, 0.44, C.concrete, D8)); // the step
+  ex.push(P(k.px, F - 0.012, z1 - 0.06, k.pw, 0.012, 0.12, shade(k.wood, -0.3), FIN));
+  for (let i = 1; i * 0.5 < k.pd; i++) ex.push(P(k.px, F + 0.001, k.zf + 0.1 + i * 0.5, k.pw - 0.04, 0.006, 0.03, shade(k.wood, -0.35), FINE)); // board joints
+  if (!k.big) return;
+  const rail = (xa: number, xb: number, za: number, zb: number): void => {
+    const len = Math.max(xb - xa, zb - za), along = xb - xa > zb - za, mx = (xa + xb) / 2, mz = (za + zb) / 2;
+    if (len < 0.55) return;
+    ex.push(along ? P(mx, F + 0.82, mz, len, 0.08, 0.1, C.trim, D8) : P(mx, F + 0.82, mz, 0.1, 0.08, len, C.trim, D8), along ? P(mx, F + 0.1, mz, len, 0.06, 0.07, C.trim, FIN) : P(mx, F + 0.1, mz, 0.07, 0.06, len, C.trim, FIN));
+    const n = Math.max(1, Math.round(len / 0.32));
+    for (let i = 0; i < n; i++) ex.push(P(along ? xa + ((i + 0.5) * len) / n : mx, F + 0.16, along ? mz : za + ((i + 0.5) * len) / n, 0.05, 0.66, 0.05, C.trim, FINE));
+  };
+  const zr = z1 - 0.14, edge = 0.14;
+  rail(x0 + edge, k.dx - 0.85, zr, zr); rail(k.dx + 0.85, x1 - edge, zr, zr);
+  if (!k.wing && Math.abs(x0 + edge - k.dx) > 1) rail(x0 + edge, x0 + edge, k.zf + 0.15, zr - 0.05);
+  if (Math.abs(x1 - edge - k.dx) > 1) rail(x1 - edge, x1 - edge, k.zf + 0.15, zr - 0.05);
+}
+
+/** Behind the back door: a paved patio with its joints, a lamp over the door, the condenser humming against the wall, a coiled hose. */
+function backTrim(ex: Block[], k: { bx: number; zb: number; xa: number; xb: number }, r: Rng): void {
+  const z = k.zb - 0.1, stone = r.pick([C.stone, C.sidewalk, 0xc9b79a]);
+  ex.push(P(k.bx, 0.004, z - 1.55, 3.4, 0.05, 2.5, stone, FIN));
+  for (const dz of [0.85, 1.7]) ex.push(P(k.bx, 0.05, z - 0.3 - dz, 3.4, 0.008, 0.035, shade(stone, -0.22), FINE));
+  for (const dx of [-0.85, 0, 0.85]) ex.push(P(k.bx + dx, 0.05, z - 1.55, 0.035, 0.008, 2.5, shade(stone, -0.22), FINE));
+  ex.push(P(k.bx + 0.95, 2.05, z - 0.07, 0.2, 0.26, 0.14, C.lamp, { shape: 'round', ...FINL }));
+  const sgn = k.bx - k.xa > k.xb - k.bx ? -1 : 1, ax = clamp(k.bx + sgn * 2.6, k.xa + 0.7, k.xb - 0.7);
+  if (Math.abs(ax - k.bx) > 1.7) {
+    ex.push(P(ax, 0, z - 0.45, 1, 0.08, 0.6, C.concrete, FIN), P(ax, 0.08, z - 0.42, 0.86, 0.72, 0.46, shade(C.metal, 0.1), { detail: true }), P(ax, 0.2, z - 0.66, 0.5, 0.5, 0.02, C.metalDark, { shape: 'cyl', ...FIN }), P(ax, 0.8, z - 0.42, 0.9, 0.03, 0.5, C.metalDark, FIN));
+    for (let i = 0; i < 4; i++) ex.push(P(ax + 0.36, 0.16 + i * 0.14, z - 0.655, 0.1, 0.03, 0.02, C.metalDark, FINE));
+  }
+  const hx = clamp(k.bx - sgn * 1.6, k.xa + 0.5, k.xb - 0.5);
+  if (Math.abs(hx - k.bx) > 1.1) ex.push(P(hx, 0.5, z - 0.08, 0.44, 0.44, 0.12, C.hedge, { shape: 'cyl', ...FIN }), P(hx, 0.62, z - 0.1, 0.2, 0.2, 0.14, C.metalDark, { shape: 'cyl', ...FIN }), P(hx + 0.4, 0, z - 0.4, 0.9, 0.05, 0.05, C.hedge, FIN));
+}
+
+/** Flags of the finish indoors: drawn only from close by, never collided with. */
+const INF = { ghost: true, inside: true } as const, INFL = { ghost: true, inside: true, glow: true } as const;
+
+/**
+ * The finish indoors, room by room: a skirting board along every wall, a casing and a light switch at every doorway, a door
+ * folded back against the wall where there is bare wall for it, a sill board, curtains on a rod (a blind in kitchens and
+ * bathrooms) at every window, pictures in the rooms the budget left bare, and a ceiling light wherever it left one out.
+ * All of it lies flat on a wall or a ceiling: nothing here is collided with or stands in anybody's way.
+ */
+function interior(b: Builder, ex: Block[], built: Block[], r: Rng): void {
+  const board = shade(b.paint, -0.2), casing = shade(b.paint, 0.35), leafColor = shade(b.wood, 0.1), doored = new Set<Cut>();
+  for (const rm of b.rooms) {
+    if (rm.kind === 'garage' || rm.kind === 'yard') continue;
+    const cloth = shade(r.pick(FABRICS), 0.25), wet = rm.kind === 'kitchen' || rm.kind === 'bathroom';
+    for (const s of SIDES) {
+      const [axis, at] = rm.line(s), [lo, hi] = rm.span(s), face = rm.inFrom(s, 0), alongX = axis === 'x', ix = INX[s], iz = INZ[s];
+      /** A flat piece on this wall: centred t along it, y0 above the floor, its face `proud` of the wall. */
+      const on = (t: number, y0: number, len: number, h: number, proud: number, color: number, extra: Partial<Block> = INF, thick = proud): Block =>
+        alongX ? P(t, rm.y + y0, face + iz * (proud - thick / 2), len, h, thick, color, extra) : P(face + ix * (proud - thick / 2), rm.y + y0, t, thick, h, len, color, extra);
+      const cuts = b.cuts.filter((c) => c.axis === axis && c.lvl === rm.lvl && mm(c.at) === mm(at) && c.b > lo + 0.05 && c.a < hi - 0.05).sort((p, q) => p.a - q.a);
+      // Skirting, broken at doorways and where there is no wall.
+      let from = lo;
+      for (const c of cuts) {
+        if (c.bottom) continue;
+        if (c.a - 0.1 - from > 0.25) ex.push(on((from + c.a - 0.1) / 2, 0.02, c.a - 0.1 - from, 0.11, 0.025, board));
+        from = Math.max(from, c.b + 0.1);
+      }
+      if (hi - from > 0.25) ex.push(on((from + hi) / 2, 0.02, hi - from, 0.11, 0.025, board));
+      for (const c of cuts) {
+        if (c.open) continue;
+        const a = Math.max(c.a, lo), e = Math.min(c.b, hi), mid = (a + e) / 2, len = e - a;
+        if (len < 0.6) continue;
+        if (!c.bottom) { // a doorway
+          if (len > 2.6) continue;
+          ex.push(on(mid, c.top, len + 0.24, 0.1, 0.03, casing));
+          if (a - 0.12 > lo) ex.push(on(a - 0.06, 0, 0.12, c.top, 0.03, casing));
+          if (e + 0.12 < hi) ex.push(on(e + 0.06, 0, 0.12, c.top, 0.03, casing));
+          const free = (t0: number, t1: number): boolean => t0 > lo + 0.02 && t1 < hi - 0.02 && !cuts.some((k) => k !== c && t1 > k.a - 0.1 && t0 < k.b + 0.1);
+          const sw = free(e + 0.22, e + 0.42) ? e + 0.32 : free(a - 0.42, a - 0.22) ? a - 0.32 : null;
+          if (sw !== null) ex.push(on(sw, 1.12, 0.1, 0.14, 0.015, C.trim), on(sw, 1.17, 0.03, 0.04, 0.025, I.ink));
+          if (doored.has(c) || len > 1.7 || rm.kind === 'hall' || rm.kind === 'landing') continue;
+          // The door itself, folded back flat against the wall beside its doorway (only where the wall is bare that far).
+          for (const dir of [1, -1]) {
+            const t = dir > 0 ? e + len / 2 + 0.03 : a - len / 2 - 0.03, sp = rm.hang(s, len - 0.04, 0, t, 0);
+            if (!sp) continue;
+            doored.add(c);
+            ex.push(on(t, 0.02, len - 0.08, c.top - 0.06, 0.05, leafColor), on(t, 0.3, len - 0.4, 0.7, 0.058, shade(leafColor, -0.12)), on(t, 1.25, len - 0.4, 0.85, 0.058, shade(leafColor, -0.12)), on(t + dir * (len / 2 - 0.16), 1, 0.07, 0.07, 0.1, 0xc9a24a, { shape: 'sphere', ...INF }));
+            break;
+          }
+          continue;
+        }
+        // A window: a board for a sill, a head, and what hangs in front of it.
+        const y0 = c.bottom, hh = c.top - c.bottom;
+        ex.push(on(mid, y0 - 0.05, len + 0.2, 0.05, 0.11, casing), on(mid, y0 + hh, len + 0.2, 0.09, 0.03, casing));
+        if (wet) ex.push(on(mid, y0 + hh - 0.34, len + 0.06, 0.4, 0.04, cloth), on(mid, y0 + hh - 0.38, len + 0.06, 0.04, 0.05, casing));
+        else {
+          const pw = Math.min(0.42, len * 0.24);
+          ex.push(on(mid, y0 + hh + 0.14, Math.min(len + 0.5, hi - lo - 0.1), 0.04, 0.07, I.ink, INF, 0.04));
+          for (const [t, k] of [[a + pw / 2 - 0.06, -1], [e - pw / 2 + 0.06, 1]] as const) ex.push(on(t, y0 - 0.22, pw, hh + 0.36, 0.06, cloth), on(t + k * pw * 0.2, y0 - 0.22, pw * 0.2, hh + 0.36, 0.068, shade(cloth, -0.1)));
+        }
+      }
+    }
+    // Pictures where the walls were left bare, most in the hall, where there is little else.
+    const want = rm.kind === 'hall' || rm.kind === 'landing' ? 3 : rm.kind === 'bathroom' ? 0 : 1;
+    let hungUp = 0;
+    for (const s of mix(r, SIDES)) {
+      if (hungUp >= want) break;
+      const w = r.range(0.5, 1), h = r.range(0.45, 0.8), sp = rm.hang(s, w + 0.14, 1.2, r.range(...rm.span(s)));
+      if (!sp) continue;
+      ex.push(...stand(picture(w, h, 1.35, r.pick(ART), r.pick([I.walnut, I.ink, I.enamel, I.mustard])), sp.x, rm.y, sp.z, sp.q, 'inside'));
+      hungUp++;
+    }
+    // A light on every ceiling.
+    const top = rm.y + rm.high;
+    if (!built.some((k) => k.glow && Math.abs(k.x - rm.cx) < 0.05 && Math.abs(k.z - rm.cz) < 0.05 && k.y > top - 0.3 && k.y < top)) {
+      ex.push(P(rm.cx, top - 0.12, rm.cz, 0.5, 0.12, 0.5, I.linen, { shape: 'cyl', ...INFL }));
+    }
+    ex.push(P(rm.cx, top - 0.025, rm.cz, 0.72, 0.025, 0.72, casing, { shape: 'cyl', ...INF }));
+  }
+}
+
+interface Plot extends Lot { px: number; pw: number; wing0: number; wing1: number; front: number }
+
+/** The garden's finish, in the home's real frame: fence posts and rails, a planted border under the front windows, mown stripes, joints in the paths, tufts and flowers where the mower cannot reach, something growing in the back corners. */
+function garden(r: Rng, ex: Block[], k: Plot): void {
+  const { lot, dx } = k, zl = SETBACK - k.depth, post = shade(C.wood, -0.3), FLOWER = [C.pink, C.yellow, C.violet, C.tangerine, C.red, C.trim];
+  // Fences: posts, a cap, two rails.
+  if (k.rear) {
+    const n = Math.max(2, Math.round(lot / 2.3));
+    for (let i = 0; i <= n; i++) ex.push(P(-lot / 2 + (lot * i) / n, 0, zl + 0.1, 0.16, 1.84, 0.22, post, FIN));
+    ex.push(P(0, 1.7, zl + 0.1, lot, 0.06, 0.2, post, FIN), P(0, 0.4, zl + 0.1, lot, 0.1, 0.17, shade(C.wood, -0.14), FIN), P(0, 1.25, zl + 0.1, lot, 0.1, 0.17, shade(C.wood, -0.14), FIN));
+  }
+  if (k.zb - zl > 0.6) {
+    const z0 = zl + 0.15, z1 = k.zb - 0.15, len = z1 - z0, n = Math.max(1, Math.round(len / 2.3)), x = -lot / 2 + 0.06;
+    for (let i = 0; i <= n; i++) ex.push(P(x, 0, z0 + (len * i) / n, 0.22, 1.84, 0.16, post, FIN));
+    ex.push(P(x, 1.7, (z0 + z1) / 2, 0.2, 0.06, len, post, FIN), P(x, 0.4, (z0 + z1) / 2, 0.17, 0.1, len, shade(C.wood, -0.14), FIN), P(x, 1.25, (z0 + z1) / 2, 0.17, 0.1, len, shade(C.wood, -0.14), FIN));
+    for (let i = 0; i < 4; i++) ex.push(...tuft(x + 0.35, z0 + r.range(0.4, Math.max(0.5, len - 0.4)), r.range(0.8, 1.3)));
+  }
+  // Mown stripes on the front lawn.
+  const lz0 = k.front + 0.15, lz1 = SETBACK - 0.1, stripes = Math.round(lot / 2.4);
+  if (lz1 - lz0 > 1.5) for (let i = 0; i < stripes; i++) ex.push(P(-lot / 2 + ((i + 0.5) * lot) / stripes - lot / stripes / 4, -0.1, (lz0 + lz1) / 2, lot / stripes / 2, 0.106, lz1 - lz0, shade(C.grass, -0.05), FIN));
+  // Joints across the front path and the drive.
+  const pl = SETBACK - k.porch;
+  for (let i = 1; i * 1.1 < pl; i++) ex.push(P(dx, 0.056, k.porch + i * 1.1, 1.3, 0.008, 0.035, shade(C.sidewalk, -0.2), FINE));
+  if (k.garage) for (let i = 1; i < 3; i++) ex.push(P(k.gx, 0.056, k.gf + ((SETBACK - k.gf) * i) / 3, 4.6, 0.008, 0.04, shade(C.concrete, -0.2), FINE));
+  // The border under the front windows: soil, then shrubs and flowers by turns. It keeps off the porch, the door, the wing and the garage.
+  const z = k.zf + 0.75, free = (x: number): boolean => Math.abs(x - dx) > 1.5 && Math.abs(x - k.px) > k.pw / 2 + 0.6 && (!k.garage || Math.abs(x - k.gx) > GW / 2 + 0.5) && !(x > k.wing0 - 0.5 && x < k.wing1 + 0.5);
+  let run: number | null = null, i = 0;
+  for (let x = k.x0 + 0.7; x <= k.x1 - 0.5 + 1e-6; x += 0.95, i++) {
+    if (!free(x)) { run = null; continue; }
+    ex.push(P(x, 0.002, z, 1, 0.06, 0.9, 0x7a6250, FIN));
+    if (i % 2) ex.push(...flowers(x, z + 0.12, r.pick(FLOWER), 4, 0.05)); else ex.push(...bush(x, z - 0.05, r.range(0.75, 1), r.range(0.6, 0.85), r.pick([C.hedge, C.leaf, C.leafAlt]), r.next() < 0.4 ? r.pick(FLOWER) : undefined, true));
+    run = x;
+  }
+  void run;
+  // Flowers round the mailbox, tufts at the foot of the lot corners.
+  const mx = dx + (dx > 0 ? -1.3 : 1.3);
+  ex.push(...flowers(mx + 0.3, SETBACK - 0.75, r.pick(FLOWER)), ...flowers(mx - 0.25, SETBACK - 0.4, r.pick(FLOWER), 2));
+  for (let j = 0; j < 4; j++) { const x = r.range(-lot / 2 + 0.6, lot / 2 - 0.6), tz = r.range(lz0 + 0.6, lz1 - 0.6); if (Math.abs(x - dx) > 1.2 && (!k.garage || Math.abs(x - k.gx) > 2.8) && lz1 - lz0 > 1.5) ex.push(...(j % 2 ? tuft(x, tz, r.range(0.7, 1.1)) : flowers(x, tz, r.pick([C.trim, C.yellow]), 2))); }
+  // The back corners, where there is a fence to grow against.
+  const yd = k.zb - zl;
+  if (k.rear && yd > 4.2 && !k.lean) for (const s of [-1, 1]) {
+    const x = s * (lot / 2 - 1.3), bz = zl + 1.4, roll = r.next();
+    if (roll < 0.3) ex.push(...bush(x, bz, r.range(1.3, 1.8), r.range(1, 1.4), r.pick([C.hedge, C.leaf]), r.next() < 0.5 ? r.pick(FLOWER) : undefined));
+    else if (roll < 0.5) ex.push(...birch(x, bz, r.range(0.8, 1)));
+    else if (roll < 0.62) ex.push(...poplar(x, bz, r.range(0.75, 0.95)));
+    else if (roll < 0.8) for (let j = 0; j < 3; j++) ex.push(...flowers(x - s * j * 0.5, bz - 0.6 + (j % 2) * 0.4, r.pick(FLOWER)));
+    for (let j = 0; j < 3; j++) ex.push(...tuft(r.range(-lot / 2 + 0.5, lot / 2 - 0.5), zl + 0.45, r.range(0.8, 1.3)));
+  }
+}
+
 /** A garden shed you can stand in: three walls, an open doorway on the +z side, a mower that has not run since last year. */
 function shed(x: number, z: number, roof: number): Block[] {
   const w = 2.6, d = 2.2, h = 2.4;
@@ -1116,6 +1387,12 @@ export function home(r: Rng, lot: number, depth: number, rear: boolean): Block[]
   return buildHome(r, lot, depth, rear).blocks;
 }
 
+/** A home as home() builds it, with its finish (HomeInfo.extras) on: what the town stands on a lot. */
+export function finishedHome(r: Rng, lot: number, depth: number, rear: boolean): Block[] {
+  const h = buildHome(r, lot, depth, rear);
+  return [...h.blocks, ...h.extras];
+}
+
 /** The rooms of the home that home() builds from a generator in the same state: for tests and for anyone who wants to send people indoors. */
 export function homeRooms(r: Rng, lot: number, depth: number, rear: boolean): HomeRoom[] {
   return buildHome(r, lot, depth, rear).rooms;
@@ -1127,7 +1404,8 @@ export function previewHomes(): Block[] {
   const total = lots.reduce((n, [, lot]) => n + lot, 0), out: Block[] = [];
   let x = -total / 2;
   for (const [seed, lot, depth, plan] of lots) {
-    out.push(...at(buildHome(new Rng(seed), lot, depth, true, plan).blocks, x + lot / 2, 0));
+    const h = buildHome(new Rng(seed), lot, depth, true, plan);
+    out.push(...at([...h.blocks, ...h.extras], x + lot / 2, 0));
     x += lot;
   }
   return out;
@@ -1135,5 +1413,6 @@ export function previewHomes(): Block[] {
 
 /** One home on its own, for a close look: previewHome(seed, lot, depth, plan). */
 export function previewHome(seed = 1, lot = 20, depth = 22, plan?: HomePlan): Block[] {
-  return buildHome(new Rng(seed), lot, depth, true, plan || undefined).blocks;
+  const h = buildHome(new Rng(seed), lot, depth, true, plan || undefined);
+  return [...h.blocks, ...h.extras];
 }

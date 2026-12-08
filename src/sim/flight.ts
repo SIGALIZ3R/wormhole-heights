@@ -179,3 +179,168 @@ export function junction(a: FlightPath, b: FlightPath, maxDist = 30, step = 3): 
   }
   return best;
 }
+
+// --- The ring race ---------------------------------------------------------------------------------------------------------
+
+/** A hoop to fly through: centre, the way it faces (yaw of its axis), radius. */
+export interface Hoop { x: number; y: number; z: number; yaw: number; r: number }
+
+/** Did the straight move from a to b go through the hoop (either way)? `slack` forgives a clipped rim. */
+export function throughHoop(h: Hoop, ax: number, ay: number, az: number, bx: number, by: number, bz: number, slack = 0.35): boolean {
+  const nx = Math.sin(h.yaw), nz = Math.cos(h.yaw);
+  const d0 = (ax - h.x) * nx + (az - h.z) * nz, d1 = (bx - h.x) * nx + (bz - h.z) * nz;
+  if (d0 === d1 || d0 * d1 > 0) return false;
+  const t = d0 / (d0 - d1);
+  return Math.hypot(ax + (bx - ax) * t - h.x, ay + (by - ay) * t - h.y, az + (bz - az) * t - h.z) <= h.r + slack;
+}
+
+/** racer: who is on the course (-1 nobody). next: the hoop they must take now. time: the clock. since: seconds since the last hoop. */
+export interface Race { racer: number; next: number; time: number; since: number; best: number; laps: number }
+export const newRace = (): Race => ({ racer: -1, next: 0, time: 0, since: 0, best: Infinity, laps: 0 });
+
+/** One contender this step: on a broom at all, flying fast enough for a hoop to count, and where their middle was and is. */
+export interface RaceMove { riding: boolean; flying: boolean; ax: number; ay: number; az: number; bx: number; by: number; bz: number }
+
+export type RaceEvent =
+  /** `ring` was taken; `of` hoops in all. The first one starts the clock. */
+  | { type: 'ring'; ring: number; of: number; racer: number }
+  | { type: 'finish'; time: number; best: boolean; before: number; racer: number }
+  /** The clock ran out between two hoops, or the racer got off. */
+  | { type: 'out'; why: 'slow' | 'left'; racer: number };
+
+/** Seconds a racer has to reach the next hoop before the course goes dark. */
+export const RACE_PATIENCE = 30;
+
+/**
+ * Advances the race by dt. Anyone flying through the first hoop while the course is free starts the clock; from then on
+ * only that racer counts, hoop by hoop in order. Going back through the first hoop having taken only that one starts again.
+ */
+export function stepRace(race: Race, hoops: readonly Hoop[], dt: number, moves: readonly (RaceMove | null)[]): RaceEvent[] {
+  const out: RaceEvent[] = [], N = hoops.length;
+  if (!N) return out;
+  if (race.racer >= 0) {
+    race.time += dt; race.since += dt;
+    const m = moves[race.racer];
+    if (!m || !m.riding || race.since > RACE_PATIENCE) {
+      out.push({ type: 'out', why: m && m.riding ? 'slow' : 'left', racer: race.racer });
+      race.racer = -1; race.next = 0;
+    }
+  }
+  for (let i = 0; i < moves.length; i++) {
+    const m = moves[i];
+    if (!m || !m.flying || (race.racer >= 0 && race.racer !== i)) continue;
+    const want = race.racer === i ? race.next : 0;
+    const again = race.racer === i && race.next === 1 && race.since > 1 && throughHoop(hoops[0]!, m.ax, m.ay, m.az, m.bx, m.by, m.bz);
+    if (!again && !throughHoop(hoops[want]!, m.ax, m.ay, m.az, m.bx, m.by, m.bz)) continue;
+    const hit = again ? 0 : want;
+    if (hit === 0) { race.racer = i; race.time = 0; }
+    race.next = hit + 1; race.since = 0;
+    out.push({ type: 'ring', ring: hit, of: N, racer: i });
+    if (race.next >= N) {
+      const best = race.time < race.best;
+      out.push({ type: 'finish', time: race.time, best, before: race.best, racer: i });
+      if (best) race.best = race.time;
+      race.laps++; race.racer = -1; race.next = 0;
+    }
+  }
+  return out;
+}
+
+// --- The academy's day -----------------------------------------------------------------------------------------------------
+
+export type PeriodKind = 'sleep' | 'meal' | 'lesson' | 'free' | 'assembly';
+/** A stretch of the school day: it starts at `from` (fraction of the day: 0 midnight, 0.5 noon) and runs to the next one. */
+export interface Period { name: string; kind: PeriodKind; from: number }
+
+/** The bell rings at every `from`. The last period runs round midnight to the first. */
+export const TIMETABLE: readonly Period[] = [
+  { name: 'Breakfast', kind: 'meal', from: 0.27 },
+  { name: 'Morning lessons', kind: 'lesson', from: 0.34 },
+  { name: 'Break', kind: 'free', from: 0.46 },
+  { name: 'Lunch', kind: 'meal', from: 0.52 },
+  { name: 'Afternoon lessons', kind: 'lesson', from: 0.6 },
+  { name: 'Assembly', kind: 'assembly', from: 0.72 },
+  { name: 'Dinner', kind: 'meal', from: 0.78 },
+  { name: 'Evening', kind: 'free', from: 0.86 },
+  { name: 'Lights out', kind: 'sleep', from: 0.94 },
+];
+
+const day = (t: number): number => ((t % 1) + 1) % 1;
+
+/** Which period of `table` the time of day t falls in. */
+export function periodAt(t: number, table: readonly Period[] = TIMETABLE): number {
+  t = day(t);
+  let at = table.length - 1;
+  for (let i = 0; i < table.length; i++) if (t >= table[i]!.from) at = i;
+  return at;
+}
+
+/** Fraction of a day until the next bell. */
+export function untilBell(t: number, table: readonly Period[] = TIMETABLE): number {
+  const next = table[(periodAt(t, table) + 1) % table.length]!.from;
+  return day(next - day(t)) || 1;
+}
+
+/** Is it dark out (lanterns lit, bats about)? */
+export const isNight = (t: number): boolean => { t = day(t); return t < 0.24 || t > 0.8; };
+
+/** What a place in the castle is for: a seat to lounge or eat in, a pupil's place in a lesson, the teacher's, somebody's work, a broom in the air. */
+export type StationRole = 'seat' | 'pupil' | 'teacher' | 'post' | 'hover';
+
+const SEAT_SHARE: [RegExp, Record<PeriodKind, number>][] = [
+  [/top table|dais/i, { sleep: 0, meal: 0.8, lesson: 0, free: 0.2, assembly: 0 }],
+  [/assembly/i, { sleep: 0, meal: 0, lesson: 0.02, free: 0.04, assembly: 0.34 }],
+  [/refectory/i, { sleep: 0.03, meal: 0.8, lesson: 0.07, free: 0.15, assembly: 0.03 }],
+  [/hall of stars/i, { sleep: 0, meal: 0.03, lesson: 0.12, free: 0.15, assembly: 0.2 }],
+  [/library/i, { sleep: 0.1, meal: 0.17, lesson: 0.42, free: 0.6, assembly: 0.17 }],
+  [/staff/i, { sleep: 0.25, meal: 0.25, lesson: 0.25, free: 0.75, assembly: 0.25 }],
+  [/snug/i, { sleep: 0.5, meal: 0.2, lesson: 0.2, free: 0.8, assembly: 0.2 }],
+  [/guard/i, { sleep: 1, meal: 0.5, lesson: 0.5, free: 0.5, assembly: 0.5 }],
+  [/cloister|court|garden|yard|lawn|glasshouse/i, { sleep: 0, meal: 0.2, lesson: 0.3, free: 0.7, assembly: 0.15 }],
+];
+const POST_SHARE: [RegExp, Record<PeriodKind, number>][] = [
+  [/cook|scullion/i, { sleep: 0, meal: 1, lesson: 0.6, free: 0.4, assembly: 0.6 }],
+  [/guard|porter|matron/i, { sleep: 1, meal: 1, lesson: 1, free: 1, assembly: 1 }],
+  [/speaker/i, { sleep: 0, meal: 0, lesson: 0, free: 0, assembly: 1 }],
+  [/master|coach/i, { sleep: 0, meal: 0, lesson: 1, free: 1, assembly: 0 }],
+];
+const DAYTIME: Record<PeriodKind, number> = { sleep: 0, meal: 0.5, lesson: 1, free: 1, assembly: 0.5 };
+
+/** How full a room is in a kind of period, 0..1: the share of its places of that role that have somebody in them. */
+export function stationShare(kind: PeriodKind, room: string, role: StationRole): number {
+  if (role === 'teacher') return kind === 'lesson' ? 1 : 0;
+  if (role === 'pupil') return kind === 'lesson' ? 0.62 : 0;
+  if (role === 'hover') return kind === 'lesson' ? 1 : kind === 'free' ? 0.5 : 0;
+  for (const [re, share] of role === 'post' ? POST_SHARE : SEAT_SHARE) if (re.test(room)) return share[kind];
+  return role === 'post' ? DAYTIME[kind] : DAYTIME[kind] * 0.4;
+}
+
+/** A fixed throw of the dice for place i in period `salt`, 0..1: the same every time, different for every place and period. */
+export function placeDice(i: number, salt: number): number {
+  let h = (Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(salt + 7, 0x85ebca6b)) >>> 0;
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * Which places get a body. The castle has far more places with somebody "in" them than there are bodies to go round, so
+ * only those near a hero are filled: of the places that are wanted, the `cap` nearest (a place already held counts as a
+ * fifth nearer, so the cast does not flicker at the edge). Returns their indices, nearest first.
+ */
+export function castNearest(dist: ArrayLike<number>, wanted: ArrayLike<number | boolean>, held: ArrayLike<number | boolean>, cap: number): number[] {
+  const pick: number[] = [];
+  for (let i = 0; i < dist.length; i++) if (wanted[i]) pick.push(i);
+  const key = (i: number): number => dist[i]! * (held[i] ? 0.8 : 1);
+  pick.sort((a, b) => key(a) - key(b) || a - b);
+  if (pick.length > cap) pick.length = Math.max(0, cap);
+  return pick;
+}
+
+/** The next stop on a walk of n points: round and round a loop, there and back along anything else. Returns [stop, direction]. */
+export function nextStop(at: number, dir: 1 | -1, n: number, loop: boolean): [number, 1 | -1] {
+  if (n < 2) return [0, dir];
+  if (loop) return [(((at + dir) % n) + n) % n, dir];
+  if (at + dir < 0) return [1, 1];
+  if (at + dir >= n) return [n - 2, -1];
+  return [at + dir, dir];
+}

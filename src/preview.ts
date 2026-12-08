@@ -271,8 +271,8 @@ async function character(): Promise<Stage> {
   const path = 'render/characters';
   const mod = await load(path);
   const build = fn(mod, 'buildCharacter', path), animate = fn(mod, 'animateCharacter', path);
-  const id = str('id', 'mick'), pose = str('pose', 'idle');
-  const ids = id === 'both' ? ['mick', 'forty'] : id.split(',');
+  const id = str('id', 'bram'), pose = str('pose', 'idle');
+  const ids = id === 'both' ? ['bram', 'pip'] : id.split(',');
   const sizes = flag('body', false) ? ((await soft('sim/player'))?.BODY_SIZE as Record<string, { r: number; h: number }> | undefined) : undefined;
   const rigs = ids.map((who, i) => {
     const rig = has('outfit') ? build(who, q.get('outfit')) : build(who);
@@ -292,8 +292,23 @@ async function character(): Promise<Stage> {
       else console.warn('[preview] this rig has no grip: weapon not shown');
     }
   }
-  const speed = num('speed', pose === 'walk' ? 3.4 : pose === 'run' ? 7 : 0);
-  const arm = pose === 'aim' ? { aim: num('aim', 1), pitch: num('aimpitch', 0) * RAD, recoil: num('recoil', 0), swing: 0 }
+  // ride=car|saucer|glorp|broom|board: seated on that ride as the game seats them (first id drives, second rides behind or beside).
+  const ride = has('ride') ? str('ride', 'broom') : null;
+  if (ride) {
+    const ppath = 'render/props', pmod = await load(ppath);
+    const veh = fn(pmod, 'buildVehicle', ppath)(ride);
+    subject.add(rootOf(veh, `buildVehicle('${ride}')`));
+    if (typeof pmod.animateVehicle === 'function') (pmod.animateVehicle as Fn)(veh, 0, 0);
+    const spec = ((await soft('sim/vehicles'))?.VEHICLES as Record<string, { seatY: number; seats: number }> | undefined)?.[ride] ?? { seatY: 0.5, seats: 1 };
+    const drop = fn(mod, 'rideDrop', path), tandem = ride === 'glorp' || ride === 'broom';
+    rigs.forEach((rig, i) => {
+      const side = spec.seats > 1 && !tandem ? (i === 0 ? -0.45 : 0.45) : 0;
+      const back = ride === 'glorp' ? (i === 0 ? 0.2 : -0.6) : ride === 'broom' ? (i === 0 ? 0.28 : -0.42) : ride === 'car' ? 0.1 : 0;
+      (rig as unknown as { root: THREE.Object3D }).root.position.set(-side, spec.seatY - (drop(rig, ride) as number), back);
+    });
+  }
+  const speed = ride ? 0 : num('speed', pose === 'walk' ? 3.4 : pose === 'run' ? 7 : 0);
+  const arm = ride ? { aim: 0, pitch: 0, recoil: 0, swing: 0, ride } : pose === 'aim' ? { aim: num('aim', 1), pitch: num('aimpitch', 0) * RAD, recoil: num('recoil', 0), swing: 0 }
     : pose === 'swing' ? { aim: 0, pitch: 0, recoil: 0, swing: num('swing', 0.55) } : undefined;
   return {
     disc: true, yaw: 28, pitch: 8, fov: 30,
@@ -325,11 +340,15 @@ async function npc(): Promise<Stage> {
   }
   for (const r of rigs) r.root.position.x -= (at - 0.3) / 2;
   if (flag('body', false)) { const spec = ((await soft('sim/npc'))?.NPC_SPEC as Record<string, { r: number; h: number }> | undefined)?.[kind]; for (const r of rigs) bodyBox(spec, r.root); }
+  const ran = new Set<unknown>();
   if (!animate && pose !== 'idle' && pose !== 'walk') console.warn(`[preview] src/${path}.ts has no animateNpc(): pose=${pose} is drawn as idle`);
   return {
     disc: true, yaw: 28, pitch: 8, fov: 30,
+    // pace=<n>: how fast they go, as a multiple of a human's stroll (1.9 m/s); the simulation turns the stride 2.4 radians a metre.
     animate: (t) => rigs.forEach((r, i) => {
-      const phase = num('phase', 0.9) + t * 2.4 * 1.6 + i * 0.7;
+      const rate = 2.4 * 1.9 * num('pace', 0.84), phase = num('phase', 0.9) + t * rate + i * 0.7;
+      // A jog is told from a walk by how fast the stride turns over, which takes a few frames to see: run up to a still.
+      if (animate && !ran.has(r)) { ran.add(r); for (let n = 30; n > 0; n--) animate(r.rig, pose, phase - n * 0.04 * rate, t - n * 0.04); }
       if (animate) animate(r.rig, pose, phase, t);
       // What the game does when it has no animator: legs swing in opposition.
       else if (pose === 'walk') r.rig.legs?.forEach((leg, k) => (leg.rotation.x = Math.sin(phase + k * Math.PI) * 0.7));
@@ -350,12 +369,15 @@ async function vehicle(): Promise<Stage> {
   // speed=<m/s> sets it moving: wheels turn and legs stride as the game drives them, loose bits trail (animateVehicle).
   const speed = num('speed', flag('moving', false) ? 8 : 0);
   const life = typeof mod.animateVehicle === 'function' ? (mod.animateVehicle as Fn) : null;
+  let rolled = false;
   return {
     disc: true, yaw: 38, pitch: 14, fov: 32, margin: 1.2,
     animate: (t) => {
       const phase = t * speed;
       for (const w of parts.spin ?? []) w.rotation.x = phase / 0.48;
       parts.legs?.forEach((leg, k) => (leg.rotation.x = Math.sin(phase * 1.6 + (k % 2 ? Math.PI : 0) + Math.floor(k / 2)) * Math.min(0.8, speed / 6)));
+      // Legs that walk themselves count their own strides from one call to the next: give a still some run-up.
+      if (!rolled) { rolled = true; for (let i = 24; i > 0; i--) life?.(rig, t - i * 0.05, speed); }
       life?.(rig, t, speed);
     },
   };
@@ -497,7 +519,7 @@ async function blocks(): Promise<Stage> {
   const ref = vec('ref');
   if (ref) {
     const sizes = ((await soft('sim/player'))?.BODY_SIZE ?? {}) as Record<string, { r: number; h: number }>;
-    [sizes.mick ?? { r: 0.3, h: 1.95 }, sizes.forty ?? { r: 0.27, h: 1.25 }].forEach((b, i) => {
+    [sizes.bram ?? { r: 0.3, h: 1.95 }, sizes.pip ?? { r: 0.27, h: 1.25 }].forEach((b, i) => {
       const body = new THREE.Mesh(new THREE.BoxGeometry(b.r * 2, b.h, b.r * 2), toon(i ? 0xffd23f : 0xff2a6d, true));
       body.position.set(ref.x + i * 0.8, ref.y + b.h / 2, ref.z);
       scene.add(body);
@@ -568,7 +590,71 @@ async function portal(): Promise<Stage> {
   };
 }
 
-const MODES: Record<string, () => Promise<Stage>> = { character, npc, vehicle, traffic: vehicle, weapon, blocks, fx, portal };
+/**
+ * show=animal  kind=dog|cat|squirrel|rabbit|pigeon|duck|snorf|wobbit|all  variant=<n>  lineup=<n>  mode=rest|stand|walk|run|sit|
+ * sniff|scratch|lie|peck|fly|swim  phase=<radians>  color=<hex>  far=1 (the coarse model)  lift=<m> (root height, for fly)
+ */
+async function animal(): Promise<Stage> {
+  const path = 'render/props';
+  const mod = await load(path);
+  const build = fn(mod, 'buildAnimal', path), animate = fn(mod, 'animateAnimal', path);
+  const spec = ((await soft('sim/npc'))?.ANIMAL_SPEC ?? {}) as Record<string, { variants: number; stride: [number, number]; walk: number; run: number; r: number; h: number }>;
+  const kind = str('kind', 'dog'), mode = str('mode', 'stand'), first = Math.round(num('variant', 0)), far = flag('far', false);
+  if (kind === 'flock') {
+    // The instanced pigeon the flocks use: five of them, wings folded on some and spread on others.
+    const parts = fn(mod, 'flockBird', path)() as { body: THREE.BufferGeometry; wing: THREE.BufferGeometry; material: THREE.Material };
+    const n = 5, body = new THREE.InstancedMesh(parts.body, parts.material, n), wing = new THREE.InstancedMesh(parts.wing, parts.material, n * 2);
+    const M = new THREE.Matrix4(), W = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'YXZ'), col = new THREE.Color(), greys = [0x8d96a3, 0x767e8c, 0xa7aeb8, 0xd9d6cf, 0x6b6470];
+    for (let i = 0; i < n; i++) {
+      const fold = i % 2 ? 0 : 1;
+      M.makeRotationY(i * 0.9).setPosition((i - 2) * 0.32, fold ? 0 : 0.25, 0);
+      body.setMatrixAt(i, M); body.setColorAt(i, col.set(greys[i]!));
+      for (let w = 0; w < 2; w++) {
+        E.set(fold * (w ? -1.5 : 1.5), w ? Math.PI - fold * 1.47 : fold * 1.47, fold ? 0 : 0.5);
+        W.makeRotationFromEuler(E);
+        if (fold) W.scale(new THREE.Vector3(0.8, 1, 0.62));
+        W.setPosition((w ? -1 : 1) * (fold ? 0.064 : 0.05), fold ? 0.115 : 0.13, fold ? 0.055 : 0.01);
+        wing.setMatrixAt(i * 2 + w, W.premultiply(M)); wing.setColorAt(i * 2 + w, col.set(greys[i]!).multiplyScalar(0.8));
+      }
+    }
+    subject.add(body, wing);
+    const tri = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+    return { disc: true, yaw: 50, pitch: 14, fov: 30, margin: 1.2, box: new THREE.Box3(new THREE.Vector3(-0.8, 0, -0.25), new THREE.Vector3(0.8, 0.5, 0.25)), note: `flock bird: ${tri(parts.body)} + 2 x ${tri(parts.wing)} triangles` };
+  }
+  const list: [string, number][] = [];
+  if (kind === 'all') for (const k of Object.keys(spec)) for (let v = 0; v < spec[k]!.variants; v++) list.push([k, v]);
+  else for (const k of kind.split(',')) for (let i = 0, n = Math.max(1, Math.round(num('lineup', 1))); i < n; i++) list.push([k, first + i]);
+  const rigs: { rig: unknown; kind: string; root: THREE.Object3D }[] = [];
+  let at = 0, tris = 0;
+  for (const [k, v] of list) {
+    const rig = has('color') ? build(k, hex('color', 0xffffff), v, far) : build(k, undefined, v, far);
+    const root = rootOf(rig, `buildAnimal('${k}')`);
+    root.traverse((o) => { const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined; if (g) tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3; });
+    const wide = Math.max(0.3, (spec[k]?.r ?? 0.2) * num('gap', 2.2));
+    root.position.x = at + wide / 2;
+    root.position.y = num('lift', 0);
+    at += wide + 0.12;
+    subject.add(root);
+    rigs.push({ rig, kind: k, root });
+  }
+  for (const r of rigs) r.root.position.x -= at / 2;
+  if (flag('body', false)) for (const r of rigs) bodyBox(spec[r.kind], r.root);
+  const running = mode === 'run';
+  let settled = false;
+  return {
+    disc: true, yaw: 60, pitch: 10, fov: 30, margin: 1.25, note: `${Math.round(tris)} triangles in ${rigs.length} animal(s)`,
+    // The stride phase goes on as it would at the animal's own walking or running speed.
+    animate: (t) => rigs.forEach((r, i) => {
+      // A still wants the pose itself, not the first frame of easing into it: a jump in time makes the animator snap.
+      if (!settled) animate(r.rig, mode, 0, t + 100);
+      if (i === rigs.length - 1) settled = true;
+      const sp = spec[r.kind], rate = sp ? ((running ? sp.run : sp.walk) * Math.PI * 2) / sp.stride[running ? 1 : 0] : 6;
+      animate(r.rig, mode, num('phase', 0.9) + (mode === 'walk' || running ? t * rate : 0) + i * 0.6, t);
+    }),
+  };
+}
+
+const MODES: Record<string, () => Promise<Stage>> = { character, npc, animal, vehicle, traffic: vehicle, weapon, blocks, fx, portal };
 
 // --- Boot ---------------------------------------------------------------------
 

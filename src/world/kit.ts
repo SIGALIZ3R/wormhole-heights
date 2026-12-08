@@ -27,6 +27,17 @@ export const G = { ghost: true } as const;
 /** Quarter turns: a prefab built facing +z ends up facing +z, +x, -z, -x. */
 export type Q = 0 | 1 | 2 | 3;
 
+/** Lighter (k > 0) or darker (k < 0) version of a colour: the second tone that gives a flat thing some depth. */
+export function shade(c: number, k: number): number {
+  const f = (v: number): number => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)));
+  return (f(c >> 16) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
+}
+/** A steady number in 0..1 from a spot on the map: variety for things that are built without dice. */
+export function hash2(x: number, z: number, salt = 0): number {
+  const v = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+}
+
 /** Turns blocks built around the origin by q quarter turns and stands them on the ground at (x, z), dy higher. */
 export function at(blocks: Block[], x: number, z: number, q: Q = 0, dy = 0): Block[] {
   const g = groundHeight(x, z) + dy;
@@ -138,23 +149,103 @@ export function drum(x: number, y0: number, z: number, dia: number, h: number, c
   ];
 }
 
-/** A leafy tree: a trunk under two soft blobs of canopy. */
+/** Extra for the small parts of a tree: drawn close up only, never bumped into. */
+const TW = { ghost: true, detail: true } as const;
+/**
+ * The finest finish out of doors (plank seams, courses of siding, flower heads): paint too small to see from across the street.
+ * It rides in the `inside` tier, which is drawn only from close by and throws no shadow. Keep such pieces thin: a ghost in that
+ * tier whose middle dimension reaches 0.35 m counts as something a camera can get stuck in (see `fixtures` in game.ts).
+ */
+export const NEAR = { ghost: true, inside: true } as const;
+
+/**
+ * A leafy tree. The first three blocks are the trunk (solid) and the two big blobs of canopy, seen from any distance; the rest is
+ * what you see close up: a root flare, boughs, side lobes in a darker tone underneath and a lighter one where the sun lands.
+ * Which way the lobes lean comes from the spot it stands on, so no two in a row are alike.
+ */
 export function tree(x: number, z: number, s = 1, color: number = C.leaf): Block[] {
-  const y0 = groundHeight(x, z);
+  const y0 = groundHeight(x, z), dark = shade(color, -0.16), light = shade(color, 0.14), bark = shade(C.trunk, -0.18);
+  const t = Math.floor(hash2(x, z) * 4), cx = [1, 0, -1, 0][t]!, cz = [0, 1, 0, -1][t]!, k = 0.85 + hash2(x, z, 1) * 0.3;
+  const L = (dx: number, dy: number, dz: number, w: number, h: number, col: number): Block =>
+    P(x + (dx * cx - dz * cz) * s, y0 + dy * s, z + (dx * cz + dz * cx) * s, w * s, h * s, w * s, col, { shape: 'sphere', ...TW });
   return [
     P(x, y0 - 0.3, z, 0.55 * s, 2.9 * s, 0.55 * s, C.trunk, { shape: 'cyl' }),
     P(x, y0 + 1.9 * s, z, 3.4 * s, 2.8 * s, 3.4 * s, color, { shape: 'sphere', ghost: true }),
     P(x + 0.7 * s, y0 + 3.3 * s, z - 0.5 * s, 2.2 * s, 2 * s, 2.2 * s, color, { shape: 'sphere', ghost: true }),
+    P(x, y0 - 0.3, z, 0.95 * s, 0.75 * s, 0.95 * s, bark, { shape: 'cone', ...TW }),
+    P(x + cx * 0.55 * s, y0 + 1.75 * s, z + cz * 0.55 * s, cx ? 1.1 * s : 0.16 * s, 0.16 * s, cz ? 1.1 * s : 0.16 * s, bark, NEAR),
+    P(x - cz * 0.5 * s, y0 + 2.05 * s, z + cx * 0.5 * s, cz ? 1 * s : 0.14 * s, 0.14 * s, cx ? 1 * s : 0.14 * s, bark, NEAR),
+    L(1.25, 2.05 * k, 0.5, 1.9, 1.6, dark), L(-1.2, 2.3 * k, 0.9, 2, 1.7, color), L(-0.5, 3.45, 0.55, 1.7, 1.35, light),
   ];
 }
 
-/** A pine: a trunk under two cones. */
+/** A pine: a trunk under two cones, then (close up) a dark skirt, a lighter tip and a root flare. */
 export function pine(x: number, z: number, s = 1): Block[] {
   const y0 = groundHeight(x, z);
   return [
     P(x, y0 - 0.3, z, 0.5 * s, 2 * s, 0.5 * s, C.trunk, { shape: 'cyl' }),
     P(x, y0 + 1.4 * s, z, 3 * s, 3 * s, 3 * s, C.grassDark, { shape: 'cone', ghost: true }),
     P(x, y0 + 3.2 * s, z, 2.1 * s, 2.8 * s, 2.1 * s, C.leaf, { shape: 'cone', ghost: true }),
+    P(x, y0 + 0.75 * s, z, 3.5 * s, 1.9 * s, 3.5 * s, shade(C.grassDark, -0.18), { shape: 'cone', ...TW }),
+    P(x, y0 + 4.9 * s, z, 1.2 * s, 1.7 * s, 1.2 * s, shade(C.leaf, 0.14), { shape: 'cone', ...TW }),
+  ];
+}
+
+/** A birch: a slim pale trunk with dark bands under a loose stack of small light crowns. Only the trunk is solid. */
+export function birch(x: number, z: number, s = 1): Block[] {
+  const y0 = groundHeight(x, z), leaf = C.leafAlt, t = hash2(x, z) < 0.5 ? 1 : -1;
+  const o: Block[] = [P(x, y0 - 0.3, z, 0.32 * s, 4.4 * s, 0.32 * s, C.trim, { shape: 'cyl' }), P(x, y0 + 2.5 * s, z, 2.2 * s, 2.6 * s, 2.2 * s, leaf, { shape: 'sphere', ghost: true })];
+  for (const [y, w] of [[0.7, 0.34], [1.5, 0.335], [2.1, 0.33]] as const) o.push(P(x, y0 + y * s, z, w * s, 0.12 * s, w * s, C.black, { shape: 'cyl', ...TW }));
+  o.push(
+    P(x + t * 0.7 * s, y0 + 3.6 * s, z + 0.4 * s, 1.5 * s, 1.7 * s, 1.5 * s, shade(leaf, 0.16), { shape: 'sphere', ...TW }),
+    P(x - t * 0.6 * s, y0 + 3.1 * s, z - 0.5 * s, 1.6 * s, 1.5 * s, 1.6 * s, shade(leaf, -0.14), { shape: 'sphere', ...TW }),
+    P(x + t * 0.1 * s, y0 + 4.5 * s, z - 0.1 * s, 1.2 * s, 1.3 * s, 1.2 * s, leaf, { shape: 'sphere', ...TW }),
+  );
+  return o;
+}
+
+/** A poplar: a tall narrow flame of a tree, for lining a drive or a fence. Only the trunk is solid. */
+export function poplar(x: number, z: number, s = 1): Block[] {
+  const y0 = groundHeight(x, z);
+  return [
+    P(x, y0 - 0.3, z, 0.4 * s, 2 * s, 0.4 * s, C.trunk, { shape: 'cyl' }),
+    P(x, y0 + 1 * s, z, 1.7 * s, 6.2 * s, 1.7 * s, C.hedge, { shape: 'sphere', ghost: true }),
+    P(x + 0.25 * s, y0 + 1.3 * s, z + 0.25 * s, 1.3 * s, 3.2 * s, 1.3 * s, shade(C.hedge, -0.16), { shape: 'sphere', ...TW }),
+    P(x - 0.15 * s, y0 + 4.2 * s, z - 0.15 * s, 1.1 * s, 3.4 * s, 1.1 * s, shade(C.hedge, 0.14), { shape: 'sphere', ...TW }),
+  ];
+}
+
+/** A shrub: the bush you see is round, the bush you bump into is the box that fits inside it. `bloom` dots it with flowers; a `small` one is drawn close up only. */
+export function bush(x: number, z: number, w = 1.6, h = 1.1, color: number = C.hedge, bloom?: number, small = false): Block[] {
+  const g = groundHeight(x, z) - 0.2, t = hash2(x, z) < 0.5 ? 1 : -1;
+  const o: Block[] = [
+    P(x, g, z, w, h, w, color, small ? { shape: 'sphere', ...TW } : { shape: 'sphere', ghost: true }), P(x, g + h * 0.14, z, w * 0.64, h * 0.7, w * 0.64, color, small ? { detail: true } : {}),
+    P(x + t * w * 0.34, g, z + w * 0.3, w * 0.62, h * 0.72, w * 0.62, shade(color, -0.15), { shape: 'sphere', ...TW }),
+    P(x - t * w * 0.2, g + h * 0.45, z - w * 0.12, w * 0.6, h * 0.62, w * 0.6, shade(color, 0.13), { shape: 'sphere', ...TW }),
+  ];
+  if (bloom !== undefined) for (let i = 0; i < 4; i++) o.push(P(x + Math.cos(i * 1.9 + t) * w * 0.33, g + h * (0.52 + 0.1 * (i % 2)), z + Math.sin(i * 1.9 + t) * w * 0.33, 0.2, 0.09, 0.2, bloom, NEAR));
+  return o;
+}
+
+/** A clump of flowers: small bright heads at different heights over a low mound of leaves. Decoration, close up only. */
+export function flowers(x: number, z: number, color: number, n = 3, y0 = groundHeight(x, z)): Block[] {
+  const o: Block[] = [P(x, y0 - 0.04, z, 0.62, 0.22, 0.62, C.hedge, { shape: 'cone', ...TW }), P(x + 0.12, y0 - 0.04, z - 0.1, 0.3, 0.3, 0.3, C.leaf, { shape: 'cone', ...NEAR })];
+  const m = n + 2, eye = shade(color, color === C.yellow || color === C.trim ? -0.3 : 0.45);
+  for (let i = 0; i < m; i++) {
+    const a = hash2(x, z, i) * 6.283, d = 0.07 + 0.09 * (i % 3), hx = x + Math.cos(a) * d, hz = z + Math.sin(a) * d, hy = y0 + 0.15 + 0.06 * (i % 3);
+    o.push(P(hx, hy, hz, 0.14, 0.06, 0.14, color, i ? NEAR : TW)); // one head is seen from afar, the rest close up
+    if (i % 2 === 0) o.push(P(hx, hy + 0.06, hz, 0.06, 0.03, 0.06, eye, NEAR));
+  }
+  return o;
+}
+
+/** A tuft of long grass: two or three blades of a darker green. Decoration, close up only. */
+export function tuft(x: number, z: number, s = 1, color: number = C.grassDark, y0 = groundHeight(x, z)): Block[] {
+  const t = hash2(x, z) < 0.5 ? 1 : -1;
+  return [
+    P(x, y0 - 0.05, z, 0.34 * s, 0.5 * s, 0.34 * s, color, { shape: 'cone', ...TW }),
+    P(x + 0.2 * s * t, y0 - 0.05, z + 0.12 * s, 0.26 * s, 0.34 * s, 0.26 * s, shade(color, 0.12), { shape: 'cone', ...TW }),
+    P(x - 0.1 * s * t, y0 - 0.05, z - 0.2 * s, 0.24 * s, 0.4 * s, 0.24 * s, color, { shape: 'cone', ...(s < 1.4 ? NEAR : TW) }),
   ];
 }
 
@@ -195,21 +286,60 @@ export function strip(axis: 'x' | 'z', t: number, off: number, y: number, len: n
   return axis === 'x' ? box(t, y, off, len, h, wide, color, extra) : box(off, y, t, wide, h, len, color, extra);
 }
 
-/** Flat road strip with sidewalks and a dashed centre line; both break where a street in `cross` goes through. Only for level ground. */
+/**
+ * Flat road strip with sidewalks and a dashed centre line; both break where a street in `cross` goes through. Only for level ground.
+ * On top of that, close up: a pale kerbstone and a dark gutter along each pavement, the seams between its slabs, and the patches and cracks of a road that has been mended more than once. All of it is paint: nothing here collides
+ * but the pavement itself.
+ */
 export function road(axis: 'x' | 'z', at: number, a: number, b: number, width = 9, cross: { at: number; a: number; b: number }[] = []): Block[] {
-  const out: Block[] = [strip(axis, (a + b) / 2, at, 0.02, b - a, width, 0.04, C.road, G)];
+  const out: Block[] = [];
+  const DG = { ghost: true, detail: true } as const, kerb = shade(C.sidewalk, 0.3), seam = shade(C.sidewalk, -0.2), gutter = shade(C.road, -0.22), worn = shade(C.road, 0.07);
+  // The carriageway is laid in strips side by side, all at one level so no edge shows between them: a dark gutter at each kerb,
+  // the paler tracks where the tyres run, plain tarmac between. At a junction it is one plain square, the same for both streets.
+  const H = width / 2, bands: readonly [number, number, number][] = [[-H, -H + 0.4, gutter], [-H + 0.4, -3.35, C.road], [-3.35, -1.25, worn], [-1.25, 1.25, C.road], [1.25, 3.35, worn], [3.35, H - 0.4, C.road], [H - 0.4, H, gutter]];
+  const lay = (from: number, to: number, plain: boolean): void => {
+    if (to - from < 0.01) return;
+    if (plain) out.push(strip(axis, (from + to) / 2, at, 0.02, to - from, width, 0.04, C.road, G));
+    else for (const [u, v, color] of bands) out.push(strip(axis, (from + to) / 2, at + (u + v) / 2, 0.02, to - from, v - u, 0.04, color, G));
+  };
+  let run = a;
+  for (const o of [...cross].sort((p, q) => p.at - q.at)) {
+    const j0 = Math.max(a, o.at - H), j1 = Math.min(b, o.at + H);
+    if (j1 <= j0) continue;
+    lay(run, j0, false); lay(j0, j1, true);
+    run = j1;
+  }
+  lay(run, b, false);
+  const pave = (from: number, to: number, side: number): void => {
+    const off = at + side * (width / 2 + 1.1), edge = at + side * width / 2, len = to - from, mid = (from + to) / 2;
+    out.push(strip(axis, mid, off, 0.06, len, 2.2, 0.12, C.sidewalk));
+    out.push(strip(axis, mid, edge + side * 0.1, 0.066, len, 0.2, 0.132, kerb, G));
+    out.push(strip(axis, mid, off + side * 1.13, 0.0, len, 0.08, 0.03, shade(C.grassDark, -0.12), DG)); // the dark line where the lawn starts
+    const n = Math.max(1, Math.round(len / 2.4)), step = len / n;
+    for (let i = 1; i < n; i++) out.push(strip(axis, from + i * step, off + side * 0.1, 0.094, 0.035, 2, 0.066, seam, NEAR));
+  };
   for (const side of [-1, 1]) {
     const off = at + side * (width / 2 + 1.1);
     let from = a;
     for (const o of [...cross].sort((p, q) => p.at - q.at)) {
       if (off < o.a - 1 || off > o.b + 1) continue;
       const to = Math.min(b, o.at - 4.5);
-      if (to > from) out.push(strip(axis, (from + to) / 2, off, 0.06, to - from, 2.2, 0.12, C.sidewalk));
+      if (to > from) pave(from, to, side);
       from = Math.max(from, o.at + 4.5);
     }
-    if (b > from) out.push(strip(axis, (from + b) / 2, off, 0.06, b - from, 2.2, 0.12, C.sidewalk));
+    if (b > from) pave(from, b, side);
   }
   for (let t = a + 3; t < b - 2; t += 10) if (!cross.some((o) => Math.abs(t - o.at) < 7.5)) out.push(strip(axis, t, at, 0.045, 2.6, 0.25, 0.02, C.roadLine, G));
+  // Mends and cracks, where the dice of the spot say so; never at a junction, where the crossings are painted.
+  for (let t = a + 8; t < b - 8; t += 7) {
+    if (cross.some((o) => Math.abs(t - o.at) < 11)) continue;
+    const h = hash2(t, at, axis === 'x' ? 1 : 2), lane = hash2(t, at, 3) < 0.5 ? -1 : 1, off = at + lane * (1.2 + hash2(t, at, 4) * 2);
+    if (h < 0.22) out.push(strip(axis, t, off, 0.0245, 1.6 + h * 9, 1.1 + hash2(t, at, 5) * 1.2, 0.049, shade(C.road, h < 0.11 ? -0.14 : 0.13), DG));
+    else if (h < 0.42) {
+      const len = 1.4 + hash2(t, at, 6) * 2.2;
+      out.push(strip(axis, t, off, 0.0245, len, 0.05, 0.049, C.black, DG), strip(axis, t + len * 0.3, off + 0.3, 0.0245, 0.05, 0.6, 0.049, C.black, DG), strip(axis, t - len * 0.5 - 0.3, off - 0.2, 0.0245, 0.7, 0.05, 0.049, C.black, DG));
+    }
+  }
   return out;
 }
 
