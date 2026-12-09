@@ -393,10 +393,10 @@ export interface KeyHints { use: string; item: string; weapon: string; dial: str
 /** The key that turns two players on and off (game.ts reads Digit2 itself). */
 const COOP_KEY = '2';
 const KEYS: KeyHints = { use: KEYS_P1.use, item: KEYS_P1.item, weapon: KEYS_P1.weapon, dial: KEYS_P1.dest, ride: KEYS_P1.ride };
-const PAD_KEYS: KeyHints = { use: 'pad:dpad-up', item: 'pad:dpad-lr', weapon: 'pad:l1', dial: 'pad:r3', ride: 'pad:west' };
+const PAD_KEYS: KeyHints = { use: 'pad:dpad-up', item: 'pad:dpad-left', weapon: 'pad:l1', dial: 'pad:r3', ride: 'pad:west' };
 /** Prompts are written with player one's keys; these stand in for them on a gamepad and on player two's half of the keyboard. */
-const PAD_FOR: Record<string, string> = { E: 'pad:west', Q: 'pad:dpad-up', R: 'pad:dpad-lr', X: 'pad:l1', Z: 'pad:r3', F: 'pad:r2', G: 'pad:r1', Tab: 'pad:north', Space: 'pad:south', C: 'pad:east', M: 'pad:back', P: 'pad:start', Esc: 'pad:start' };
-const P2_FOR: Record<string, string> = { E: KEYS_P2.ride, Q: KEYS_P2.use, R: KEYS_P2.item, X: KEYS_P2.weapon, Z: KEYS_P2.dest, F: KEYS_P2.fire, G: KEYS_P2.altFire, Space: KEYS_P2.jump, C: KEYS_P2.down };
+const PAD_FOR: Record<string, string> = { E: 'pad:west', Q: 'pad:dpad-up', R: 'pad:dpad-left', V: 'pad:dpad-right', X: 'pad:l1', Z: 'pad:r3', F: 'pad:r2', G: 'pad:r1', Tab: 'pad:north', Space: 'pad:south', C: 'pad:east', M: 'pad:back', P: 'pad:start', Esc: 'pad:start' };
+const P2_FOR: Record<string, string> = { E: KEYS_P2.ride, Q: KEYS_P2.use, R: KEYS_P2.item, X: KEYS_P2.weapon, Z: KEYS_P2.dest, F: KEYS_P2.fire, G: KEYS_P2.altFire, Space: KEYS_P2.jump, C: KEYS_P2.down, V: KEYS_P2.view };
 
 export interface SeatState {
   name: string; health: number; energy: number; mission: string; kit: string; prompt: string; effects: ActiveEffect[];
@@ -993,7 +993,7 @@ export interface PauseHooks {
 export interface PlayersInfo { coop: boolean; p1: string; p2: string; /** Every connected controller. */ pads: string[] }
 
 /** The short version, shown on the title screen and with the first tips. Text in <b> is drawn as a key. */
-export const HELP = `<b>${KEYS_P1.move}</b> move · <b>Mouse</b> look · <b>${KEYS_P1.jump}</b> jump · <b>${KEYS_P1.run}</b> run · <b>Click</b> fire · <b>${KEYS_P1.ride}</b> ride · <b>${KEYS_P1.use}</b> use item · <b>Hold ${KEYS_P1.weapon}</b> weapon wheel · <b>Hold ${KEYS_P1.dest}</b> portal destinations (tap: next) · <b>${KEYS_P1.swap}</b> switch hero · <b>${KEYS_P1.map}</b> map · <b>${COOP_KEY}</b> two players · <b>Esc</b> pause`;
+export const HELP = `<b>${KEYS_P1.move}</b> move · <b>Mouse</b> look · <b>${KEYS_P1.jump}</b> jump · <b>${KEYS_P1.run}</b> run · <b>Click</b> fire · <b>${KEYS_P1.ride}</b> ride · <b>${KEYS_P1.use}</b> use item · <b>Hold ${KEYS_P1.weapon}</b> weapon wheel · <b>Hold ${KEYS_P1.dest}</b> portal destinations (tap: next) · <b>${KEYS_P1.swap}</b> switch hero · <b>${KEYS_P1.map}</b> map · <b>${KEYS_P1.view}</b> first person · <b>${COOP_KEY}</b> two players · <b>Esc</b> pause`;
 
 /** input.ts words player two's look keys as a sentence ("U O turn, 8 and , up and down"); a table cell wants "U O turn / 8 , tilt". */
 const P2_LOOK = KEYS_P2.look.replace(/^(\S+ \S+) turn, (\S+) and (\S+) up and down$/, '$1 turn / $2 $3 tilt');
@@ -1007,7 +1007,7 @@ export const CONTROLS: [string, string, string, string?][] = [
   ['Weapon wheel', `Hold ${KEYS_P1.weapon}`, `Hold ${KEYS_PAD.weapon}`, `Hold ${KEYS_P2.weapon}`], ['Next weapon', `Tap ${KEYS_P1.weapon} / Scroll`, `Tap ${KEYS_PAD.weapon} / D-pad ↓`, `Tap ${KEYS_P2.weapon}`],
   ['Destination wheel', `Hold ${KEYS_P1.dest}`, `Hold ${KEYS_PAD.dest}`, `Hold ${KEYS_P2.dest}`], ['Next destination', `Tap ${KEYS_P1.dest}`, `Tap ${KEYS_PAD.dest}`, `Tap ${KEYS_P2.dest}`],
   ['Fly up / down', `${KEYS_P1.jump} / ${KEYS_P1.down}`, `${KEYS_PAD.jump} / ${KEYS_PAD.down}`, `${KEYS_P2.jump} / ${KEYS_P2.down}`],
-  ['Switch hero (solo)', KEYS_P1.swap, KEYS_PAD.swap, KEYS_P2.swap], ['Map', KEYS_P1.map, KEYS_PAD.map, KEYS_P2.map], ['Pause', KEYS_P1.pause, KEYS_PAD.pause, KEYS_P2.pause], ['Two players on / off', COOP_KEY, 'In this menu', COOP_KEY],
+  ['Switch hero (solo)', KEYS_P1.swap, KEYS_PAD.swap, KEYS_P2.swap], ['First person on / off', KEYS_P1.view, KEYS_PAD.view, KEYS_P2.view], ['Map', KEYS_P1.map, KEYS_PAD.map, KEYS_P2.map], ['Pause', KEYS_P1.pause, KEYS_PAD.pause, KEYS_P2.pause], ['Two players on / off', COOP_KEY, 'In this menu', COOP_KEY],
 ];
 
 /** The three things first-time players miss, shown in turn for the first minute. */

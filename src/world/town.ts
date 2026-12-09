@@ -8,7 +8,7 @@ import { buildHouse } from './house';
 import { BENCH_SEATS, CAR_COLORS, CAR_KINDS, G, NEAR, P, STREETS, at, bench, birch, bush, car, drum, flowers, lamp, letters, pine, poplar, road, shade, sign, slopeRoad, spot, strip, tree, tuft, type Place, type Q, type Spot } from './kit';
 import { C } from './palette';
 import { communityHall, downtown, motel } from './shops';
-import { PICNIC_SEATS, bikeRack, bin, chalk, cone, parasol, picnicTable, planter, roadSign, small, stool, streetLife } from './streetlife';
+import { PICNIC_SEATS, bikeRack, bin, chalk, cone, parasol, picnicTable, planter, resetProps, roadSign, small, stool, streetLife } from './streetlife';
 import { BOUNDS, HILL, LAKE, TOWN_EXTENT, groundHeight } from './terrain';
 
 // The town used to be one file; these keep the old import paths working.
@@ -1104,6 +1104,7 @@ function landmarks(rng: Rng, standing: Part[]): Part {
 }
 
 export function buildWorld(): World {
+  resetProps();
   const b: Block[] = [];
   const rng = new Rng(4242);
   const oy = groundHeight(HILL.x, HILL.z), jx = 150, jz = 160, fx = -160, fz = 130;

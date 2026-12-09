@@ -5,7 +5,13 @@ import type { BlockIndex } from '../world/blocks';
 export type NpcKind = 'human' | 'alien' | 'robot' | 'slug' | 'wizard';
 
 /** What the body is doing, for whoever draws it. */
-export type NpcPose = 'idle' | 'walk' | 'talk' | 'sit' | 'panic' | 'cower' | 'wave' | 'fly';
+export type NpcPose = 'idle' | 'walk' | 'talk' | 'sit' | 'panic' | 'cower' | 'wave' | 'fly' | 'limp';
+
+/**
+ * Run over: a limp body thrown through the air, tumbling end over end along `heading`, bouncing and sliding to rest,
+ * then lying still for `lie` seconds before it gets up. `angle` is how far it has tipped over (0 upright, ±π/2 flat).
+ */
+export interface Ragdoll { angle: number; spin: number; heading: number; lie: number; rest: boolean }
 
 export interface Npc {
   kind: NpcKind;
@@ -50,6 +56,10 @@ export interface Npc {
   stagger: number;
   /** The hit did not say which way it came from: the next step pushes away from the nearest target. */
   reel: boolean;
+  /** Knocked flying by a ride (runOver): no steering, no attacks, not pushed about by `separate`. Null on its feet. */
+  rag: Ragdoll | null;
+  /** Seconds before a ride's slow bump can shove this one again (runOver): one shove per bump, not one per step. */
+  bumped: number;
 }
 
 export const NPC_SPEC: Record<NpcKind, { r: number; h: number; speed: number; hostile: boolean; health: number; damage: number }> = {
@@ -68,7 +78,7 @@ export function createNpc(kind: NpcKind, x: number, y: number, z: number, color:
   return {
     kind, body: { x, y, z, vx: 0, vy: 0, vz: 0, r: s.r, h: s.h, grounded: false }, facing: 0, walkPhase: 0,
     homeX: x, homeZ: z, tx: x, tz: z, wait: 1, color, health: s.health, frozen: 0, gooed: 0, scale: 1, shrunk: 0, lifted: false, attackCooldown: 0, dead: false, respawn: 0, variant: 0, pose: 'idle', driven: false,
-    busy: false, going: false, goalX: x, goalZ: z, pace: 1, movePose: 'walk', stagger: 0, reel: false,
+    busy: false, going: false, goalX: x, goalZ: z, pace: 1, movePose: 'walk', stagger: 0, reel: false, rag: null, bumped: 0,
   };
 }
 
@@ -104,7 +114,7 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
     n.respawn -= dt;
     if (n.respawn <= 0) {
       n.dead = false; n.health = spec.health; n.scale = 1; n.frozen = n.gooed = n.shrunk = n.stagger = 0;
-      n.going = n.reel = false;
+      n.going = n.reel = false; n.rag = null;
       if (!n.driven) n.pose = 'idle';
       b.x = n.homeX; b.z = n.homeZ; b.y = ground(b.x, b.z) + 0.2; b.vx = b.vy = b.vz = 0;
     }
@@ -113,11 +123,14 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
   n.frozen = Math.max(0, n.frozen - dt);
   n.gooed = Math.max(0, n.gooed - dt);
   n.attackCooldown = Math.max(0, n.attackCooldown - dt);
+  n.bumped = Math.max(0, n.bumped - dt);
   if (n.shrunk > 0) { n.shrunk -= dt; if (n.shrunk <= 0) n.scale = 1; }
   const reeling = n.stagger > 0;
   if (reeling) { n.stagger = Math.max(0, n.stagger - dt); if (n.stagger === 0 && n.driven) n.reel = false; }
   b.r = spec.r * n.scale; b.h = spec.h * n.scale;
-  if (n.driven) return null;
+  if (n.driven) { n.rag = null; return null; }
+  if (n.rag && !n.lifted) { tumble(n, n.rag, dt, index, ground); return null; }
+  n.rag = null;
 
   let result: { hit: number; damage: number } | null = null;
   let mx = 0, mz = 0, speed = spec.speed * (n.scale < 1 ? 0.6 : 1);
@@ -202,13 +215,87 @@ export function stepNpc(n: Npc, dt: number, index: BlockIndex, ground: GroundFn,
 export function hurtNpc(n: Npc, amount: number, kx = 0, kz = 0): boolean {
   if (n.dead) return false;
   n.health -= amount;
-  if (n.health <= 0) { n.dead = true; n.respawn = NPC_SPEC[n.kind].hostile ? 25 : 12; n.lifted = false; n.stagger = 0; n.going = n.reel = false; return true; }
+  if (n.health <= 0) { n.dead = true; n.respawn = NPC_SPEC[n.kind].hostile ? 25 : 12; n.lifted = false; n.stagger = 0; n.going = n.reel = false; n.rag = null; return true; }
   if (amount > 0 && !NPC_SPEC[n.kind].hostile) {
     n.stagger = STAGGER;
     const l = Math.hypot(kx, kz);
     if (l > 1e-6 && !n.driven) knockNpc(n, kx / l, kz / l, Math.min(8, 3.5 + amount * 0.1)); else n.reel = true;
   }
   return false;
+}
+
+/** Below this speed (m/s) a ride only shoves a creature aside; at or above it the creature is thrown (runOver). */
+export const RUN_OVER = 6;
+/** How long after a slow bump the same creature can be bumped again, seconds. */
+export const BUMP_COOLDOWN = 0.8;
+/** What a slow bump takes off a hostile creature, at most once per BUMP_COOLDOWN (times the ride's mass). Friendly ones take nothing. */
+export const BUMP_DAMAGE = 5;
+/** How long a run-over creature lies still once it has come to rest, seconds (a hostile one gets up quicker). */
+export const RAG_LIE = 2.4;
+export const RAG_LIE_HOSTILE = 1.4;
+
+/**
+ * A ridden ride going `speed` m/s along (ux, uz) (a unit vector) has hit this creature; `side` is which side of the ride's
+ * path it stood (1 left of the direction of travel, -1 right) and `mass` how heavy the ride is (VehicleSpec.mass).
+ * Slower than RUN_OVER it is one shove aside (friendly ones reel unhurt, hostile ones take BUMP_DAMAGE), then nothing again
+ * for BUMP_COOLDOWN however long the ride stays against it ('none'). Faster, a friendly creature is thrown
+ * limp and unhurt; a hostile one takes damage growing with speed and, if it lives, is thrown too.
+ * 'held': somebody else holds it in place (a sitter, a flyer on a set path): it only flinches as if hit. True if it died.
+ */
+export function runOver(n: Npc, ux: number, uz: number, speed: number, mass = 1, side = 1): 'none' | 'shove' | 'thrown' | 'held' | 'dead' {
+  const hostile = NPC_SPEC[n.kind].hostile, sx = -uz * side, sz = ux * side;
+  if (n.driven) { if (!hostile) hurtNpc(n, 0.01); return 'held'; }
+  if (speed < RUN_OVER) {
+    if (n.bumped > 0) return 'none';
+    n.bumped = BUMP_COOLDOWN;
+    const push = 3 + speed * 0.45;
+    if (hostile && hurtNpc(n, BUMP_DAMAGE * mass)) return 'dead';
+    if (!hostile) n.stagger = STAGGER;
+    const kx = ux + sx * 0.5, kz = uz + sz * 0.5, kl = Math.hypot(kx, kz);
+    knockNpc(n, kx / kl, kz / kl, push);
+    return 'shove';
+  }
+  if (hostile && hurtNpc(n, speed * 3 * mass)) return 'dead';
+  // Along the way the ride was going, a little aside, and up: harder the faster it came. (A limp body is not hit again.)
+  const throwH = Math.min(24, 2 + speed * 0.8), lift = Math.min(13, 4 + speed * 0.4), b = n.body;
+  b.vx = (ux + sx * 0.3) * throwH; b.vz = (uz + sz * 0.3) * throwH; b.vy = lift; b.grounded = false;
+  n.rag = { angle: 0, spin: Math.min(16, 6 + speed * 0.4), heading: Math.atan2(ux, uz), lie: hostile ? RAG_LIE_HOSTILE : RAG_LIE, rest: false };
+  n.facing = n.rag.heading;
+  n.stagger = 0; n.reel = false; n.going = false; n.pose = 'limp';
+  return 'thrown';
+}
+
+/** One step of a limp body: falls, bounces, slides and tips over flat, then lies there until it gets up. */
+function tumble(n: Npc, r: Ragdoll, dt: number, index: BlockIndex, ground: GroundFn): void {
+  const b = n.body;
+  n.pose = 'limp';
+  if (r.rest) {
+    b.vx = b.vz = 0; b.vy -= 22 * dt;
+    moveBody(b, dt, index, ground);
+    r.lie -= dt;
+    // Gets up: stood on its feet again, facing the way it was thrown, back to whatever it was doing.
+    if (r.lie <= 0) { n.rag = null; n.pose = 'idle'; n.facing = r.heading; if (!n.busy) { n.tx = b.x; n.tz = b.z; n.wait = 0.5; } }
+    return;
+  }
+  const fall = b.vy;
+  b.vy -= 22 * dt;
+  const res = moveBody(b, dt, index, ground);
+  if (res.hitWall) { b.vx *= -0.3; b.vz *= -0.3; r.spin *= -0.5; }
+  if (b.grounded) {
+    // Lands: a bounce while it is coming down hard, then it slides on the ground and stops spinning.
+    if (fall < -4) { b.vy = -fall * 0.32; b.grounded = false; r.spin *= 0.6; }
+    const f = Math.exp(-5 * dt);
+    b.vx *= f; b.vz *= f; r.spin *= Math.exp(-6 * dt);
+  }
+  r.angle += r.spin * dt;
+  r.angle -= Math.round(r.angle / (Math.PI * 2)) * Math.PI * 2;
+  if (b.grounded && Math.hypot(b.vx, b.vz) < 0.6) {
+    // Settles flat on its front or its back, whichever it is nearer, and lies there.
+    const flat = r.angle >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    r.spin = 0; b.vx *= 0.5; b.vz *= 0.5;
+    r.angle += (flat - r.angle) * Math.min(1, 12 * dt);
+    if (Math.abs(flat - r.angle) < 0.03) { r.angle = flat; r.rest = true; b.vx = b.vz = 0; }
+  }
 }
 
 /** True if no solid block stands in the upright box of half-width r and height h with its feet at (x, y, z). Low steps do not count. */
@@ -229,7 +316,7 @@ function roomFor(index: BlockIndex, x: number, y: number, z: number, r: number, 
 export function separate(body: Body, npcs: readonly Npc[], index: BlockIndex, give = 0.25): boolean {
   let touched = false;
   for (const n of npcs) {
-    if (n.dead || n.lifted) continue;
+    if (n.dead || n.lifted || n.rag) continue;
     const o = n.body, reach = body.r + o.r;
     let dx = body.x - o.x, dz = body.z - o.z;
     if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) continue;

@@ -1096,6 +1096,8 @@ export class Crowd {
       p.chatCd = Math.max(0, p.chatCd - dt);
       p.waveCd = Math.max(0, p.waveCd - dt);
       if (n.lifted) { this.drop(p); n.driven = false; p.mode = p.vendor ? 'post' : 'think'; p.t = 2; continue; }
+      // Knocked flying by a ride (Npc.rag): the plan waits until they are back on their feet, so nothing sits them down mid-air.
+      if (n.rag) continue;
 
       // Fright first: a hit, then anything loud.
       if (n.stagger > 0 && p.mode !== 'flee' && p.mode !== 'cower') {

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { KeyBook, emptyControls, merge } from '../../src/input/input';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { KEYS_P1, KEYS_P2, KEYS_PAD, KeyBook, PAD, Pads, clearOneShots, emptyControls, merge } from '../../src/input/input';
 
 const HOLD = 180;
 
@@ -68,5 +68,43 @@ describe('two devices in one pair of hands', () => {
     expect(merge(kb, pad)).toMatchObject({ up: true, down: false });
     kb.up = false;
     expect(merge(kb, pad)).toMatchObject({ up: false, down: true });
+  });
+});
+
+describe('the first-person switch', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('has its own key for each player, taken by nothing else on that device', () => {
+    expect([KEYS_P1.view, KEYS_P2.view, KEYS_PAD.view]).toEqual(['V', '6', 'D-pad right']);
+    for (const keys of [KEYS_P1, KEYS_P2, KEYS_PAD]) {
+      const others = Object.entries(keys).filter(([k]) => k !== 'view').flatMap(([, v]) => v.split(/ \/ | /));
+      expect(others).not.toContain(keys.view);
+    }
+    expect(KEYS_PAD.item).toBe('D-pad left');
+  });
+
+  it('is a one-shot that either device can press', () => {
+    const kb = emptyControls(), pad = emptyControls();
+    pad.view = true;
+    const c = merge(kb, pad);
+    expect(c.view).toBe(true);
+    clearOneShots(c);
+    expect(c.view).toBe(false);
+  });
+
+  it('is D-pad right on a gamepad, once per press, and D-pad left still steps the item', () => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+    const pad = { index: 0, id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', buttons, axes: [0, 0, 0, 0] };
+    vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+    const pads = new Pads();
+    pads.poll(0);
+    buttons[PAD.RIGHT]!.pressed = true;
+    pads.poll(16);
+    expect(pads.read(0, 1 / 60, 16)).toMatchObject({ view: true, nextItem: false });
+    pads.poll(32);
+    expect(pads.read(0, 1 / 60, 32).view).toBe(false); // still held: not a second press
+    buttons[PAD.RIGHT]!.pressed = false; buttons[PAD.LEFT]!.pressed = true;
+    pads.poll(48);
+    expect(pads.read(0, 1 / 60, 48)).toMatchObject({ view: false, nextItem: true });
   });
 });

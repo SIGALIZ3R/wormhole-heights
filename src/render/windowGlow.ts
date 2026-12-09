@@ -4,11 +4,11 @@ import type { Block, BlockIndex } from '../world/blocks';
 import { C } from '../world/palette';
 
 /**
- * Lit windows after dark: a warm pane over the outside face of a good half of the town's windows, faded in by how
+ * Lit windows after dark: a warm pane over the outside face of most of the town's windows (the academy's too), faded in by how
  * dark it is, so the home streets read as lived in at night and not as rows of dark boxes. One instanced mesh; from
  * indoors nothing changes (the panes face out).
  */
-export interface WindowGlow { mesh: THREE.InstancedMesh; /** How many windows light up. */ count: number; /** Call each frame with the darkness (0 day .. 1 night) the view is drawn in. */ set(dark: number): void }
+export interface WindowGlow { mesh: THREE.InstancedMesh; /** How many windows light up. */ count: number; /** Call each frame with how far the lights are on (0 off .. 1 on, sim/daylight.ts lightsOn) where the view is. */ set(on: number): void }
 
 /** Which side of a pane is outdoors: the one with no roof over a point a metre from the glass. 0 if both or neither are roofed. */
 export function outwardSide(b: Block, index: BlockIndex): { nx: number; nz: number } | null {
@@ -22,7 +22,7 @@ export function outwardSide(b: Block, index: BlockIndex): { nx: number; nz: numb
 /** True for a block that is a window's glass: a thin upright sheet of window glass of some size. */
 export const isPane = (b: Block): boolean => b.color === C.glass && !b.glow && Math.min(b.w, b.d) <= 0.14 && Math.max(b.w, b.d) >= 0.5 && Math.max(b.w, b.d) <= 4.2 && b.h >= 0.5 && b.h <= 2.6 && (b.shape ?? 'box') === 'box';
 
-export function buildWindowGlow(blocks: readonly Block[], index: BlockIndex, share = 0.6): WindowGlow {
+export function buildWindowGlow(blocks: readonly Block[], index: BlockIndex, share = 0.85): WindowGlow {
   const panes: { b: Block; nx: number; nz: number; tone: number }[] = [];
   for (const b of blocks) {
     if (!isPane(b) || Math.abs(b.x) > 400 || Math.abs(b.z) > 400) continue;
@@ -59,5 +59,5 @@ export function buildWindowGlow(blocks: readonly Block[], index: BlockIndex, sha
   mesh.renderOrder = 1;
   mesh.name = 'window-glow';
   mesh.visible = false;
-  return { mesh, count: panes.length, set(dark) { const amt = Math.max(0, Math.min(1, (dark - 0.35) / 0.35)); mesh.visible = amt > 0.01 && panes.length > 0; mat.uniforms.uAmt!.value = amt * 0.92; } };
+  return { mesh, count: panes.length, set(on) { const amt = Math.max(0, Math.min(1, on)); mesh.visible = amt > 0.01 && panes.length > 0; mat.uniforms.uAmt!.value = amt * 0.92; } };
 }

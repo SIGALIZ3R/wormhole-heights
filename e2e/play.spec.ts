@@ -260,6 +260,138 @@ test('a creature that is shot dead explodes', async ({ page }) => {
   expect((await peek(page)).npcs).toBeLessThan(before.npcs);
 });
 
+test('V looks through the hero\'s own eyes, shoots where the crosshair is, and V goes back', async ({ page }) => {
+  await boot(page);
+  await toField(page, 0.1);
+  type Cam = { eye: number[]; reach: number; view: string };
+  const cam = (): Promise<Cam> => page.evaluate(() => (__wh as unknown as { cams: Cam[] }).cams[0]!);
+  expect((await cam()).view).toBe('chase');
+  await page.keyboard.press('KeyV', { delay: 60 });
+  await expect.poll(async () => (await cam()).view).toBe('first');
+  const me = (await peek(page)).players[0]!, c = await cam();
+  // At the eyes: inside the hero's own footprint, about head high.
+  expect(Math.hypot(c.eye[0]! - me.x, c.eye[2]! - me.z)).toBeLessThan(0.1);
+  expect(c.eye[1]! - me.y).toBeGreaterThan(1.2);
+  expect(c.eye[1]! - me.y).toBeLessThan(2.4);
+  expect(c.reach).toBe(0);
+  // Aiming and firing work as over the shoulder.
+  await page.evaluate(([x, z]) => { __wh.spawn('human', x!, z! + 7); __wh.give('laser'); }, [FIELD.x, FIELD.z]);
+  const before = await peek(page);
+  await expect.poll(async () => page.evaluate(() => {
+    const w = __wh, n = w.nearest(0, 'human');
+    if (n && n.dist < 12) { w.aimAt(n.x, n.y, n.z); w.fire(); }
+    return w.blasts;
+  }), { timeout: 15_000, intervals: [250] }).toBeGreaterThan(before.blasts);
+  await page.keyboard.press('KeyV', { delay: 60 });
+  await expect.poll(async () => (await cam()).view).toBe('chase');
+  await expect.poll(async () => (await cam()).reach).toBeGreaterThan(2);
+});
+
+test('drive a car into somebody: thrown limp, lands, lies there, gets up unhurt', async ({ page }) => {
+  await boot(page);
+  type Rag = { kind: string; x: number; y: number; z: number; rest: boolean; health: number };
+  const rags = (): Promise<Rag[]> => page.evaluate(() => (__wh as unknown as { ragdolls: Rag[] }).ragdolls);
+  // A parked car on a street near home with open road in front of its nose (as in 'steal a parked car').
+  const pc = await page.evaluate(() => {
+    const w = __wh as unknown as Streets;
+    return w.parkedCars
+      .filter((c) => w.road(c.x, c.z) && [9, 13, 16, 20].every((d) => w.solidAt(c.x + Math.sin(c.yaw) * d, c.y, c.z + Math.cos(c.yaw) * d, 1.2, 1.5) === 0))
+      .sort((a, b) => Math.hypot(a.x, a.z - 30) - Math.hypot(b.x, b.z - 30))[0]!;
+  });
+  expect(pc, 'a parked car with open road ahead').toBeTruthy();
+  const sx = pc.x + Math.cos(pc.yaw) * 1.6, sz = pc.z - Math.sin(pc.yaw) * 1.6;
+  await warp(page, 0, sx, pc.y + 0.3, sz);
+  await warp(page, 1, sx + Math.cos(pc.yaw) * 1.2, pc.y + 0.3, sz - Math.sin(pc.yaw) * 1.2);
+  await look(page, pc.yaw, 0.25);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await peek(page)).players[0]!.riding).toBe(pc.kind);
+  // Somebody standing in the road 14 m ahead: followed by their own id from here on.
+  type One = { kind: string; health: number; dead: boolean; rag: 'flying' | 'lying' | null };
+  const id = await page.evaluate(([x, z, yaw]) => (__wh as unknown as { spawn(k: string, x: number, z: number): number }).spawn('human', x! + Math.sin(yaw!) * 14, z! + Math.cos(yaw!) * 14), [pc.x, pc.z, pc.yaw]);
+  const one = (): Promise<One> => page.evaluate((i) => (__wh as unknown as { npc(i: number): One }).npc(i), id);
+  const start = await one();
+  expect(start.kind).toBe('human');
+  expect(start.rag).toBeNull();
+  await page.keyboard.down('KeyW');
+  await expect.poll(async () => (await one()).rag, { timeout: 15_000, message: 'run over, they go limp' }).not.toBeNull();
+  await page.keyboard.up('KeyW');
+  expect((await rags()).length).toBeGreaterThan(0);
+  await expect.poll(async () => (await one()).rag, { timeout: 10_000, message: 'comes to rest lying down' }).toBe('lying');
+  await expect.poll(async () => (await one()).rag, { timeout: 15_000, message: 'gets up again' }).toBeNull();
+  const up = await one();
+  expect(up.dead).toBe(false);
+  expect(up.health, 'unhurt').toBe(start.health);
+});
+
+test('at night the street lamps, porches, shop fronts, windows and car lights are on; by day they are off', async ({ page }) => {
+  await boot(page);
+  type Lights = { on: number; lamps: number; fronts: number; windows: number; cars: number; glowing: boolean };
+  const lights = (): Promise<Lights> => page.evaluate(() => (__wh as unknown as { lights: Lights }).lights);
+  // On Main Street downtown, where the traffic runs.
+  await warp(page, 0, -60, 0.3, 60);
+  await warp(page, 1, -58.5, 0.3, 59);
+  await page.evaluate(() => { (__wh as unknown as { time: number }).time = 0; });
+  await expect.poll(async () => (await lights()).glowing, { message: 'midnight: the lamps glow' }).toBe(true);
+  const night = await lights();
+  expect(night.on).toBe(1);
+  expect(night.lamps).toBeGreaterThan(200);
+  expect(night.fronts).toBeGreaterThan(80);
+  expect(night.windows).toBeGreaterThan(100);
+  await expect.poll(async () => (await lights()).cars, { timeout: 15_000, message: 'a traffic car has its lights on' }).toBeGreaterThan(0);
+  await page.evaluate(() => { (__wh as unknown as { time: number }).time = 0.5; });
+  await expect.poll(async () => (await lights()).glowing, { message: 'noon: the lamps are off' }).toBe(false);
+  const day = await lights();
+  expect(day.on).toBe(0);
+  expect(day.cars).toBe(0);
+});
+
+test('drive a car through a bin or a cone: it is knocked flying and the car keeps going', async ({ page }) => {
+  await boot(page);
+  type Prop = { tag: string; kind: string; x: number; y: number; z: number };
+  type Props = { standing: number; knocked: number; list: Prop[] };
+  const props = (): Promise<Props> => page.evaluate(() => (__wh as unknown as { props: Props }).props);
+  // Take a parked car (as in 'steal a parked car').
+  const pc = await page.evaluate(() => {
+    const w = __wh as unknown as Streets;
+    return w.parkedCars.filter((c) => w.road(c.x, c.z)).sort((a, b) => Math.hypot(a.x, a.z - 30) - Math.hypot(b.x, b.z - 30))[0]!;
+  });
+  await warp(page, 0, pc.x + Math.cos(pc.yaw) * 1.6, pc.y + 0.3, pc.z - Math.sin(pc.yaw) * 1.6);
+  await look(page, pc.yaw, 0.25);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await peek(page)).players[0]!.riding).toBe(pc.kind);
+  // A bin or a cone with a clear run-up of 14 m and open ground past it.
+  const run = await page.evaluate(() => {
+    const w = __wh as unknown as { props: Props; solidAt(x: number, y: number, z: number, r: number, h: number): number };
+    for (const p of w.props.list.filter((q) => q.kind === 'bin' || q.kind === 'cone' || q.kind === 'wheelie')) for (let k = 0; k < 8; k++) {
+      const yaw = (k * Math.PI) / 4, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      let clear = true;
+      for (const d of [-16, -14, -12, -10, -8, -6, -4, -2.4, 2.4, 4, 6, 8, 10, 12, 14, 16, 18, 20]) if (w.solidAt(p.x + fx * d, p.y, p.z + fz * d, 1.3, 1.5) > 0) { clear = false; break; }
+      if (clear) return { tag: p.tag, px: p.x, pz: p.z, x: p.x - fx * 14, z: p.z - fz * 14, yaw };
+    }
+    return null;
+  });
+  expect(run, 'a prop with a clear run-up').toBeTruthy();
+  const before = await props();
+  await page.evaluate(([x, z, yaw]) => (__wh as unknown as { warpRide(i: number, x: number, z: number, yaw: number): void }).warpRide(0, x!, z!, yaw!), [run!.x, run!.z, run!.yaw]);
+  await look(page, run!.yaw, 0.25);
+  await page.waitForTimeout(300);
+  await page.keyboard.down('KeyW');
+  await expect.poll(async () => (await props()).list.some((p) => p.tag === run!.tag), { timeout: 15_000, message: 'knocked flying' }).toBe(false);
+  const after = await props();
+  expect(after.knocked).toBeGreaterThan(before.knocked);
+  expect(after.standing).toBeLessThan(before.standing);
+  // It drives on through where the prop stood, at speed and unhurt.
+  const fx = Math.sin(run!.yaw), fz = Math.cos(run!.yaw);
+  const past = async (): Promise<number> => { const c = await page.evaluate(() => (__wh as unknown as Streets).rides.find((r) => r.riders > 0)!); return (c.x - run!.px) * fx + (c.z - run!.pz) * fz; };
+  await expect.poll(past, { timeout: 5_000, message: 'the car keeps going past the spot' }).toBeGreaterThan(4);
+  const car = await page.evaluate(() => (__wh as unknown as Streets).rides.find((r) => r.riders > 0)!);
+  await page.keyboard.up('KeyW');
+  expect(Math.abs(car.speed), 'still moving').toBeGreaterThan(3);
+  expect(car.health, 'and takes no damage from it').toBe(100);
+});
+
 test('walk in through the front door of a home and of the pizza place', async ({ page }) => {
   await boot(page);
   const spots = await page.evaluate(() => {

@@ -18,7 +18,7 @@ Play: https://sigaliz3r.github.io/wormhole-heights/
 - Zap rogue robots and space slugs with a laser, goo launcher, freeze ray and shrink ray.
 - Work through twelve missions for new gear, outfits and saucer paint. Progress is saved in the browser.
 
-Controls are listed in the pause menu (P). E gets on or into things and works the lift; on a broom or the saucer hold Space to climb and C to sink.
+Controls are listed in the pause menu (P). E gets on or into things and works the lift; V switches between the over-the-shoulder and first-person view (player two: 6, gamepad: D-pad right); on a broom or the saucer hold Space to climb and C to sink.
 
 At full quality the game draws sun shadows, contact shading and ink outlines; without a graphics card (or with `?lite` in the address) it drops them and draws at half size.
 

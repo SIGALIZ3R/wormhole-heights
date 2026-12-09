@@ -42,6 +42,21 @@ const softT = { shape: 'round', detail: true, ghost: true } as const;
 const BRIGHT = [C.red, C.blue, C.yellow, C.teal, C.tangerine, C.violet, C.pink, C.lime] as const;
 
 /** Marks every block of a prefab as small clutter, drawn only close up. */
+let propN = 0;
+/** Where streetLife() starts numbering its props (whatever else is built before it numbers from 0). */
+const LIFE_PROPS = 100000;
+/** What a ride can knock flying: light kerb furniture, tagged as one prop per piece (game.ts runDown). */
+export const PROP_KINDS = ['bin', 'recycling', 'wheelie', 'newsbox', 'meter', 'sign', 'cone', 'barrier', 'trolley'] as const;
+export type PropKind = (typeof PROP_KINDS)[number];
+/** Marks every block of one piece of light kerb furniture `prop:<kind>:<n>`, so a ride going fast enough can take it all away at once. */
+/** Starts the prop count again: buildWorld calls it first, so the same props carry the same tags every time the town is built. */
+export function resetProps(): void { propN = 0; }
+export function loose(kind: PropKind, blocks: Block[]): Block[] {
+  const tag = `prop:${kind}:${propN++}`;
+  for (const b of blocks) b.tag = tag;
+  return blocks;
+}
+
 export function small(blocks: Block[]): Block[] {
   for (const b of blocks) b.detail = true;
   return blocks;
@@ -54,21 +69,21 @@ export function small(blocks: Block[]): Block[] {
 
 /** A litter bin: a hooded drum (kind 0), a wire basket with something poking out (1), or a slatted park bin with a lid (2). */
 export function bin(kind = 0, color: number = C.roofTeal): Block[] {
-  if (kind === 1) return [P(0, 0, 0, 0.5, 0.74, 0.5, C.metalDark, cyl), P(0, 0.74, 0, 0.56, 0.05, 0.56, C.metal, cylT), P(0.06, 0.74, -0.04, 0.26, 0.16, 0.22, C.trim, ball), P(-0.1, 0.74, 0.08, 0.16, 0.12, 0.16, C.tangerine, ball)];
-  if (kind === 2) return [P(0, 0, 0, 0.56, 0.86, 0.56, C.wood, D), P(0, 0.86, 0, 0.5, 0.2, 0.5, C.black, T), P(0, 1.06, 0, 0.7, 0.1, 0.7, color, softT), P(0, 0.3, 0.285, 0.36, 0.3, 0.02, color, T)];
-  return [P(0, 0, 0, 0.52, 0.8, 0.52, color, cyl), P(0, 0.8, 0, 0.58, 0.08, 0.58, C.metalDark, cylT), P(0, 0.88, 0, 0.5, 0.26, 0.5, color, { shape: 'dome', ...T }), P(0, 0.5, 0.262, 0.3, 0.13, 0.02, C.black, T), P(0, 0.2, 0.262, 0.2, 0.2, 0.02, C.trim, ball)];
+  if (kind === 1) return loose('bin', [P(0, 0, 0, 0.5, 0.74, 0.5, C.metalDark, cyl), P(0, 0.74, 0, 0.56, 0.05, 0.56, C.metal, cylT), P(0.06, 0.74, -0.04, 0.26, 0.16, 0.22, C.trim, ball), P(-0.1, 0.74, 0.08, 0.16, 0.12, 0.16, C.tangerine, ball)]);
+  if (kind === 2) return loose('bin', [P(0, 0, 0, 0.56, 0.86, 0.56, C.wood, D), P(0, 0.86, 0, 0.5, 0.2, 0.5, C.black, T), P(0, 1.06, 0, 0.7, 0.1, 0.7, color, softT), P(0, 0.3, 0.285, 0.36, 0.3, 0.02, color, T)]);
+  return loose('bin', [P(0, 0, 0, 0.52, 0.8, 0.52, color, cyl), P(0, 0.8, 0, 0.58, 0.08, 0.58, C.metalDark, cylT), P(0, 0.88, 0, 0.5, 0.26, 0.5, color, { shape: 'dome', ...T }), P(0, 0.5, 0.262, 0.3, 0.13, 0.02, C.black, T), P(0, 0.2, 0.262, 0.2, 0.2, 0.02, C.trim, ball)]);
 }
 
 /** Three sorting bins in a row. Nobody sorts. */
 export function recycling(): Block[] {
   const o: Block[] = [];
   [C.blue, C.hedge, C.yellow].forEach((c, i) => o.push(P((i - 1) * 0.58, 0, 0, 0.52, 0.86, 0.52, c, soft), P((i - 1) * 0.58, 0.86, 0, 0.56, 0.07, 0.56, C.metalDark, softT), P((i - 1) * 0.58, 0.58, 0.262, 0.28, 0.1, 0.02, C.black, T)));
-  return o;
+  return loose('recycling', o);
 }
 
 /** A wheelie bin, put out for collection. */
 export function wheelie(color: number = C.hedge): Block[] {
-  return [P(0, 0.06, 0, 0.56, 0.9, 0.62, color, soft), P(0, 0.96, 0.02, 0.6, 0.08, 0.68, color, softT), P(0, 0.9, -0.34, 0.5, 0.05, 0.08, C.black, T), P(-0.24, 0, -0.26, 0.06, 0.2, 0.2, C.tyre, ball), P(0.24, 0, -0.26, 0.06, 0.2, 0.2, C.tyre, ball)];
+  return loose('wheelie', [P(0, 0.06, 0, 0.56, 0.9, 0.62, color, soft), P(0, 0.96, 0.02, 0.6, 0.08, 0.68, color, softT), P(0, 0.9, -0.34, 0.5, 0.05, 0.08, C.black, T), P(-0.24, 0, -0.26, 0.06, 0.2, 0.2, C.tyre, ball), P(0.24, 0, -0.26, 0.06, 0.2, 0.2, C.tyre, ball)]);
 }
 
 /** A post box on a plinth. */
@@ -78,12 +93,12 @@ export function postBox(color: number = C.blue): Block[] {
 
 /** A newspaper box. The headline has not changed in years. */
 export function newsBox(color: number = C.yellow): Block[] {
-  return [P(0, 0, 0, 0.14, 0.5, 0.14, C.metalDark, D), P(0, 0, 0, 0.34, 0.05, 0.3, C.metalDark, T), P(0, 0.45, 0, 0.5, 0.62, 0.42, color, soft), P(0, 0.6, 0.212, 0.36, 0.34, 0.02, C.trim, T), P(0, 0.82, 0.222, 0.28, 0.07, 0.01, C.black, T), P(0, 0.66, 0.222, 0.3, 0.1, 0.01, C.metal, T), P(0.19, 0.5, 0.212, 0.06, 0.1, 0.02, C.metal, T)];
+  return loose('newsbox', [P(0, 0, 0, 0.14, 0.5, 0.14, C.metalDark, D), P(0, 0, 0, 0.34, 0.05, 0.3, C.metalDark, T), P(0, 0.45, 0, 0.5, 0.62, 0.42, color, soft), P(0, 0.6, 0.212, 0.36, 0.34, 0.02, C.trim, T), P(0, 0.82, 0.222, 0.28, 0.07, 0.01, C.black, T), P(0, 0.66, 0.222, 0.3, 0.1, 0.01, C.metal, T), P(0.19, 0.5, 0.212, 0.06, 0.1, 0.02, C.metal, T)]);
 }
 
 /** A parking meter. */
 export function meter(): Block[] {
-  return [P(0, 0, 0, 0.08, 1.05, 0.08, C.metalDark, cyl), P(0, 1.05, 0, 0.2, 0.3, 0.14, C.metal, softT), P(0, 1.18, 0.072, 0.12, 0.08, 0.01, C.lime, L)];
+  return loose('meter', [P(0, 0, 0, 0.08, 1.05, 0.08, C.metalDark, cyl), P(0, 1.05, 0, 0.2, 0.3, 0.14, C.metal, softT), P(0, 1.18, 0.072, 0.12, 0.08, 0.01, C.lime, L)]);
 }
 
 /** A fire hydrant. */
@@ -160,7 +175,7 @@ export function roadSign(kind = 0): Block[] {
   else if (kind === 2) { face(2.15, 0.66, C.red, true); for (const s of [-1, 1]) o.push(P(s * 0.03, 2.25, 0, 0.01, 0.46, 0.46, C.trim, ball), P(s * 0.035, 2.43, 0, 0.01, 0.1, 0.44, C.red, T)); }
   else if (kind === 3) { face(2.15, 0.66, C.red, true); for (const s of [-1, 1]) o.push(P(s * 0.03, 2.23, 0, 0.01, 0.5, 0.5, C.trim, ball), P(s * 0.035, 2.36, -0.07, 0.01, 0.24, 0.1, C.black, T), P(s * 0.035, 2.36, 0.08, 0.01, 0.24, 0.14, C.black, T)); }
   else { face(2.25, 0.56, C.tangerine, true); for (const s of [-1, 1]) o.push(P(s * 0.03, 2.4, 0, 0.01, 0.2, 0.36, C.trim, softT), P(s * 0.03, 1.5, 0, 0.02, 0.6, 0.4, C.trim, T), P(s * 0.035, 1.9, 0, 0.01, 0.12, 0.3, C.tangerine, T)); }
-  return o;
+  return loose('sign', o);
 }
 
 /** A stop sign with the two street names on top, facing +z. */
@@ -189,14 +204,14 @@ export function trafficLight(go: boolean): Block[] {
 
 /** A traffic cone. Its body is one block, so a bulked-up player can send it flying. */
 export function cone(): Block[] {
-  return [P(0, 0, 0, 0.34, 0.56, 0.34, C.tangerine, { shape: 'cone', detail: true, breakable: true }), P(0, 0, 0, 0.42, 0.04, 0.42, C.tangerine, T)];
+  return loose('cone', [P(0, 0, 0, 0.34, 0.56, 0.34, C.tangerine, { shape: 'cone', detail: true, breakable: true }), P(0, 0, 0, 0.42, 0.04, 0.42, C.tangerine, T)]);
 }
 
 /** A striped barrier on two feet, along x. */
 export function barrier(len = 2): Block[] {
   const o: Block[] = [P(0, 0.62, 0, len, 0.28, 0.06, C.trim, D), P(-len / 2 + 0.2, 0, 0, 0.08, 0.95, 0.4, C.metalDark, D), P(len / 2 - 0.2, 0, 0, 0.08, 0.95, 0.4, C.metalDark, D), P(len / 2 - 0.2, 0.95, 0, 0.16, 0.16, 0.16, C.tangerine, { shape: 'sphere', ...L })];
   for (let x = -len / 2 + 0.25; x < len / 2 - 0.1; x += 0.5) o.push(P(x, 0.62, 0, 0.24, 0.28, 0.07, C.red, T));
-  return o;
+  return loose('barrier', o);
 }
 
 /** A pile of raked leaves, perhaps with the rake left in it. Low enough to wade through. */
@@ -376,8 +391,8 @@ export function newsStand(r: Rng): Block[] {
 
 /** A supermarket trolley a long way from its supermarket. `tipped` lays it on its side. */
 export function trolley(tipped = false): Block[] {
-  if (tipped) return [P(0, 0, 0, 0.9, 0.5, 0.56, C.metal, soft), P(0, 0.06, 0, 0.8, 0.38, 0.44, C.metalDark, T), P(-0.5, 0.2, 0, 0.1, 0.06, 0.5, C.red, T), P(0.3, 0.44, -0.3, 0.1, 0.1, 0.04, C.tyre, ball), P(-0.3, 0.44, -0.3, 0.1, 0.1, 0.04, C.tyre, ball)];
-  return [P(0, 0.3, 0, 0.9, 0.5, 0.56, C.metal, soft), P(0, 0.72, 0, 0.8, 0.09, 0.46, C.metalDark, T), P(-0.5, 0.9, 0, 0.06, 0.05, 0.56, C.red, T), P(0, 0.12, 0, 0.8, 0.04, 0.4, C.metalDark, T), P(0.36, 0, -0.2, 0.12, 0.12, 0.05, C.tyre, ball), P(0.36, 0, 0.2, 0.12, 0.12, 0.05, C.tyre, ball), P(-0.36, 0, -0.2, 0.12, 0.12, 0.05, C.tyre, ball), P(-0.36, 0, 0.2, 0.12, 0.12, 0.05, C.tyre, ball)];
+  if (tipped) return loose('trolley', [P(0, 0, 0, 0.9, 0.5, 0.56, C.metal, soft), P(0, 0.06, 0, 0.8, 0.38, 0.44, C.metalDark, T), P(-0.5, 0.2, 0, 0.1, 0.06, 0.5, C.red, T), P(0.3, 0.44, -0.3, 0.1, 0.1, 0.04, C.tyre, ball), P(-0.3, 0.44, -0.3, 0.1, 0.1, 0.04, C.tyre, ball)]);
+  return loose('trolley', [P(0, 0.3, 0, 0.9, 0.5, 0.56, C.metal, soft), P(0, 0.72, 0, 0.8, 0.09, 0.46, C.metalDark, T), P(-0.5, 0.9, 0, 0.06, 0.05, 0.56, C.red, T), P(0, 0.12, 0, 0.8, 0.04, 0.4, C.metalDark, T), P(0.36, 0, -0.2, 0.12, 0.12, 0.05, C.tyre, ball), P(0.36, 0, 0.2, 0.12, 0.12, 0.05, C.tyre, ball), P(-0.36, 0, -0.2, 0.12, 0.12, 0.05, C.tyre, ball), P(-0.36, 0, 0.2, 0.12, 0.12, 0.05, C.tyre, ball)]);
 }
 
 /** A moped on its stand, along x. */
@@ -496,6 +511,7 @@ function tarped(): Block[] {
  * `standing` is everything built so far: nothing is stood in it, across a block tagged 'drive', or in the water.
  */
 export function streetLife(rng: Rng, standing: Block[] = [], doors: readonly { x: number; z: number; yaw: number }[] = []): StreetLife {
+  propN = LIFE_PROPS; // its own run of numbers, so the street comes out the same every time it is laid out
   const out: Block[] = [], seats: Spot[] = [], stalls: Spot[] = [];
   const taken = new Footprints(), roads = new Footprints(), drives: Block[] = [];
   // The way to every front door stays open: two metres wide from the wall to 2.4 m out past the spot people arrive at
@@ -696,14 +712,22 @@ export function streetLife(rng: Rng, standing: Block[] = [], doors: readonly { x
     if (taken.free(px - 0.2, px + 0.2, pz - 0.2, pz + 0.2) && roads.free(px - 0.2, px + 0.2, pz - 0.2, pz + 0.2) && groundHeight(px, pz) > -0.05) out.push(...small(at(pigeon(0, 0, 0, rng.int(0, 3) as Q, rng.pick([C.metal, C.wallGrey, C.metalDark, C.trim])), px, pz)));
   }
 
-  // --- Street lamps: every 34 m, on alternate sides, an arm over the road ------------------------------------
+  // --- Street lamps: every 24 m on alternate sides, an arm over the road; on the main roads (Hollow Lane, Main Street,
+  // Scrap Row, Market Street) on both sides, staggered, so a street reads as lit all the way along at night.
+  const MAIN = new Set([0, 1, 5, 7]);
+  /** Gateways off a pavement that are not driveways, kept clear of lamp posts: the junkyard gate on Scrap Row. */
+  const gateway = (s: Street, sd: number, u: number): boolean => s.axis === 'x' && s.at === 120 && sd > 0 && u > 143 && u < 157;
+  const lampAt = (s: Street, t: number, sd: number): void => {
+    for (let k = 0; k < 8; k++) {
+      const u = t + k * 1.7, [x, z] = W(s, u, sd * FURNITURE);
+      if (!gateway(s, sd, u) && fromJunction(s, u) >= 5.5 && paved(s, sd, u - 0.3, u + 0.3) && !driveway(s, sd, u - 0.5, u + 0.5) && fixed(lamp(x, z, s.axis === 'x' ? 0 : -sd, s.axis === 'x' ? -sd : 0))) break;
+    }
+  };
   STREETS.forEach((s, i) => {
-    for (let t = s.a + 11, n = i; t < s.b - 8; t += 34, n++) {
+    for (let t = s.a + 11, n = i; t < s.b - 8; t += 24, n++) {
       const sd = n % 2 ? 1 : -1;
-      for (let k = 0; k < 8; k++) {
-        const u = t + k * 1.7, [x, z] = W(s, u, sd * FURNITURE);
-        if (fromJunction(s, u) >= 5.5 && paved(s, sd, u - 0.3, u + 0.3) && !driveway(s, sd, u - 0.5, u + 0.5) && fixed(lamp(x, z, s.axis === 'x' ? 0 : -sd, s.axis === 'x' ? -sd : 0))) break;
-      }
+      lampAt(s, t, sd);
+      if (MAIN.has(i) && t + 12 < s.b - 8) lampAt(s, t + 12, -sd);
     }
   });
 
@@ -810,6 +834,7 @@ export function streetLife(rng: Rng, standing: Block[] = [], doors: readonly { x
 
 /** One of everything along 76 m of street around the origin, cars of every kind at the kerb: for the preview page. */
 export function previewStreet(): Block[] {
+  propN = 0;
   const r = new Rng(7), o: Block[] = road('x', 0, -38, 38);
   let x = -36;
   const k = (blocks: Block[], len: number, q: Q = 0): void => { o.push(...at(blocks, x + len / 2, FURNITURE, q, PAVE)); x += len + 0.8; };

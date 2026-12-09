@@ -34,6 +34,8 @@ export class ChaseCam {
   readonly eye = new THREE.Vector3();
   /** How far behind the pivot the camera ended up after dodging walls. Small means squeezed in: time to hide the character. */
   reach = 5.6;
+  /** Seen through the hero's own eyes instead of over the shoulder (the V key). Whoever draws the view hides that hero. */
+  firstPerson = false;
 
   private current = 5.6;
   private side = 0;
@@ -65,6 +67,19 @@ export class ChaseCam {
   /** Forget where the camera was: the next update starts from its target (after a teleport, or a new character). */
   snap(): void {
     this.fresh = true;
+  }
+
+  /**
+   * Places the camera at a hero's eyes (x, y, z), for the first-person view. The pivot is the eye itself, so a shot
+   * aimed from the pivot goes where the crosshair points; `reach` is 0. Shake and roll work as over the shoulder.
+   */
+  updateEye(x: number, y: number, z: number, dt: number): void {
+    this.eye.set(x, y, z);
+    this.pivot.set(x, y, z);
+    this.reach = 0;
+    // Back to over the shoulder, the camera starts again from its target instead of swinging out from the eyes.
+    this.fresh = true;
+    this.place(x, y, z, dt);
   }
 
   /**
@@ -135,7 +150,11 @@ export class ChaseCam {
     // The pivot as the screen sees it: straight ahead of the lens.
     this.pivot.set(ex - bx * this.current, ey - by * this.current, ez - bz * this.current);
 
-    // 5. Shake: a little wander and roll, fading out.
+    this.place(ex, ey, ez, dt);
+  }
+
+  /** Puts the lens at (ex, ey, ez) facing the way of yaw and pitch, with a little wander and roll while shaking. */
+  private place(ex: number, ey: number, ez: number, dt: number): void {
     this.clock += dt;
     let roll = this.roll;
     if (this.shake > 0.003) {

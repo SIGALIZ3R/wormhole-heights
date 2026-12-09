@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import type { Body } from '../../src/sim/collide';
-import { NPC_SPEC, STAGGER, createNpc, haltNpc, hurtNpc, separate, steerNpc, stepNpc, type Npc } from '../../src/sim/npc';
+import { BUMP_COOLDOWN, BUMP_DAMAGE, NPC_SPEC, RAG_LIE, RUN_OVER, STAGGER, createNpc, haltNpc, hurtNpc, runOver, separate, steerNpc, stepNpc, type Npc } from '../../src/sim/npc';
 import { BlockIndex, box } from '../../src/world/blocks';
 
 const DT = 1 / 60, flat = (): number => 0;
@@ -200,5 +200,96 @@ describe('friendly creatures', () => {
       separate(b, [n], wall);
       expect(b.x).toBe(0.5);
     });
+  });
+});
+
+describe('run over by a ride', () => {
+  it('a person hit fast is thrown ahead, tumbles, lands, lies still a while and gets up unhurt', () => {
+    const n = createNpc('human', 0, 0, 0, 0);
+    run(n, 0.5); // standing on the ground
+    expect(runOver(n, 0, 1, 20)).toBe('thrown');
+    expect(n.rag).not.toBeNull();
+    expect(n.pose).toBe('limp');
+    expect(n.body.vz).toBeGreaterThan(12); // along the way the ride was going
+    let top = 0, spun = 0;
+    for (let i = 0; i < 0.5 / DT; i++) { stepNpc(n, DT, empty, flat, new Rng(1), []); top = Math.max(top, n.body.y); spun = Math.max(spun, Math.abs(n.rag!.angle)); }
+    expect(top).toBeGreaterThan(2);
+    expect(spun).toBeGreaterThan(1);
+    // Comes to rest flat, then lies there.
+    for (let i = 0; i < 6 / DT && !n.rag?.rest; i++) stepNpc(n, DT, empty, flat, new Rng(1), []);
+    expect(n.rag?.rest).toBe(true);
+    expect(Math.abs(n.rag!.angle)).toBeCloseTo(Math.PI / 2, 5);
+    expect(n.body.y).toBe(0);
+    expect(n.body.z).toBeGreaterThan(8);
+    const z = n.body.z;
+    run(n, RAG_LIE - 0.3);
+    expect(n.rag).not.toBeNull();
+    expect(n.body.z).toBe(z);
+    run(n, 0.5);
+    expect(n.rag).toBeNull();
+    expect(n.pose).not.toBe('limp');
+    expect(n.health).toBe(NPC_SPEC.human.health);
+    expect(n.dead).toBe(false);
+  });
+
+  it('while limp it does not attack, steer or get pushed aside', () => {
+    const robot = createNpc('robot', 0, 0, 0, 0);
+    expect(runOver(robot, 1, 0, 8)).toBe('thrown');
+    expect(run(robot, 0.6, [{ x: robot.body.x + 0.5, y: 0, z: 0 }]).hits).toBe(0);
+    const m = createNpc('human', 0, 0, 0, 0);
+    m.busy = true; steerNpc(m, 0, -30);
+    runOver(m, 1, 0, 10);
+    run(m, 0.3);
+    expect(m.body.x).toBeGreaterThan(2); // carried by the throw, not walking to its goal
+    const hero: Body = { x: m.body.x + 0.2, y: m.body.y, z: m.body.z, vx: 0, vy: 0, vz: 0, r: 0.4, h: 1.8, grounded: true };
+    expect(separate(hero, [m], empty)).toBe(false);
+  });
+
+  it('a hostile one takes damage that grows with speed, and a fast enough hit finishes it', () => {
+    const a = createNpc('robot', 0, 0, 0, 0), b = createNpc('robot', 0, 0, 0, 0), c = createNpc('robot', 0, 0, 0, 0);
+    expect(runOver(a, 0, 1, 8)).toBe('thrown');
+    expect(runOver(b, 0, 1, 14)).toBe('thrown');
+    expect(a.health).toBeLessThan(NPC_SPEC.robot.health);
+    expect(b.health).toBeLessThan(a.health);
+    expect(runOver(c, 0, 1, 25)).toBe('dead');
+    expect(c.dead).toBe(true);
+    expect(c.rag).toBeNull();
+  });
+
+  it('below the threshold it is the old shove, with no ragdoll', () => {
+    const n = createNpc('human', 0, 0, 0, 0);
+    expect(runOver(n, 0, 1, RUN_OVER - 1)).toBe('shove');
+    expect(n.rag).toBeNull();
+    expect(n.stagger).toBe(STAGGER);
+    expect(n.body.vz).toBeGreaterThan(3);
+    expect(n.body.vz).toBeLessThan(RUN_OVER);
+  });
+
+  it('a slow bump is one shove however long the ride stays against them: friendly ones unhurt, hostile ones a little hurt once', () => {
+    const human = createNpc('human', 0, 0, 0, 0), robot = createNpc('robot', 0, 0, 0, 0), slug = createNpc('slug', 0, 0, 0, 0);
+    for (const n of [human, robot, slug]) {
+      // A car at 5.3 m/s up against them for 24 steps (0.4 s), as QA measured.
+      const outs = [];
+      for (let i = 0; i < 24; i++) { outs.push(runOver(n, 0, 1, 5.3)); stepNpc(n, DT, empty, flat, new Rng(1), []); }
+      expect(outs.filter((o) => o === 'shove').length, n.kind).toBe(1);
+      expect(outs.filter((o) => o === 'none').length, n.kind).toBe(23);
+      expect(n.dead).toBe(false);
+      expect(n.rag).toBeNull();
+    }
+    expect(human.health).toBe(NPC_SPEC.human.health);
+    expect(robot.health).toBe(NPC_SPEC.robot.health - BUMP_DAMAGE);
+    expect(slug.health).toBe(NPC_SPEC.slug.health - BUMP_DAMAGE);
+    // After the cooldown the next bump counts again.
+    run(human, BUMP_COOLDOWN);
+    expect(runOver(human, 0, 1, 5.3)).toBe('shove');
+  });
+
+  it('somebody held in place (sitting, on a flight path) only flinches', () => {
+    const n = createNpc('wizard', 0, 0, 0, 0);
+    n.driven = true; n.pose = 'sit';
+    expect(runOver(n, 0, 1, 20)).toBe('held');
+    expect(n.rag).toBeNull();
+    expect(n.stagger).toBeGreaterThan(0);
+    expect(n.body.vz).toBe(0);
   });
 });

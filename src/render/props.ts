@@ -1845,6 +1845,13 @@ function biped(p: Puppet, pose: NpcPose, phase: number, t: number, k: number, jo
     spX = 0.75; hdX = 0.3; spZ = Math.sin(t * 37) * 0.012;
     for (const i of [0, 1]) { arm[i] = -2.6; elb[i] = -2.1 + Math.sin(t * 31 + i) * 0.04; armZ[i] = -0.3; }
     skirt = -1.0; skirtLen = 0.7;
+  } else if (pose === 'limp') {
+    // Run over (sim/npc.ts Ragdoll; game.ts tumbles the whole body): arms and legs flung out and flopping, head loose.
+    leg[0] = 0.35 + Math.sin(t * 7.3) * 0.3; leg[1] = -0.25 + Math.sin(t * 6.1 + 2) * 0.3; legZ[0] = legZ[1] = 0.32;
+    knee[0] = 0.5 + Math.sin(t * 8.7) * 0.25; knee[1] = 0.3 + Math.sin(t * 7.9 + 1) * 0.25;
+    for (const i of [0, 1]) { arm[i] = -2.3 + Math.sin(t * 9.1 + i * 2.4) * 0.5; armZ[i] = 0.95 + Math.sin(t * 7.7 + i) * 0.25; elb[i] = -0.25 + Math.sin(t * 10.3 + i) * 0.2; }
+    spX = 0.1; spZ = Math.sin(t * 5.3) * 0.1; hdX = 0.35 + Math.sin(t * 6.7) * 0.2; hdZ = Math.sin(t * 5.9) * 0.25;
+    skirt = -0.6; skirtLen = 0.75; flap = Math.sin(t * 12) * 0.4; trail = 0.6;
   } else if (pose === 'fly') {
     // Astride a broom: hips half a metre over whatever the rig stands on, hands down on the handle.
     hipY = 0.5 - st.hip; lean = 0.38;

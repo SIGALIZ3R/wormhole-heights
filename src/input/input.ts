@@ -13,6 +13,8 @@ export interface Controls {
   wheel: boolean; destWheel: boolean;
   /** One-shot presses, true for exactly one read. */
   swap: boolean; interact: boolean; useItem: boolean; nextItem: boolean; pause: boolean; map: boolean;
+  /** One-shot: switch this player's camera between over the shoulder and first person. */
+  view: boolean;
   /** One-shot: a tap of the weapon wheel button (or the scroll wheel) steps through the weapons. */
   nextWeapon: boolean; prevWeapon: boolean;
   /** One-shot: a tap of the destination wheel button steps to the next portal destination. */
@@ -24,7 +26,7 @@ export interface Controls {
 export function emptyControls(): Controls {
   return {
     moveX: 0, moveY: 0, lookX: 0, lookY: 0, stickX: 0, stickY: 0, jump: false, sprint: false, fire: false, altFire: false, up: false, down: false,
-    wheel: false, destWheel: false, swap: false, interact: false, useItem: false, nextItem: false, pause: false, map: false,
+    wheel: false, destWheel: false, swap: false, interact: false, useItem: false, nextItem: false, pause: false, map: false, view: false,
     nextWeapon: false, prevWeapon: false, nextDest: false, wheelStep: 0,
   };
 }
@@ -37,7 +39,7 @@ export function anyInput(c: Controls): boolean {
 
 /** Clears everything that must only be acted on once, after a simulation step has seen it. */
 export function clearOneShots(c: Controls): void {
-  c.swap = c.interact = c.useItem = c.nextItem = c.pause = c.map = c.nextWeapon = c.prevWeapon = c.nextDest = false;
+  c.swap = c.interact = c.useItem = c.nextItem = c.pause = c.map = c.view = c.nextWeapon = c.prevWeapon = c.nextDest = false;
   c.wheelStep = 0;
   c.lookX = c.lookY = 0;
 }
@@ -58,7 +60,7 @@ export function lockPointer(el: HTMLElement): void {
 }
 
 /** What each action is called on one device, for prompts and menus. */
-export type KeyNames = Record<'move' | 'look' | 'jump' | 'run' | 'fire' | 'altFire' | 'ride' | 'use' | 'item' | 'weapon' | 'dest' | 'swap' | 'down' | 'map' | 'pause', string>;
+export type KeyNames = Record<'move' | 'look' | 'jump' | 'run' | 'fire' | 'altFire' | 'ride' | 'use' | 'item' | 'weapon' | 'dest' | 'swap' | 'down' | 'map' | 'pause' | 'view', string>;
 
 /**
  * Player one's keys. The destination wheel is on Z and on Y, so the key marked Z opens it whether the keyboard is
@@ -66,19 +68,19 @@ export type KeyNames = Record<'move' | 'look' | 'jump' | 'run' | 'fire' | 'altFi
  */
 export const KEYS_P1: KeyNames = {
   move: 'W A S D', look: 'Mouse', jump: 'Space', run: 'Shift', fire: 'Click / F', altFire: 'Right-click / G', ride: 'E', use: 'Q', item: 'R',
-  weapon: 'X', dest: 'Z', swap: 'Tab', down: 'C', map: 'M', pause: 'Esc / P',
+  weapon: 'X', dest: 'Z', swap: 'Tab', down: 'C', map: 'M', pause: 'Esc / P', view: 'V',
 };
 
 /** Player two's half of a shared keyboard: everything sits around I J K L, and none of it is a key player one uses. */
 export const KEYS_P2: KeyNames = {
   move: 'I J K L', look: 'U O turn, 8 and , up and down', jump: 'N', run: 'Right Shift', fire: 'Enter', altFire: 'Backspace', ride: 'H', use: '7', item: '9',
-  weapon: '0', dest: '.', swap: '', down: 'B', map: 'M', pause: 'P',
+  weapon: '0', dest: '.', swap: '', down: 'B', map: 'M', pause: 'P', view: '6',
 };
 
 /** The same actions on a standard gamepad, by their Xbox names (a PlayStation pad's Cross, Circle, Square and Triangle sit where A, B, X and Y do). */
 export const KEYS_PAD: KeyNames = {
-  move: 'Left stick', look: 'Right stick', jump: 'A', run: 'LT / L3', fire: 'RT', altFire: 'RB', ride: 'X', use: 'D-pad up', item: 'D-pad left / right',
-  weapon: 'LB', dest: 'R3', swap: 'Y', down: 'B', map: 'Back', pause: 'Start',
+  move: 'Left stick', look: 'Right stick', jump: 'A', run: 'LT / L3', fire: 'RT', altFire: 'RB', ride: 'X', use: 'D-pad up', item: 'D-pad left',
+  weapon: 'LB', dest: 'R3', swap: 'Y', down: 'B', map: 'Back', pause: 'Start', view: 'D-pad right',
 };
 
 const MODS: readonly (readonly [string, 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'])[] = [['Control', 'ctrlKey'], ['Shift', 'shiftKey'], ['Alt', 'altKey'], ['Meta', 'metaKey']];
@@ -226,6 +228,7 @@ export class Keyboard {
     c.interact = this.once('KeyH');
     c.useItem = this.once('Digit7');
     c.nextItem = this.once('Digit9');
+    c.view = this.once('Digit6');
     return c;
   }
 
@@ -260,6 +263,7 @@ export class Keyboard {
     c.prevWeapon = !c.wheelStep && scroll < 0;
     c.pause = this.once('KeyP');
     c.map = this.once('KeyM');
+    c.view = this.once('KeyV');
     return c;
   }
 }
@@ -414,7 +418,8 @@ export class Pads {
     c.interact = once(PAD.X);
     c.swap = once(PAD.Y);
     c.useItem = once(PAD.UP);
-    c.nextItem = once(PAD.LEFT) || once(PAD.RIGHT);
+    c.nextItem = once(PAD.LEFT);
+    c.view = once(PAD.RIGHT);
     c.map = once(PAD.BACK);
     c.pause = once(PAD.START);
     return c;

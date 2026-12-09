@@ -11,6 +11,8 @@ import { DAY_LENGTH, applyTimeOfDay } from './render/daynight';
 import { NPC_VARIANTS, PAINTS, animateNpc, animateVehicle, buildNpc, buildTrafficCar, buildVehicle, type NpcRig, type VehicleRig } from './render/props';
 import { InkPass } from './render/ink';
 import { buildLampGlow } from './render/lampGlow';
+import { buildCarLights, type Lit } from './render/carLights';
+import { lightsOn } from './sim/daylight';
 import { buildWindowGlow } from './render/windowGlow';
 import { buildFloorShade } from './render/floorShade';
 import { buildHealthPickup, buildItemPickup } from './render/pickups';
@@ -23,7 +25,7 @@ import { stepShots, volley, type Shot } from './sim/combat';
 import { ITEMS, ITEM_IDS, addEffect, has, modify, strength, tickEffects, type ActiveEffect, type ItemId, type Modified } from './sim/effects';
 import { WEAPONS, WEAPON_IDS, createInventory, grantWeapon, launchDirection, nextItem, nextWeapon, openWheel, selectWeapon, steerWheel, takeItem, tickInventory, tryFire, type Inventory, type WeaponId, type Wheel } from './sim/inventory';
 import { JOBS_REV, MISSIONS, advance, restoreMission, type GameEvent, type MissionState } from './sim/missions';
-import { NPC_SPEC, createNpc, hurtNpc, separate, stepNpc, type Npc, type NpcKind } from './sim/npc';
+import { NPC_SPEC, RUN_OVER, createNpc, hurtNpc, runOver, separate, stepNpc, type Npc, type NpcKind } from './sim/npc';
 import { BASE_STATS, BODY_SIZE, createPlayer, followIntent, stepPlayer, type Intent, type Player } from './sim/player';
 import { PAIR_ID, PORTAL_COOLDOWN, createHints, createPair, destinationIndex, exitPortal, farEnd, findDestination, findEntry, hintOnArrive, hintOnFire, listDestinations, nextDestination, opensBothEnds, place, tryTeleport, type Arrival, type HintState, type Portal, type PortalPair } from './sim/portals';
 import { CHAPTERS, STORY_REV, advanceStory, currentBeat, newStory, nextBeat, restoreStory, type StoryState } from './sim/story';
@@ -133,8 +135,18 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   const worldMesh = new WorldMesh(world.blocks, lite);
   worldMesh.group.name = 'world';
   scene.add(worldMesh.group);
-  const lampGlow = buildLampGlow(world.blocks, world.ground);
+  // Street lamps and park globes, and a porch light at every home's front door and a lit shop front at every shop's.
+  const lampGlow = buildLampGlow(world.blocks, world.ground, [
+    ...world.homes.map((h) => ({ x: h.x, z: h.z, size: 6, color: 0xffc27a })),
+    ...world.doors.map((d) => ({ x: d.x, z: d.z, size: 9, color: 0xffe2b0 })),
+  ]);
   scene.add(lampGlow.mesh);
+  /** Headlight washes and tail-light glows on the road: one instanced draw, so lite mode keeps them too (fewer of them). */
+  const carLights: ReturnType<typeof buildCarLights> | null = buildCarLights(lite ? 16 : 48);
+  if (carLights) scene.add(carLights.mesh);
+  /** This frame's lit cars, nearest a camera first; the objects are reused frame to frame. */
+  const litPool: (Lit & { d: number })[] = [], litCars: (Lit & { d: number })[] = [];
+  const byNear = (a: { d: number }, b: { d: number }): number => a.d - b.d;
   /** Lit windows along the home streets after dark. */
   const windowGlow = buildWindowGlow(world.blocks, index);
   scene.add(windowGlow.mesh);
@@ -352,9 +364,70 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   const skidT: number[] = [], smokeT: number[] = [], scareT: number[] = [], cappedT: number[] = [];
   const hinted = new Set<string>();
   let cappedSaid = -99;
+  /** Light kerb furniture a ride can knock flying (world/streetlife.ts loose()): every block of each piece, by its tag. */
+  const props = new Map<string, Block[]>();
+  for (const blk of world.blocks) if (blk.tag?.startsWith('prop:')) { const g = props.get(blk.tag); if (g) g.push(blk); else props.set(blk.tag, [blk]); }
+  let knocked = 0;
+  const hitProps = new Set<string>();
+  /**
+   * Before a ridden ride moves: any loose prop it is about to touch at speed (RUN_OVER or more) is knocked away whole,
+   * so the ride drives on through as if it were not there (no stop, no crash damage). Slower, the prop stays solid.
+   */
+  const sweepProps = (v: Vehicle): void => {
+    const sp = VEHICLES[v.kind], b = v.body, speed = sp.steers ? Math.abs(v.speed) : Math.hypot(b.vx, b.vz);
+    if (speed < RUN_OVER) return;
+    const fxx = Math.sin(v.yaw), fzz = Math.cos(v.yaw), len = sp.len ?? sp.r * 2, wide = sp.wide ?? sp.r * 2;
+    const ahead = speed * DT * 2 + 0.4, reach = len / 2 + ahead + 1.5, top = b.y + Math.max(sp.h, sp.seatY + 1.2);
+    hitProps.clear();
+    index.query(b.x - reach, b.x + reach, b.z - reach, b.z + reach, (blk) => {
+      if (!blk.tag?.startsWith('prop:') || blk.y - blk.h / 2 > top || blk.y + blk.h / 2 < b.y + 0.05) return;
+      const dx = blk.x - b.x, dz = blk.z - b.z, ext = Math.max(blk.w, blk.d) / 2;
+      if (Math.abs(dx * fxx + dz * fzz) <= len / 2 + ahead + ext && Math.abs(dx * -fzz + dz * fxx) <= wide / 2 + ext) hitProps.add(blk.tag);
+    });
+    for (const tag of hitProps) {
+      const group = props.get(tag)!;
+      props.delete(tag);
+      let cx = 0, cy = 0, cz = 0, big = group[0]!;
+      for (const blk of group) { cx += blk.x; cy += blk.y; cz += blk.z; if (blk.w * blk.h * blk.d > big.w * big.h * big.d) big = blk; removeBlock(blk); }
+      cx /= group.length; cy /= group.length; cz /= group.length;
+      fx.explode('prop', cx, cy, cz, big.color, 0.8);
+      fx.puff(cx, cy, cz, 0xd9d5cc, 0.5);
+      sound.play('clank');
+      noises.push({ x: cx, y: cy, z: cz, loud: 16 });
+      const driver = v.riders[0];
+      if (driver !== undefined && controlled(driver)) { const cam = seatOf(driver).cam; cam.shake = Math.max(cam.shake, 0.2); }
+      knocked++;
+    }
+  };
+  /**
+   * People and creatures in a ridden ride's way (any ride: cars, lorries, the board, the glorp, brooms, the saucer).
+   * A bump is a shove; at speed they are thrown limp (runOver in sim/npc.ts). Animals are not Npcs and are never hit.
+   */
+  const runDown = (v: Vehicle): void => {
+    const sp = VEHICLES[v.kind], b = v.body, driver = v.riders[0]!;
+    const speed = sp.steers ? Math.abs(v.speed) : Math.hypot(b.vx, b.vz);
+    if (speed <= 3) return;
+    const fxx = Math.sin(v.yaw), fzz = Math.cos(v.yaw);
+    const ux = sp.steers ? fxx * Math.sign(v.speed) : b.vx / speed, uz = sp.steers ? fzz * Math.sign(v.speed) : b.vz / speed;
+    const len = sp.len ?? sp.r * 2, wide = sp.wide ?? sp.r * 2, reach = Math.max(len, wide), top = b.y + Math.max(sp.h, sp.seatY + 1.2);
+    for (const n of npcs) {
+      const nb = n.body, dx = nb.x - b.x, dz = nb.z - b.z;
+      if (n.dead || n.rag || n.lifted || n.stagger > 0 || Math.abs(dx) > reach || Math.abs(dz) > reach || nb.y > top || nb.y + nb.h < b.y) continue;
+      if (Math.abs(dx * fxx + dz * fzz) > len / 2 + nb.r || Math.abs(dx * -fzz + dz * fxx) > wide / 2 + nb.r) continue;
+      const out = runOver(n, ux, uz, speed, sp.mass ?? 1, dx * -uz + dz * ux > 0 ? 1 : -1);
+      if (out === 'dead') { burstNpc(n); continue; }
+      if (out === 'none') continue; // already shoved by this bump
+      fx.hit(nb.x, nb.y + nb.h / 2, nb.z, n.color);
+      if (out !== 'thrown') { sound.play('hit'); continue; }
+      sound.play('thud'); sound.play('hit');
+      noises.push({ x: nb.x, y: nb.y, z: nb.z, loud: 14 });
+      if (controlled(driver)) { const cam = seatOf(driver).cam; cam.shake = Math.max(cam.shake, Math.min(0.5, 0.15 + speed * 0.015)); }
+    }
+  };
   /** What a driven ride does to the world this step: tyre smoke, knocks and sparks, people in its way. */
   const rideFx = (v: Vehicle, vi: number): void => {
     const sp = VEHICLES[v.kind], b = v.body, driver = v.riders[0]!;
+    runDown(v);
     if (sp.flies) {
       cappedT[vi] = v.capped ? (cappedT[vi] ?? 0) + DT : 0;
       if (cappedT[vi]! > 0.6 && time - cappedSaid > 7) { cappedSaid = time; say(driver, 'Something overhead: fly out from under it, then climb', 3.5); }
@@ -398,17 +471,6 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       // Loud enough coming that people get off the road ahead of it.
       scareT[vi] = (scareT[vi] ?? 0) - DT;
       if (scareT[vi]! <= 0) { scareT[vi] = 0.2; const lead = 3 + speed * 0.45; noises.push({ x: b.x + fxx * dir * lead, y: b.y, z: b.z + fzz * dir * lead, loud: 6 + speed * 0.3 }); }
-    }
-    if (speed > 3) {
-      for (const n of npcs) {
-        const nb = n.body, dx = nb.x - b.x, dz = nb.z - b.z;
-        if (n.dead || n.driven || n.stagger > 0 || Math.abs(dx) > len || Math.abs(dz) > len || Math.abs(nb.y - b.y) > 1.8) continue;
-        if (Math.abs(dx * fxx + dz * fzz) > len / 2 + nb.r || Math.abs(dx * -fzz + dz * fxx) > wide / 2 + nb.r) continue;
-        // Bowled over: thrown the way the car is going and a little aside.
-        const side = dx * -fzz + dz * fxx > 0 ? 1 : -1, push = 3 + speed * 0.45;
-        if (hurtNpc(n, speed * 2.4 * (sp.mass ?? 1), (fxx * dir - fzz * side * 0.5) * push, (fzz * dir + fxx * side * 0.5) * push)) burstNpc(n);
-        else { fx.hit(nb.x, nb.y + nb.h / 2, nb.z, n.color); sound.play('hit'); }
-      }
     }
   };
 
@@ -924,6 +986,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
    */
   const frameCam = (seat: Seat, ai: number, dt: number): void => {
     const a = actors[ai]!, b = a.p.body, v = vehicles[a.riding];
+    // First person: the lens is at the hero's eyes, on foot or in the saddle (sitting, the eyes are lower down the body).
+    if (seat.cam.firstPerson) { seat.cam.updateEye(b.x, b.y + b.h * (v ? 0.62 : 0.9), b.z, dt); return; }
     // On a ride the view sits up and to the right of the riders, as it does on foot: the crosshair is on the road ahead, not on a head.
     if (v) { const sp = VEHICLES[v.kind]; seat.cam.update(v.body.x, v.body.y + sp.seatY + 0.9, v.body.z, dt, index, world.ground, sp.camDist, sp.camShoulder ?? 0.9, sp.camLift ?? 0.6); return; }
     // A taller hero gets a little more room; a shrunk or bulked one keeps the same picture at their size.
@@ -1080,6 +1144,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     if (seats.some((s) => s.c?.pause)) setPaused(!paused);
     if (seats.some((s) => s.c?.map)) minimap.toggle();
     if (paused) { endStep(); return; }
+    for (const s of seats) if (s.c?.view) { s.cam.firstPerson = !s.cam.firstPerson; s.cam.snap(); }
     time += DT;
     dayTime = (dayTime + DT / DAY_LENGTH) % 1;
 
@@ -1266,6 +1331,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         park(vi);
         return;
       }
+      sweepProps(v);
       stepVehicle(v, drives[vi]!, DT, index, world.ground);
       if (keepIn(v.body)) edge(v.riders[0]!);
       rideFx(v, vi);
@@ -1585,6 +1651,27 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   const render = (_alpha: number, frameSeconds: number): void => {
     for (const s of seats) s.c = null;
     const camEyes = (coop ? [0, 1] : [0]).map((si) => seats[si]!.cam.camera.position);
+    // Car lights near the cameras: the traffic, and every ridden ride (a parked car shows none).
+    const lit = lightsOn(dayTime);
+    if (carLights) {
+      litCars.length = 0;
+      // Within 130 m of a camera; d is the distance to the nearest one, so the cap keeps the closest cars lit.
+      const add = (x: number, y: number, z: number, yaw: number, len: number, wide: number): void => {
+        let d = Infinity;
+        for (const e of camEyes) d = Math.min(d, Math.max(Math.abs(x - e.x), Math.abs(z - e.z)));
+        if (d >= 130) return;
+        const o = litPool[litCars.length] ?? (litPool[litCars.length] = { x: 0, y: 0, z: 0, yaw: 0, len: 0, wide: 0, d: 0 });
+        o.x = x; o.y = y; o.z = z; o.yaw = yaw; o.len = len; o.wide = wide; o.d = d;
+        litCars.push(o);
+      };
+      if (lit > 0.01) {
+        // Only what drives on the ground: a broom or the saucer up in the air would drag a pool of road light through the sky.
+        for (const v of vehicles) { const sp = VEHICLES[v.kind]; if (v.riders.length && !sp.flies) add(v.body.x, v.body.y, v.body.z, v.yaw, sp.len ?? sp.r * 2, sp.wide ?? sp.r * 2); }
+        for (const c of traffic.cars()) add(c.x, world.ground(c.x, c.z), c.z, c.yaw, c.len, c.wide);
+        litCars.sort(byNear);
+      }
+      carLights.update(litCars, lit);
+    }
     actors.forEach((a) => {
       const rig = a.rig, b = a.p.body;
       const v = vehicles[a.riding];
@@ -1643,7 +1730,16 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       rig.root.position.set(n.body.x, n.body.y, n.body.z);
       rig.root.rotation.y = n.facing;
       rig.inner.scale.setScalar(n.scale);
-      animateNpc(rig, n.pose, n.walkPhase, time);
+      // (Lying still after a tumble, the limbs stop flopping: the puppet is held at one moment of its limp pose.)
+      animateNpc(rig, n.rag ? 'limp' : n.pose, n.walkPhase, n.rag?.rest ? 0 : time);
+      // Run over: the whole body tumbles end over end about its middle, and lies flat near the ground once it stops.
+      const rag = n.rag;
+      if (rag) {
+        const h = n.body.h, a = rag.angle, low = Math.abs(Math.sin(a)), mid = h / 2 + (Math.min(0.32, n.body.r) - h / 2) * low;
+        rig.root.rotation.y = rag.heading;
+        rig.inner.rotation.x = a;
+        rig.inner.position.set(0, mid - (h / 2) * Math.cos(a), -(h / 2) * Math.sin(a));
+      } else if (rig.inner.rotation.x !== 0) { rig.inner.rotation.x = 0; rig.inner.position.set(0, 0, 0); }
       const tintHex = n.frozen > 0 ? 0x8fd8ff : n.gooed > 0 ? 0x9be03a : n.color;
       for (const mat of rig.tint) if (mat.color.getHex() !== tintHex) mat.color.setHex(tintHex);
     });
@@ -1682,10 +1778,12 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       // Backed into a corner the lens ends up inside its own hero: leave them out of this view rather than look through a head.
       // (And nobody is seen through the roof of a closed car.)
       const squeeze = seat.cam.reach / Math.max(0.6, a.mod.stats.scale);
-      actors.forEach((o, k) => { const ov = vehicles[o.riding]; o.rig.root.visible = !(k === ai && !v && squeeze < 0.8) && !(ov && VEHICLES[ov.kind].closed); });
+      // In first person the hero is never drawn in their own view (the other half of a split screen still sees them).
+      const fp = seat.cam.firstPerson;
+      actors.forEach((o, k) => { const ov = vehicles[o.riding]; o.rig.root.visible = !(k === ai && (fp || (!v && squeeze < 0.8))) && !(ov && VEHICLES[ov.kind].closed); });
       // In a small room the lens cannot get back and its own hero would fill the picture: he thins out to a ghost of
       // himself (no outline, the room seen through him) from two metres in, and is gone under 0.8.
-      fade(a, v ? 1 : Math.max(0.16, Math.min(1, (squeeze - 0.8) / 1.25)));
+      fade(a, v || fp ? 1 : Math.max(0.16, Math.min(1, (squeeze - 0.8) / 1.25)));
 
       const dim = DIMENSIONS.find((d) => d.name === a.dim), deck = BUNKER.floors.find((q) => q.name === a.dim);
       if (deck) {
@@ -1694,10 +1792,11 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         kit.sky.set(lt.sky); (scene.fog as THREE.Fog).color.set(lt.sky);
         kit.hemi.color.set(lt.ambient); kit.hemi.groundColor.set(lt.bounce); kit.hemi.intensity = lt.ambientK;
         kit.sun.color.set(lt.key); kit.sun.intensity = lt.keyK; kit.sun.position.set(30, 80, 45);
-        lampGlow.set(0); windowGlow.set(0);
-      } else if (dim) { kit.sky.set(dim.sky); (scene.fog as THREE.Fog).color.set(dim.sky); kit.sun.color.set(0xffe9c4); kit.sun.position.set(40, 80, 30); kit.sun.intensity = 1.7; kit.hemi.color.set(0xcfe4f7); kit.hemi.groundColor.set(0x8a8478); kit.hemi.intensity = 1.2; lampGlow.set(0); windowGlow.set(0); } else {
+        lampGlow.set(0); windowGlow.set(0); if (carLights) carLights.mesh.visible = false;
+      } else if (dim) { kit.sky.set(dim.sky); (scene.fog as THREE.Fog).color.set(dim.sky); kit.sun.color.set(0xffe9c4); kit.sun.position.set(40, 80, 30); kit.sun.intensity = 1.7; kit.hemi.color.set(0xcfe4f7); kit.hemi.groundColor.set(0x8a8478); kit.hemi.intensity = 1.2; lampGlow.set(0); windowGlow.set(0); if (carLights) carLights.mesh.visible = false; } else {
         const dark = applyTimeOfDay(kit, dayTime);
-        lampGlow.set(dark); windowGlow.set(dark);
+        // Every light in town is on the one clock (sim/daylight.ts): lamps, porches, shop fronts, windows, car lights.
+        lampGlow.set(lit); windowGlow.set(lit); if (carLights) carLights.mesh.visible = carLights.shown > 0;
         // Under a roof the lights are on: whoever is indoors after dark sees the room, not a navy silhouette of it.
         const roofed = !!raycast(b.x, b.y + b.h + 0.05, b.z, 0, 1, 0, 14, index);
         const k = (indoorK[si] = Math.max(0, Math.min(1, indoorK[si]! + (roofed ? 1 : -1) * frameSeconds * 2.5))) * dark;
@@ -1823,6 +1922,12 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     get story() { return { ...story }; },
     give(id: WeaponId) { for (const a of actors) grantWeapon(a.inv, id); selectWeapon(actors[active]!.inv, id); },
     get npcs() { return npcs.filter((n) => !n.dead).length; },
+    /** Loose street props: how many still stand, how many rides have knocked flying, and where the standing ones are. */
+    get props() { return { standing: props.size, knocked, list: [...props.entries()].map(([tag, g]) => ({ tag, kind: tag.split(':')[1]!, x: g[0]!.x, y: g[0]!.y - g[0]!.h / 2, z: g[0]!.z })) }; },
+    /** Puts the ride hero i is on at (x, z), facing yaw, at rest (for tests). */
+    warpRide(i: number, x: number, z: number, yaw: number) { const v = vehicles[actors[i]!.riding]; if (!v) return; v.body.x = x; v.body.z = z; v.body.y = world.ground(x, z); v.body.vx = v.body.vy = v.body.vz = 0; v.speed = 0; v.yaw = yaw; },
+    /** Creatures lying or flying limp after being run over (sim/npc.ts Ragdoll). */
+    get ragdolls() { return npcs.filter((n) => n.rag && !n.dead).map((n) => ({ kind: n.kind, x: n.body.x, y: n.body.y, z: n.body.z, rest: n.rag!.rest, angle: n.rag!.angle, health: n.health })); },
     get players() { return actors.map((a) => ({ id: a.p.id, x: a.p.body.x, y: a.p.body.y, z: a.p.body.z, grounded: a.p.body.grounded, riding: vehicles[a.riding]?.kind ?? null, effects: a.effects.map((e) => e.id), dim: a.dim, portals: (a.pair.a ? 1 : 0) + (a.pair.b ? 1 : 0), weapon: a.inv.weapon, weapons: a.inv.weapons, transit: !!a.transit, dest: a.dest })); },
     warp(i: number, x: number, y: number, z: number) { const b = actors[i]!.p.body; b.x = x; b.y = y; b.z = z; b.vx = b.vy = b.vz = 0; },
     look(yaw: number, pitch: number) { seats[0]!.cam.yaw = yaw; seats[0]!.cam.pitch = pitch; },
@@ -1845,12 +1950,14 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     get ends() { return actors.map((a) => ({ a: a.pair.a && { x: a.pair.a.x, y: a.pair.a.y, z: a.pair.a.z, label: endLabel(a, 'a') }, b: a.pair.b && { x: a.pair.b.x, y: a.pair.b.y, z: a.pair.b.z, label: endLabel(a, 'b') } })); },
     get devices() { return { pads: pads.names, p1: assign.p1, p2: assign.p2, sharedKeys: assign.sharedKeys }; },
     /** Where each seat's camera is, what it turns about, and how far it has been squeezed in. */
-    get cams() { return seats.map((s) => ({ eye: s.cam.eye.toArray(), pivot: s.cam.pivot.toArray(), reach: s.cam.reach, yaw: s.cam.yaw, pitch: s.cam.pitch })); },
+    get cams() { return seats.map((s) => ({ eye: s.cam.eye.toArray(), pivot: s.cam.pivot.toArray(), reach: s.cam.reach, yaw: s.cam.yaw, pitch: s.cam.pitch, view: s.cam.firstPerson ? 'first' : 'chase' })); },
     get shots() { return shots.map((s) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z })); },
     /** How many explosions there have been, and where every ride and front door is. */
     get blasts() { return blasts; },
     /** How many windows light up after dark. */
     get litWindows() { return windowGlow.count; },
+    /** The town's lights: how far on (0..1), how many lamp pools, porch and shop-front pools, and cars lit this frame. */
+    get lights() { return { on: lightsOn(dayTime), lamps: lampGlow.lamps, fronts: lampGlow.extras, windows: windowGlow.count, cars: carLights?.shown ?? 0, glowing: lampGlow.mesh.visible }; },
     /** How many pieces of indoor furniture have a shade patch under them. */
     get floorShades() { return floorShade.count; },
     /** The scene itself, for poking at from the console. */
@@ -1873,7 +1980,10 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     /** True on a carriageway (or within a metre of one): where the traffic drives. */
     road(x: number, z: number) { return onRoad(x, z, 1); },
     /** Puts a creature on the ground at (x, z), as the game itself would. */
-    spawn(kind: NpcKind, x: number, z: number) { const n = spawnNpc(kind, x, z, C.red, 0); n.wait = 60; },
+    /** Stands a creature at (x, z); returns its id for npc(). */
+    spawn(kind: NpcKind, x: number, z: number) { const n = spawnNpc(kind, x, z, C.red, 0); n.wait = 60; return npcs.indexOf(n); },
+    /** One creature by the id spawn() gave. */
+    npc(id: number) { const n = npcs[id]; return n ? { kind: n.kind, x: n.body.x, y: n.body.y, z: n.body.z, health: n.health, dead: n.dead, rag: n.rag ? (n.rag.rest ? 'lying' : 'flying') : null } : null; },
     /** Parked cars (their bodies). */
     get parked() { return index.all.filter((b) => b.tag === 'car').map((b) => ({ x: b.x, y: b.y, z: b.z, w: b.w, h: b.h, d: b.d })); },
     /** The moving cars' boxes right now. */

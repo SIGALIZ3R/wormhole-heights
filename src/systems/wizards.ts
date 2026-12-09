@@ -56,6 +56,8 @@ interface Walker {
   /** For noticing a walker pushing at a wall. */
   lastX: number; lastZ: number; stuckT: number;
   wasDead: boolean;
+  /** Was lying limp last step after a ride knocked them flying (Npc.rag). */
+  wasLimp: boolean;
   /** A book that floats along in front of a reader, or the keeper's lantern. */
   prop: THREE.Object3D | null; propSet: boolean;
 }
@@ -438,7 +440,7 @@ export function createWizards(ctx: GameCtx): System {
     const w: Walker = {
       n, role, mood: 'walk', track, at, dir: k % 2 ? 1 : -1, hurry: 0, greetCd: rng.range(0, 10), ox, oz,
       pace: role === 'keeper' ? 0.55 : role === 'warden' ? 0.7 : role === 'reader' ? 0.6 : rng.range(0.82, 1.08),
-      t: 0, chatCd: rng.range(4, 25), mate: null, talkT: 0, nx: 0, nz: 0, lastX: n.body.x, lastZ: n.body.z, stuckT: 0, wasDead: false, prop: null, propSet: false,
+      t: 0, chatCd: rng.range(4, 25), mate: null, talkT: 0, nx: 0, nz: 0, lastX: n.body.x, lastZ: n.body.z, stuckT: 0, wasDead: false, wasLimp: false, prop: null, propSet: false,
     };
     if (role === 'keeper') w.dir = 1;
     putOn(w, at); advance(w);
@@ -483,6 +485,19 @@ export function createWizards(ctx: GameCtx): System {
       // Back from a burst: stepNpc puts a body on the open ground, which is no use to somebody who lives on a wall.
       w.wasDead = false; w.propSet = false; n.busy = true;
       w.at = nearestStop(w, b.x, w.track.pts[w.at]![1] ?? b.y, b.z); putOn(w, w.at); advance(w); stroll(w);
+    }
+    // Knocked flying by a ride: nothing to do until they are up. Up again off their route (down off a rampart, away
+    // over the crag), they cannot walk back to it: they pop back onto the nearest stop, in a puff.
+    if (n.rag) { w.wasLimp = true; return; }
+    if (w.wasLimp) {
+      w.wasLimp = false;
+      const at = nearestStop(w, b.x, b.y, b.z), p = w.track.pts[at]!, [sx, sz] = stopAt(w, at), sy = p[1] ?? ctx.ground(sx, sz);
+      if (Math.abs(sy - b.y) > 1.2 || Math.hypot(sx - b.x, sz - b.z) > 15) {
+        pop(b.x, b.y + 0.9, b.z, n.color);
+        w.at = at; putOn(w, at); advance(w);
+        pop(b.x, b.y + 0.9, b.z, n.color);
+      }
+      stroll(w);
     }
     w.chatCd = Math.max(0, w.chatCd - dt); w.hurry = Math.max(0, w.hurry - dt); w.greetCd = Math.max(0, w.greetCd - dt);
     if (w.mood !== 'startle' && w.mood !== 'flee') {
