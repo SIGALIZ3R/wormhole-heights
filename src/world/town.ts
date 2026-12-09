@@ -2,6 +2,7 @@ import { Rng } from '../core/rng';
 import { box, wall, type Block, type Gap, type Shape } from './blocks';
 import { CASTLE, buildCastle } from './castle';
 import { buildBunker, clearLiftShaft } from './bunker';
+import { buildCity } from './city';
 import { buildDimensions } from './dimensions';
 import { SETBACK, buildHome, finishedHome as home } from './homes';
 import { buildHouse } from './house';
@@ -1306,7 +1307,10 @@ export function buildWorld(): World {
       break;
     }
   }
-  return { blocks: b, ground: groundHeight, extent: TOWN_EXTENT, bounds: BOUNDS, places, hangouts, seats, stalls, doors: [...dt.doors], homes };
+  // The city across the river, added last so nothing above (stalls, props) is placed against it.
+  const city = buildCity();
+  b.push(...city.blocks);
+  return { blocks: b, ground: groundHeight, extent: TOWN_EXTENT, bounds: BOUNDS, places, hangouts, seats, stalls, doors: [...dt.doors, ...city.doors], homes };
 }
 
 /** The out-of-centre places on their own, for the block viewer and the tests: no homes, no downtown, no greenery. */

@@ -156,7 +156,8 @@ describe('world', () => {
     const world = buildWorld();
     expect(world.extent).toBe(TOWN_EXTENT);
     expect(world.bounds).toEqual(BOUNDS);
-    expect(BOUNDS.maxX).toBe(TOWN_EXTENT);
+    expect(BOUNDS.maxX).toBeGreaterThan(TOWN_EXTENT); // the city across the river lies east of the town square
+    expect(BOUNDS.minX).toBe(-TOWN_EXTENT);
     expect(BOUNDS.minZ).toBeLessThan(CRAG.z - CRAG.r); // the crag fits inside
     for (const list of [world.seats, world.stalls, world.doors]) {
       expect(Array.isArray(list)).toBe(true);

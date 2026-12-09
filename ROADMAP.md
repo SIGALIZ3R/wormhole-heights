@@ -55,9 +55,15 @@ Round 2 checks: QA Agent ran the full browser suite (24 of 25, the one failure a
 
 Then one QA pass and one Reviewer pass for the whole round, one fix round, and a summary to the owner.
 
-Round 3, the big one:
+Round 3, the city (started 2026-12-09; budget capped by the owner at 50 dollars for the whole round):
 
-12. A metropolitan district with rivers, joined onto the town map (owner's choice): dense blocks, a flashy central square with billboards and street entertainers, restaurants and cafes reused from downtown, lit up at night. Comes with drawing less at once (shorter view range, culling) to hold the frame rate.
+12. A big-city district joined onto the town map, with a river and a canal, bridges, dense avenues of towers and walk-ups, a bright central square with billboards, a giant screen, a stage and street-entertainer spots, reused diners and cafes, lit at night; draw reach lowered if needed to hold the frame rate. **Built by WorldBuilder** (14.3k blocks east of the town, x 280-525): river with stone steps down on both banks, canal, a road bridge on Hollow Lane, 5 avenues of generated towers, walk-ups, offices and spires, 8 borrowed walk-in shops, the lit square at (400, 20); traffic drives there. QA and Reviewer passed it; the fix round added steps into the water, trimmed the crag mesh, moved city street data out of the traffic sim, and fixed a stray window slab. Director's check: typecheck, 979 of 979 unit tests (with a longer timeout while the machine was overloaded), build. Street entertainers do not perform yet (spots are marked).
+
+Round 4 (requested 2026-12-09):
+
+13. UI pass 2: no orange anywhere in the UI, every icon redrawn as a filled cartoon object instead of a thin symbol. ArtDirector.
+14. German as a second language for all text, chosen on the title screen and remembered. Writer translates, GameplayDev wires it.
+15. Street entertainers performing on the city square's marked spots (left over from round 3).
 
 Throughout: more objects and detail where it is cheap to add.
 

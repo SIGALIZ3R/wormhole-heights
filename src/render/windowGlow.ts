@@ -25,7 +25,7 @@ export const isPane = (b: Block): boolean => b.color === C.glass && !b.glow && M
 export function buildWindowGlow(blocks: readonly Block[], index: BlockIndex, share = 0.85): WindowGlow {
   const panes: { b: Block; nx: number; nz: number; tone: number }[] = [];
   for (const b of blocks) {
-    if (!isPane(b) || Math.abs(b.x) > 400 || Math.abs(b.z) > 400) continue;
+    if (!isPane(b) || Math.abs(b.x) > 600 || Math.abs(b.z) > 400) continue;
     // The same windows every night: picked by where they are, room by room (panes of one window share a cell).
     const h = Math.sin(Math.floor(b.x / 2.5) * 127.1 + Math.floor(b.z / 2.5) * 311.7 + Math.floor(b.y / 2.4) * 74.7) * 43758.5453, pick = h - Math.floor(h);
     if (pick > share) continue;

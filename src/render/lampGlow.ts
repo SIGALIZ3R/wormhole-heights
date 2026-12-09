@@ -21,7 +21,7 @@ export interface GlowSpot { x: number; z: number; size: number; color: number }
 
 export function buildLampGlow(blocks: readonly Block[], ground: (x: number, z: number) => number, extra: readonly GlowSpot[] = []): LampGlow {
   // A lamp head is a glowing lamp-coloured block hung well over head height: an arm's slab or a park globe.
-  const heads = blocks.filter((b) => b.glow && b.ghost && b.color === C.lamp && (b.shape === 'round' || b.shape === 'sphere') && Math.abs(b.x) < 400 && b.y - ground(b.x, b.z) > 3 && b.y - ground(b.x, b.z) < 7 && b.w <= 1.2 && b.d <= 1.2);
+  const heads = blocks.filter((b) => b.glow && b.ghost && b.color === C.lamp && (b.shape === 'round' || b.shape === 'sphere') && Math.abs(b.x) < 600 && b.y - ground(b.x, b.z) > 3 && b.y - ground(b.x, b.z) < 7 && b.w <= 1.2 && b.d <= 1.2);
   const mat = new THREE.ShaderMaterial({
     uniforms: { uAmt: { value: 0 } },
     vertexShader: 'attribute vec3 tint; varying vec2 vUv; varying vec3 vTint; void main() { vUv = uv; vTint = tint; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',

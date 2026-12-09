@@ -214,7 +214,8 @@ function cragRoadMesh(world: World): THREE.Mesh {
  * road, the ravine and the rim of the summit keep their edges.
  */
 function cragMesh(world: World): THREE.Mesh {
-  const b = world.bounds, x0 = b.minX, x1 = b.maxX, z0 = b.minZ, z1 = -world.extent;
+  // Only as wide as the town square: the crag is ±175 across, and east of 250 the river and the city lay their own ground.
+  const b = world.bounds, x0 = Math.max(b.minX, -world.extent), x1 = Math.min(b.maxX, world.extent), z0 = b.minZ, z1 = -world.extent;
   const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, cell = 2;
   const geo = new THREE.PlaneGeometry(w, d, Math.round(w / cell), Math.round(d / cell)).rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position');

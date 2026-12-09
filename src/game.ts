@@ -918,6 +918,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       b.x = Math.max(r.minX + 1.2, Math.min(r.maxX - 1.2, b.x)); b.z = Math.max(r.minZ + 0.3, Math.min(r.maxZ - 1.2, b.z));
       return false;
     }
+    // Main world or pocket world? Since the city pushed maxX to 540 this line is at 840, only 70 m short of the nearest pocket
+    // world (Candy Wasteland's edge at about 910; the bunker halls start at 1000). Revisit it if the map grows east again.
     if (b.x < world.bounds.maxX + 300) {
       const e = world.bounds;
       b.x = Math.max(e.minX + 2, Math.min(e.maxX - 2, b.x)); b.z = Math.max(e.minZ + 2, Math.min(e.maxZ - 2, b.z));

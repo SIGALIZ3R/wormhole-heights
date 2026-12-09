@@ -1,5 +1,5 @@
 import type { Rng } from '../core/rng';
-import { STREETS, type Spot, type Street } from '../world/kit';
+import { CITY_STREETS, STREETS, type Spot, type Street } from '../world/kit';
 import { findJunctions, onStreet, type Junction } from './life';
 
 /**
@@ -18,7 +18,8 @@ const STOP = 8.2;
 const ACCEL = 3.2, BRAKE = 6.5, HARD = 16;
 
 /** The streets cars use: the town's own, with Hill Road carried on up the slope to the observatory's forecourt. */
-export const ROADS: Street[] = STREETS.map((s) => (s.axis === 'z' && s.at === 150 ? { ...s, a: -134 } : s));
+// Hollow Lane carries on over the river bridge as the city's first street (CITY_STREETS[0] is that extension).
+export const ROADS: Street[] = [...STREETS.map((s) => (s.axis === 'z' && s.at === 150 ? { ...s, a: -134 } : s.axis === 'x' && s.at === 20 ? { ...s, b: CITY_STREETS[0]!.b } : s)), ...CITY_STREETS.slice(1)];
 /** Dead ends that finish in a turning circle with an island in the middle: [x, z] of the island. Cars go round it. */
 export const TURNING_CIRCLES: readonly (readonly [number, number])[] = [[-62, -142], [90, 164], [-60, 204]];
 

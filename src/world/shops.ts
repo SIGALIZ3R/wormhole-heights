@@ -1657,6 +1657,11 @@ export function previewShop(kind: ShopKind | number = 0): Block[] {
   return BUILD[name]!(new Rng(7)).o;
 }
 
+/** Where previewShop's doors are, in the same frame: just outside each door, looking in, named after the business. */
+export function previewShopDoors(kind: ShopKind): Spot[] {
+  return kind === 'Motel' || kind === 'Community hall' ? [] : BUILD[kind]!(new Rng(7)).doors.map((d) => ({ ...d }));
+}
+
 /** A piece of ground downtown that a building and its forecourt stand on. */
 export interface Lot { name: string; x0: number; x1: number; z0: number; z1: number }
 

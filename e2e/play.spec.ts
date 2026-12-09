@@ -497,7 +497,8 @@ test('Start over wipes the save', async ({ page }) => {
   const reset = page.locator('[data-a="reset"]');
   await reset.click();
   await reset.click();
-  await expect(page.getByTestId('start').first()).toBeVisible();
+  // The page reloads and rebuilds the world (town and city) before the title returns: as slow as a boot on a busy machine.
+  await expect(page.getByTestId('start').first()).toBeVisible({ timeout: 30_000 });
   expect(await page.evaluate(() => localStorage.getItem('wormhole:save:v1'))).toBeNull();
 });
 

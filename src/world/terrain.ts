@@ -14,8 +14,12 @@ export const CRAG = { x: 0, z: -430, r: 175, top: 66, h: 68 };
  * stand on it. Beyond its edge the rock falls away to the natural flank within `bank` metres.
  */
 export const SUMMIT = { x0: -96, x1: 96, z0: -156, z1: -24, bank: 18 };
-/** The whole playable rectangle: the town square plus the crag to the north. */
-export const BOUNDS = { minX: -250, maxX: 250, minZ: -620, maxZ: 250 };
+/** The whole playable rectangle: the town square, the crag to the north and the city across the river to the east. */
+export const BOUNDS = { minX: -250, maxX: 540, minZ: -620, maxZ: 250 };
+/** The river east of town, the full length of the map: its banks (x), the bed and the water surface. Shallow enough to wade. */
+export const RIVER = { x0: 256, x1: 274, bed: -1.8, water: -1.2 } as const;
+/** The canal from the river east through the city: its banks (z), its far end (x), the bed and the water surface. */
+export const CANAL = { x1: 525, z0: 64, z1: 76, bed: -1.6, water: -1.0 } as const;
 
 /**
  * The academy road: corners of its centre line from the sandy track at the edge of town to the rock the bridge starts from,
@@ -184,6 +188,9 @@ export function groundHeight(x: number, z: number): number {
     const floor = bunkerAt(x, z);
     return floor ? floor.y : dimensionGround(x, z);
   }
+  // The river and the canal: a level bed between stone walls (the walls and bridges are blocks).
+  if (x >= RIVER.x0 && x <= RIVER.x1) return RIVER.bed;
+  if (x > RIVER.x1 && x <= CANAL.x1 && z >= CANAL.z0 && z <= CANAL.z1) return CANAL.bed;
   if (z < -TOWN_EXTENT) {
     const u = x - CRAG.x, v = z - CRAG.z;
     return u > -CRAG.r && u < CRAG.r && v > -CRAG.r && v < CRAG.r ? crag(u, v) : 0;

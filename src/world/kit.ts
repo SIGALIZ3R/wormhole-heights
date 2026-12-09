@@ -264,6 +264,15 @@ export function lamp(x: number, z: number, ax = 0, az = 0): Block[] {
 export interface Street { axis: 'x' | 'z'; at: number; a: number; b: number }
 
 /** The street grid. A street that ends in a T stops at the near kerb of the street it meets. */
+/** The avenues (north-south) and the cross streets (east-west). The city across the river (city.ts); Hollow Lane comes over the river from town on the first.
+ * Kept here, beside the town's streets, so traffic can read them without loading the city's builders. */
+export const CITY_STREETS: Street[] = [
+  { axis: 'x', at: 20, a: 204.5, b: 504.5 },
+  { axis: 'x', at: -60, a: 295.5, b: 504.5 },
+  { axis: 'x', at: 120, a: 295.5, b: 504.5 },
+  { axis: 'x', at: 180, a: 295.5, b: 504.5 },
+  ...[300, 350, 400, 450, 500].map((x): Street => ({ axis: 'z', at: x, a: -100, b: 200 })),
+];
 export const STREETS: Street[] = [
   { axis: 'x', at: 20, a: -200, b: 204.5 }, // Hollow Lane, in front of the house
   { axis: 'z', at: -60, a: 24.5, b: 200 }, // Main Street
