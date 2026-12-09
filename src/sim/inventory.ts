@@ -1,3 +1,4 @@
+import { localize } from '../i18n';
 import { ITEM_IDS, type ItemId } from './effects';
 
 export type WeaponId = 'portal' | 'wrench' | 'laser' | 'arc' | 'scatter' | 'goo' | 'freeze' | 'shrinkray' | 'rocket';
@@ -15,17 +16,18 @@ export interface WeaponSpec {
   auto?: boolean;
 }
 
-export const WEAPONS: Record<WeaponId, WeaponSpec> = {
-  portal: { name: 'Wormhole Dialler', blurb: 'Two linked holes in space', cooldown: 0.45, cost: 0, speed: 60, damage: 0, color: 0x8cff3a, gravity: 0, range: 180 },
-  wrench: { name: 'Big Wrench', blurb: 'Close range, never runs dry', cooldown: 0.4, cost: 0, speed: 30, damage: 34, color: 0xc9d2de, gravity: 0, range: 2.6 },
-  laser: { name: 'Laser Pistol', blurb: 'Quick and accurate', cooldown: 0.22, cost: 6, speed: 75, damage: 20, color: 0xff4d5a, gravity: 0, range: 220 },
-  arc: { name: 'Arc Caster', blurb: 'Hold to spray sparks', cooldown: 0.07, cost: 2.2, speed: 90, damage: 6, color: 0x9be7ff, gravity: 0, range: 45, spread: 0.035, auto: true },
-  scatter: { name: 'Scrap Scattergun', blurb: 'Seven bolts, wide cone', cooldown: 0.85, cost: 16, speed: 70, damage: 11, color: 0xffb347, gravity: 0, range: 28, pellets: 7, spread: 0.12 },
-  goo: { name: 'Goo Launcher', blurb: 'Glues them to the spot', cooldown: 0.7, cost: 14, speed: 30, damage: 5, color: 0xb8f24a, gravity: 14, range: 90 },
-  freeze: { name: 'Freeze Ray', blurb: 'Stops them cold', cooldown: 0.8, cost: 18, speed: 55, damage: 4, color: 0xa8e6ff, gravity: 0, range: 160 },
-  shrinkray: { name: 'Shrink Ray', blurb: 'Makes big problems small', cooldown: 0.9, cost: 22, speed: 55, damage: 0, color: 0x4a7dff, gravity: 0, range: 160 },
-  rocket: { name: 'Tin-Can Launcher', blurb: 'Lobbed can, loud ending', cooldown: 1.3, cost: 38, speed: 34, damage: 70, color: 0xff7a2f, gravity: 9, range: 120, blast: 5.5 },
-};
+/** Names and blurbs: weapon.<id>.* in i18n/en.ts. */
+export const WEAPONS = localize<Omit<WeaponSpec, 'name' | 'blurb'>, 'name' | 'blurb'>({
+  portal: { cooldown: 0.45, cost: 0, speed: 60, damage: 0, color: 0x8cff3a, gravity: 0, range: 180 },
+  wrench: { cooldown: 0.4, cost: 0, speed: 30, damage: 34, color: 0xc9d2de, gravity: 0, range: 2.6 },
+  laser: { cooldown: 0.22, cost: 6, speed: 75, damage: 20, color: 0xff4d5a, gravity: 0, range: 220 },
+  arc: { cooldown: 0.07, cost: 2.2, speed: 90, damage: 6, color: 0x9be7ff, gravity: 0, range: 45, spread: 0.035, auto: true },
+  scatter: { cooldown: 0.85, cost: 16, speed: 70, damage: 11, color: 0xffb347, gravity: 0, range: 28, pellets: 7, spread: 0.12 },
+  goo: { cooldown: 0.7, cost: 14, speed: 30, damage: 5, color: 0xb8f24a, gravity: 14, range: 90 },
+  freeze: { cooldown: 0.8, cost: 18, speed: 55, damage: 4, color: 0xa8e6ff, gravity: 0, range: 160 },
+  shrinkray: { cooldown: 0.9, cost: 22, speed: 55, damage: 0, color: 0x4a7dff, gravity: 0, range: 160 },
+  rocket: { cooldown: 1.3, cost: 38, speed: 34, damage: 70, color: 0xff7a2f, gravity: 9, range: 120, blast: 5.5 },
+}, 'weapon', ['name', 'blurb']) as Record<WeaponId, WeaponSpec>;
 
 export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
 

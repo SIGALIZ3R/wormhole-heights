@@ -35,6 +35,15 @@ export function storeSave(s: Save): void {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode: play without saving */ }
 }
 
+/** The language the player picked on the title screen: kept under its own key, so Start over (clearSave) leaves it. */
+const LANG_KEY = 'wormhole:lang';
+export function loadLang(): string | null {
+  try { return localStorage.getItem(LANG_KEY); } catch { return null; }
+}
+export function storeLang(lang: string): void {
+  try { localStorage.setItem(LANG_KEY, lang); } catch { /* private mode: the choice lasts this visit */ }
+}
+
 export function clearSave(): void {
   try { localStorage.removeItem(KEY); } catch { /* nothing to clear */ }
 }

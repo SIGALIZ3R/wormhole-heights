@@ -816,3 +816,51 @@ test('climb the garage wall and mantle onto its roof', async ({ page }) => {
   await page.waitForTimeout(600);
   expect((await me()).y, 'stays up there').toBeCloseTo(top.y, 1);
 });
+
+test('pick Deutsch on the title, play in it, keep it after a reload, switch back', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  const start = page.getByTestId('start');
+  await expect(start).toContainText('Start');
+  await expect(page.getByTestId('lang-en')).toHaveAttribute('aria-pressed', 'true');
+
+  // Switching reloads the page (the painted signs are built at load), and it comes back to the title in German.
+  await Promise.all([page.waitForEvent('load'), page.getByTestId('lang-de').click()]);
+  await expect(start).toContainText('Los');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(page.getByTestId('lang-de')).toHaveAttribute('aria-pressed', 'true');
+  await start.click();
+  await expect(page.getByTestId('active-name').first()).toHaveText('Bram');
+  await expect(page.locator('.wh-job .wh-lbl').first()).toHaveText('Ziel');
+
+  await page.reload();
+  await expect(page.getByTestId('start')).toContainText('Los');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+
+  await Promise.all([page.waitForEvent('load'), page.getByTestId('lang-en').click()]);
+  await expect(page.getByTestId('start')).toContainText('Start');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.reload();
+  await expect(page.getByTestId('start')).toContainText('Start');
+});
+
+test('street entertainers perform on the city square by day', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => { const w = __wh as unknown as { time: number }; w.time = 0.5; });
+  await warp(page, 0, 400, 0.3, 6);
+  await warp(page, 1, 401, 0.3, 5);
+  type Act = { kind: string; part: number; x: number; z: number; homeX: number; homeZ: number; state: string; pose: string };
+  const acts = (): Promise<Act[]> => page.evaluate(() => (__wh as unknown as { acts: Act[] }).acts);
+  // Every act's performers on their spots, doing their act: the band is three.
+  await expect.poll(async () => (await acts()).filter((a) => a.state === 'act').length, { timeout: 15000 }).toBe(10);
+  const list = await acts();
+  expect(new Set(list.map((a) => a.kind))).toEqual(new Set(['band', 'juggler', 'drummer', 'dancer', 'statue', 'mime', 'fiddler', 'caricaturist']));
+  for (const a of list) {
+    expect(Math.hypot(a.x - a.homeX, a.z - a.homeZ), a.kind).toBeLessThan(0.6);
+    expect(['idle', 'walk', 'limp'], a.kind).not.toContain(a.pose);
+  }
+  // Late at night they pack up (the band plays on while the square is lit).
+  await page.evaluate(() => { const w = __wh as unknown as { time: number }; w.time = 0.2; });
+  await expect.poll(async () => (await acts()).filter((a) => a.state === 'packed').length, { timeout: 15000 }).toBe(10);
+});

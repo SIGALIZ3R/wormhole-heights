@@ -33,7 +33,7 @@ export const SQUARE = { x: 400, z: 20 } as const;
 
 export interface City {
   blocks: Block[];
-  /** Spots in the square kept for street entertainers (named "Entertainer: <act>"), facing the crowd. Nothing uses them yet. */
+  /** Spots in the square kept for street entertainers (named "Entertainer: <act>"), facing the crowd. systems/acts.ts puts a performer on each. */
   acts: Spot[];
   /** The blocks of the walk-in businesses, borrowed whole from downtown (shops.ts checks them). */
   borrowed: Set<Block>;

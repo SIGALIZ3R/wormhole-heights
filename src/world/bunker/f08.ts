@@ -2,6 +2,7 @@ import type { Block } from '../blocks';
 import type { Q } from '../kit';
 import { board, pix, text } from './f07';
 import { BK, G, LIT, P, console as desk, lockers, partition, place, railing, stairs, type FloorContent, type FloorKit, type FloorPickup, type FloorRide, type FloorSpawn } from './kit';
+import { signLines, signText } from '../../i18n';
 
 /**
  * B8, The Rec Deck: where the bunker goes to waste an afternoon. Dark carpet, neon everywhere.
@@ -127,7 +128,7 @@ export function floor08(kit: FloorKit): FloorContent {
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(P(SX + sx * 3.6, 0, SZ + sz * 3.6, 0.9, 3.5, 0.9, N.dark), P(SX + sx * 3.6, 1.2, SZ + sz * 3.6, 0.94, 0.08, 0.94, N.yellow, LIT), P(SX + sx * 3.6, 3.2, SZ + sz * 3.6, 0.94, 0.08, 0.94, N.yellow, LIT));
   add(P(SX, 3.5, SZ, 9.4, 0.5, 9.4, N.dark, G), P(SX, 3.44, SZ, 9.0, 0.06, 9.0, BK.lamp, LIT), P(SX, 3.62, SZ, 9.5, 0.1, 9.5, N.pink, { ...LIT, detail: true }), P(SX, 3.86, SZ, 9.5, 0.1, 9.5, N.cyan, { ...LIT, detail: true }));
-  for (const [q, x, z] of [[2, SX, SZ - 4.76], [0, SX, SZ + 4.76], [3, SX - 4.76, SZ], [1, SX + 4.76, SZ]] as const) add(place(text('SNACKS', 0.34, N.yellow, { ...LIT, detail: true }, 0.03), x, z, q, 3.58));
+  for (const [q, x, z] of [[2, SX, SZ - 4.76], [0, SX, SZ + 4.76], [3, SX - 4.76, SZ], [1, SX + 4.76, SZ]] as const) add(place(text(signText('sign.f08.snacks'), 0.34, N.yellow, { ...LIT, detail: true }, 0.03), x, z, q, 3.58));
   // The cup on the roof: striped, lidded, a straw through the top.
   for (let k = 0; k < 6; k++) add(P(SX, 4.0 + k * 0.66, SZ, 3.0 + k * 0.14, 0.66, 3.0 + k * 0.14, k % 2 ? N.white : N.cupRed, { shape: 'cyl', ghost: true, detail: true }));
   add(P(SX, 7.96, SZ, 4.0, 0.2, 4.0, N.white, { shape: 'cyl', ghost: true }), P(SX, 8.16, SZ, 3.5, 0.9, 3.5, 0xdfe8ff, { shape: 'dome', ghost: true }), P(SX + 0.6, 8.3, SZ, 0.3, 1.9, 0.3, N.lime, { shape: 'cyl', ghost: true, glow: true }), P(SX + 1.1, 10.0, SZ, 1.3, 0.3, 0.3, N.lime, { shape: 'round', ghost: true, glow: true }));
@@ -151,7 +152,7 @@ export function floor08(kit: FloorKit): FloorContent {
   // Stools round the outside.
   for (let i = 0; i < 5; i++) add(stool(SX - 2.8 + i * 1.4, SZ - 4.55, i % 2 ? N.pink : N.cyan));
   for (let i = 0; i < 4; i++) add(stool(SX - 4.55, SZ - 2.1 + i * 1.4, i % 2 ? N.lime : N.pink), stool(SX + 4.55, SZ - 2.1 + i * 1.4, i % 2 ? N.cyan : N.yellow));
-  add(board(['NO REFUNDS.', 'NO PREFUNDS.'], 0.1, SX - 1.6, 1.6, SZ + 4.02, 0, N.yellow, N.darker, true), P(SX - 1.6, 1.1, SZ + 3.9, 0.06, 0.5, 0.06, N.chrome, G));
+  add(board(signLines('sign.f08.no_refunds'), 0.1, SX - 1.6, 1.6, SZ + 4.02, 0, N.yellow, N.darker, true), P(SX - 1.6, 1.1, SZ + 3.9, 0.06, 0.5, 0.06, N.chrome, G));
   spawns.push({ kind: 'human', variant: 6, color: N.cupRed, x: SX - 0.2, z: SZ - 2.5, pose: 'talk', yaw: Math.PI });
   spawns.push({ kind: 'human', variant: 5, color: 0x4ac8ff, x: SX - 1.4, z: SZ - 4.55, y: 0.14, pose: 'sit', yaw: 0 }, { kind: 'alien', variant: 2, color: 0xffb04a, x: SX + 4.55, z: SZ - 0.7, y: 0.14, pose: 'sit', yaw: -Math.PI / 2 });
   pickups.push({ kind: 'item', id: 'bulk', x: SX + 0.6, z: SZ + 1.6 });
@@ -164,7 +165,7 @@ export function floor08(kit: FloorKit): FloorContent {
       for (const [q, dz] of [[0, 0.44], [2, -0.44]] as const) {
         const dead = n === 23;
         add(place(cabinet(BODY[(n * 3 + Math.round(zr)) % BODY.length]!, dead ? N.darker : [0x1a2a6a, 0x3a1a5a, 0x0a3a4a, 0x4a1a2a][n % 4]!, dead ? N.trim : NEON[(n * 5 + 1) % 6]!, n), x, zr + dz, q));
-        if (dead) add(board(['OUT OF ORDER', 'SINCE FOREVER'], 0.05, x, 1.2, zr + dz + (q ? -0.07 : 0.07), q, N.darker, N.white, false));
+        if (dead) add(board(signLines('sign.f08.out_of_order'), 0.05, x, 1.2, zr + dz + (q ? -0.07 : 0.07), q, N.darker, N.white, false));
         n++;
       }
     }
@@ -212,7 +213,7 @@ export function floor08(kit: FloorKit): FloorContent {
   }
   spawns.push({ kind: 'human', variant: 7, color: 0x1a1a22, x: -18.2, z: 30.8, pose: 'idle', yaw: 0 }, { kind: 'human', variant: 5, color: 0xffd04a, x: -22.5, z: 14.75, pose: 'idle', yaw: Math.PI }, { kind: 'alien', variant: 1, color: 0x7a9aff, x: -26, z: 20.2, pose: 'talk', yaw: Math.PI }, { kind: 'wizard', variant: 0, color: 0x7a4ad8, x: -17.5, z: 23.25, pose: 'idle', yaw: 0 });
   spawns.push({ kind: 'human', variant: 5, color: 0x6ad88a, x: -12.4, z: 20 }, { kind: 'human', variant: 0, color: 0x8a6aff, x: -12.6, z: 29 });
-  add(neon(['ARCADE'], 0.6, -22.3, 5.6, 10.3, 2, N.lime), P(-22.3, 6.9, 10.3, 0.04, H - 7.4, 0.04, N.dark, G), P(-24.3, 6.9, 10.3, 0.04, H - 7.4, 0.04, N.dark, G), P(-20.3, 6.9, 10.3, 0.04, H - 7.4, 0.04, N.dark, G));
+  add(neon(signLines('sign.f08.arcade'), 0.6, -22.3, 5.6, 10.3, 2, N.lime), P(-22.3, 6.9, 10.3, 0.04, H - 7.4, 0.04, N.dark, G), P(-24.3, 6.9, 10.3, 0.04, H - 7.4, 0.04, N.dark, G), P(-20.3, 6.9, 10.3, 0.04, H - 7.4, 0.04, N.dark, G));
   rides.push({ kind: 'board', x: -12.2, z: 16, yaw: 0 });
 
   // --- The prize counter (near left) ----------------------------------------------------------------------------------------
@@ -228,7 +229,7 @@ export function floor08(kit: FloorKit): FloorContent {
       if (rng.next() < 0.4) add(P(x - s * 0.2, 0.55 + lv * 0.62 + s * 0.55, 1.5, 0.06, 0.06, 0.03, N.darker, G), P(x + s * 0.2, 0.55 + lv * 0.62 + s * 0.55, 1.5, 0.06, 0.06, 0.03, N.darker, G));
     }
   }
-  add(neon(['PRIZES'], 0.5, -22.5, 3.7, 1.26, 0, N.pink), board(['ALL PRIZES 9999999 TICKETS', 'OR BEST OFFER'], 0.09, -27, 1.5, 6.1, 0, N.yellow, N.darker, true), P(-27, 1.06, 6.0, 0.05, 0.44, 0.05, N.chrome, G));
+  add(neon(signLines('sign.f08.prizes'), 0.5, -22.5, 3.7, 1.26, 0, N.pink), board(signLines('sign.f08.all_prizes_9999999_ticke'), 0.09, -27, 1.5, 6.1, 0, N.yellow, N.darker, true), P(-27, 1.06, 6.0, 0.05, 0.44, 0.05, N.chrome, G));
   // The big one nobody can afford: a plush slug two and a half metres long, with a price tag.
   add(P(-10.4, 0, 3.2, 1.7, 1.3, 2.8, 0x9ae06a, { shape: 'round' }), P(-10.4, 1.0, 4.2, 1.3, 1.1, 1.2, 0xa8ec78, { shape: 'round' }), P(-10.4, 0.02, 3.2, 1.9, 0.2, 3.0, 0xd8f4a8, { shape: 'round', ghost: true }));
   for (const sx of [-1, 1]) add(P(-10.4 + sx * 0.3, 2.0, 4.5, 0.1, 0.6, 0.1, 0xa8ec78, G), P(-10.4 + sx * 0.3, 2.55, 4.5, 0.3, 0.3, 0.3, N.white, { shape: 'sphere', ghost: true }), P(-10.4 + sx * 0.3, 2.62, 4.63, 0.14, 0.14, 0.08, N.darker, { shape: 'sphere', ghost: true }));
@@ -243,7 +244,7 @@ export function floor08(kit: FloorKit): FloorContent {
     add(P(27, 0.3 + lv * 0.46, 1.28, 14, 0.04, 0.1, N.trim, G));
     for (let i = 0; i < 24; i++) if ((i * 7 + lv * 3) % 5) for (const e of [0, 0.16]) add(P(20.6 + i * 0.56 + e, 0.34 + lv * 0.46, 1.36, 0.13, 0.12, 0.3, [N.red, N.blue, N.white, 0x8a5a3a][(i + lv) % 4]!, { shape: 'round', ghost: true }));
   }
-  add(neon(['SHOES'], 0.4, 27, 2.8, 1.26, 0, N.cyan), board(['RING BELL.', 'BELL IS BROKEN.'], 0.08, 24, 1.3, 6.1, 0, N.darker, N.white, false), P(24, 1.06, 5.9, 0.16, 0.1, 0.16, N.gold, { shape: 'dome', ghost: true }));
+  add(neon(signLines('sign.f08.shoes'), 0.4, 27, 2.8, 1.26, 0, N.cyan), board(signLines('sign.f08.ring_bell'), 0.08, 24, 1.3, 6.1, 0, N.darker, N.white, false), P(24, 1.06, 5.9, 0.16, 0.1, 0.16, N.gold, { shape: 'dome', ghost: true }));
   for (const [x, c, i] of [[9.6, N.red, 0], [11, N.blue, 1], [12.4, N.lime, 2]] as const) {
     add(P(x, 0, 1.1, 1.2, 2.1, 0.9, N.dark), P(x - 0.12, 0.7, 1.56, 0.8, 1.2, 0.02, 0xdff6ff, { glow: true }), P(x, 1.96, 1.56, 1.1, 0.1, 0.02, c, LIT), P(x + 0.42, 1.0, 1.56, 0.14, 0.5, 0.02, c, LIT), P(x - 0.12, 0.25, 1.56, 0.7, 0.2, 0.02, N.darker, G));
     for (let k = 0; k < 12; k++) add(P(x - 0.4 + (k % 4) * 0.19, 0.78 + Math.floor(k / 4) * 0.38, 1.58, 0.12, 0.26, 0.02, NEON[(k + i * 2) % 6]!, G));
@@ -260,7 +261,7 @@ export function floor08(kit: FloorKit): FloorContent {
   }
   add(P(17.6, 0, 7.4, 1.0, 0.5, 1.6, N.trim, { shape: 'round' }), P(17.6, 0.5, 7.4, 0.7, 0.8, 1.5, N.white, { shape: 'round' }), P(17.6, 0.9, 8.3, 0.5, 0.5, 0.6, N.red, { shape: 'cone', ghost: true }), P(17.6, 1.1, 7.5, 0.4, 0.4, 0.5, N.cyan, { shape: 'sphere', ghost: true, glow: true }));
   for (const s of [-1, 1]) add(P(17.6 + s * 0.45, 0.5, 6.7, 0.1, 0.6, 0.5, N.red, { shape: 'prismZ', ghost: true }));
-  add(P(17.6, 0.3, 6.55, 0.3, 0.3, 0.1, N.orange, { shape: 'cone', ghost: true, glow: true }), board(['1 COIN: SPACE.', '2 COINS: BACK.'], 0.07, 16.9, 0.9, 6.0, 2, N.yellow, N.darker, true), P(16.9, 0, 6.03, 0.05, 0.9, 0.05, N.chrome, G));
+  add(P(17.6, 0.3, 6.55, 0.3, 0.3, 0.1, N.orange, { shape: 'cone', ghost: true, glow: true }), board(signLines('sign.f08.1_coin_space'), 0.07, 16.9, 0.9, 6.0, 2, N.yellow, N.darker, true), P(16.9, 0, 6.03, 0.05, 0.9, 0.05, N.chrome, G));
   add(P(7.6, 0, 1.0, 0.6, 0.9, 0.6, N.trim, { shape: 'cyl' }), P(7.6, 0.9, 1.0, 0.64, 0.08, 0.64, N.lime, { shape: 'cyl', ghost: true, glow: true }));
   spawns.push({ kind: 'human', variant: 5, color: 0xff9ad0, x: 10.35, z: 6.4, y: 0.14, pose: 'sit', yaw: -Math.PI / 2 });
 
@@ -299,13 +300,13 @@ export function floor08(kit: FloorKit): FloorContent {
   // Lane 2's ball, which nobody threw, hanging over the boards with a tail of light.
   add(P(23.5, 0.8, 26, 0.3, 0.3, 0.3, 0x9affb0, { shape: 'sphere', ghost: true, glow: true }));
   for (let k = 1; k < 6; k++) add(P(23.5, 0.86 - k * 0.012, 26 - k * 0.42, 0.24 - k * 0.035, 0.24 - k * 0.035, 0.24 - k * 0.035, 0x4ad880, { shape: 'sphere', ghost: true, glow: true }));
-  add(neon(['LANE 2 IS HAUNTED'], 0.16, 23.5, 4.3, 15.6, 2, 0x9affb0), neon(['BOWL'], 0.6, 25.2, 5.9, 10.5, 2, N.cyan), P(24, 6.9, 10.5, 0.04, H - 7.4, 0.04, N.dark, G), P(26.4, 6.9, 10.5, 0.04, H - 7.4, 0.04, N.dark, G));
+  add(neon(signLines('sign.f08.lane_2_is_haunted'), 0.16, 23.5, 4.3, 15.6, 2, 0x9affb0), neon(signLines('sign.f08.bowl'), 0.6, 25.2, 5.9, 10.5, 2, N.cyan), P(24, 6.9, 10.5, 0.04, H - 7.4, 0.04, N.dark, G), P(26.4, 6.9, 10.5, 0.04, H - 7.4, 0.04, N.dark, G));
   // The pin machines: one long housing, a striped mask, vents on top.
   add(P(25.2, 1.0, 34.5, 19, 2.4, 2.2, N.dark), P(25.2, 0, 34.9, 19, 1.0, 1.4, N.dark), P(25.2, 1.06, 33.38, 19, 1.5, 0.03, N.pad, G), P(25.2, 2.56, 33.37, 19, 0.08, 0.04, N.pink, { ...LIT, detail: true }), P(25.2, 3.4, 34.5, 19.1, 0.1, 2.3, N.trim, G));
   for (let x = 16.4; x < 34.5; x += 1.0) if (LANES.every((l) => Math.abs(l - x) > 0.7)) add(P(x, 1.1, 33.36, 0.12, 1.4, 0.02, x % 2 > 1 ? N.cyan : N.purple, LIT));
   spawns.push({ kind: 'alien', variant: 1, color: 0xff7ad0, x: 19.5, z: 15.2, y: 0.06, pose: 'wave', yaw: 0 }, { kind: 'human', variant: 8, color: 0xffa040, x: 27.5, z: 14.4, y: 0.06, pose: 'idle', yaw: 0 }, { kind: 'human', variant: 4, color: 0x6a8aff, x: 28.8, z: 11.45, y: 0.0, pose: 'sit', yaw: 0 }, { kind: 'wizard', variant: 3, color: 0x3a8a6a, x: 22.3, z: 11.45, y: 0.0, pose: 'sit', yaw: 0 });
   // Behind the pins: the service corridor. Spare pins in crates, a panel, somebody who is meant to be fixing lane 2.
-  add(P(25.2, 0.003, 36.6, 19, 0.008, 1.9, 0x3a3a48, G), board(['STAFF ONLY-ISH'], 0.1, 15.9, 2.0, 35.62, 0, N.yellow, N.darker, true));
+  add(P(25.2, 0.003, 36.6, 19, 0.008, 1.9, 0x3a3a48, G), board(signLines('sign.f08.staff_only_ish'), 0.1, 15.9, 2.0, 35.62, 0, N.yellow, N.darker, true));
   for (const x of LANES) { add(P(x, 0.4, 35.64, 1.4, 1.6, 0.06, BK.steelDark, G), P(x - 0.4, 1.4, 35.69, 0.2, 0.2, 0.02, x === 23.5 ? N.red : N.lime, LIT), P(x + 0.2, 0.7, 35.69, 0.6, 0.5, 0.02, N.darker, G)); for (let k = 0; k < 4; k++) add(P(x + 0.2, 0.76 + k * 0.1, 35.7, 0.5, 0.03, 0.012, BK.steel, G)); }
   for (const [x, z] of [[18, 37.2], [21.4, 37.3], [30.6, 37.2]] as const) {
     add(P(x, 0, z, 0.9, 0.6, 0.7, BK.crate), P(x, 0.6, z, 0.94, 0.04, 0.74, BK.crateDark, G));
@@ -319,9 +320,9 @@ export function floor08(kit: FloorKit): FloorContent {
   add(partition('x', 33, -34.9, -12.85, 6.6, CW, [{ from: -33.7, to: -31, top: 2.7 }]), partition('z', -13, 33.15, 49.9, 6.6, CW, [{ from: 44, to: 46.4, top: 5.9, bottom: 3.2 }]));
   add(P(-23.9, 6.6, 33, 22.3, 0.2, 0.5, N.gold, G), P(-13, 6.6, 41.5, 0.5, 0.2, 17, N.gold, G), P(-32.35, 0.004, 33, 2.7, 0.01, 0.5, N.seat, G));
   // The marquee over the way in.
-  add(P(-31.7, 2.9, 32.5, 5.6, 1.5, 0.7, N.dark, G), P(-31.7, 2.84, 32.5, 5.8, 0.08, 0.8, N.yellow, { ...LIT, detail: true }), P(-31.7, 4.4, 32.5, 5.8, 0.08, 0.8, N.yellow, { ...LIT, detail: true }), place(text('NOW SHOWING', 0.34, N.white, { ...LIT, detail: true }, 0.03), -31.7, 32.13, 2, 3.75), place(text('IT CAME FROM B4', 0.3, N.pink, { ...LIT, detail: true }, 0.03), -31.7, 32.13, 2, 3.2));
+  add(P(-31.7, 2.9, 32.5, 5.6, 1.5, 0.7, N.dark, G), P(-31.7, 2.84, 32.5, 5.8, 0.08, 0.8, N.yellow, { ...LIT, detail: true }), P(-31.7, 4.4, 32.5, 5.8, 0.08, 0.8, N.yellow, { ...LIT, detail: true }), place(text(signText('sign.f08.now_showing'), 0.34, N.white, { ...LIT, detail: true }, 0.03), -31.7, 32.13, 2, 3.75), place(text(signText('sign.f08.it_came_from_b4'), 0.3, N.pink, { ...LIT, detail: true }, 0.03), -31.7, 32.13, 2, 3.2));
   for (let i = 0; i < 12; i++) add(P(-34.4 + i * 0.49, 4.62, 32.3, 0.16, 0.16, 0.16, i % 2 ? N.yellow : N.white, { shape: 'sphere', ghost: true, glow: true }));
-  add(neon(['CINEMA'], 0.5, -31.7, 5.0, 32.5, 2, N.red), P(-34.25, 0, 32.4, 0.5, 1.0, 0.5, N.gold, { shape: 'cyl' }), P(-30.8, 0, 32.4, 0.5, 1.0, 0.5, N.gold, { shape: 'cyl' }), P(-34.25, 1.0, 32.4, 0.3, 0.3, 0.3, N.seat, { shape: 'sphere', ghost: true }), P(-30.8, 1.0, 32.4, 0.3, 0.3, 0.3, N.seat, { shape: 'sphere', ghost: true }));
+  add(neon(signLines('sign.f08.cinema'), 0.5, -31.7, 5.0, 32.5, 2, N.red), P(-34.25, 0, 32.4, 0.5, 1.0, 0.5, N.gold, { shape: 'cyl' }), P(-30.8, 0, 32.4, 0.5, 1.0, 0.5, N.gold, { shape: 'cyl' }), P(-34.25, 1.0, 32.4, 0.3, 0.3, 0.3, N.seat, { shape: 'sphere', ghost: true }), P(-30.8, 1.0, 32.4, 0.3, 0.3, 0.3, N.seat, { shape: 'sphere', ghost: true }));
   // The screen, with drapes either side.
   add(P(-34.8, 1.6, CZ + 0.2, 0.2, 5.9, 12.8, N.darker, G), place(pix(film(), 0.25, FILM_PAL, { ...LIT, detail: true }, 0.04), -34.68, CZ + 0.2, 1, 1.9));
   for (const z of [34.3, 48.5]) for (let k = 0; k < 4; k++) add(P(-34.6 + (k % 2) * 0.12, 0, z - 0.5 + k * 0.34, 0.3, 7.6, 0.34, k % 2 ? N.seat : N.seatDark, G));
@@ -339,10 +340,10 @@ export function floor08(kit: FloorKit): FloorContent {
   // Bean bags down the front, spilled popcorn, exit lights.
   for (const [z, c] of [[37.5, N.pink], [39.6, N.cyan], [43.4, N.lime], [45.8, N.purple]] as const) add(P(-31.4, 0, z, 1.1, 0.45, 1.1, c, { shape: 'round' }));
   for (let i = 0; i < 26; i++) add(P(-30.8 + rng.range(-0.9, 0.9), 0.005, 35 + rng.range(-0.7, 0.7), 0.07, 0.05, 0.07, N.popcorn, G));
-  add(P(-30.6, 0, 34.6, 0.3, 0.36, 0.3, N.cupRed, { shape: 'round', ghost: true }), neon(['EXIT'], 0.14, -32.35, 2.8, 33.17, 0, N.lime), neon(['DISCO'], 0.14, -13.17, 6.0, 45.2, 3, N.pink));
+  add(P(-30.6, 0, 34.6, 0.3, 0.36, 0.3, N.cupRed, { shape: 'round', ghost: true }), neon(signLines('sign.f08.exit'), 0.14, -32.35, 2.8, 33.17, 0, N.lime), neon(signLines('sign.f08.disco'), 0.14, -13.17, 6.0, 45.2, 3, N.pink));
   // The landing: the projector on its stand, and the booth in the corner where the reels are kept.
   add(P(-15.6, 3.2, 40.4, 0.6, 1.0, 0.6, N.dark), P(-15.7, 4.2, 40.4, 1.0, 0.5, 0.6, BK.steelDark, G), P(-16.24, 4.34, 40.4, 0.1, 0.24, 0.24, 0xfff6c0, { shape: 'sphere', ghost: true, glow: true }), P(-15.5, 4.7, 40.2, 0.1, 0.5, 0.5, N.dark, { shape: 'sphere', ghost: true }), P(-15.5, 4.7, 40.62, 0.1, 0.5, 0.5, N.dark, { shape: 'sphere', ghost: true }));
-  add(partition('x', 47.4, -17.2, -13.15, 2.6, CW, [{ from: -15.6, to: -14.3, top: 2.1 }], 0.2, 3.2), P(-17.15, 3.2, 48.6, 0.2, 2.6, 2.6, CW), P(-15.2, 5.8, 48.6, 4.1, 0.14, 2.7, N.darker, G), board(['REELS. REAL ONES.'], 0.07, -16.4, 4.6, 47.28, 2, N.darker, N.white, false));
+  add(partition('x', 47.4, -17.2, -13.15, 2.6, CW, [{ from: -15.6, to: -14.3, top: 2.1 }], 0.2, 3.2), P(-17.15, 3.2, 48.6, 0.2, 2.6, 2.6, CW), P(-15.2, 5.8, 48.6, 4.1, 0.14, 2.7, N.darker, G), board(signLines('sign.f08.reels_real_ones'), 0.07, -16.4, 4.6, 47.28, 2, N.darker, N.white, false));
   for (let k = 0; k < 5; k++) add(P(-16.6, 3.2 + k * 0.14, 49.2, 0.7, 0.12, 0.7, k % 2 ? BK.steel : BK.steelDark, { shape: 'cyl', ghost: k > 0 }));
   add(P(-14, 3.2, 49.3, 0.9, 0.8, 0.7, BK.crate), P(-14, 4.5, 49.82, 1.4, 0.9, 0.03, 0x1a2a6a, LIT), P(-14.3, 4.7, 49.8, 0.4, 0.4, 0.02, N.orange, LIT));
   pickups.push({ kind: 'weapon', wid: 'laser', x: -15.4, z: 48.6, y: 3.2 });
@@ -356,7 +357,7 @@ export function floor08(kit: FloorKit): FloorContent {
   add(P(0.05, MY - 0.16, 46.5, 25.9, 0.16, 7, BK.steelDark), P(0.05, MY, 46.5, 25.7, 0.008, 6.8, N.pad, G), P(0.05, MY - 0.4, MZ0 + 0.1, 25.9, 0.24, 0.3, N.dark, G), P(0.05, MY - 0.36, MZ0 - 0.06, 25.9, 0.08, 0.04, N.pink, { ...LIT, detail: true }), P(0.05, MY - 0.24, MZ0 - 0.06, 25.9, 0.08, 0.04, N.cyan, { ...LIT, detail: true }));
   for (const x of [-12.5, -6.3, 0, 6.3, 12.7]) add(P(x, 0, MZ0 + 0.25, 0.4, MY - 0.16, 0.4, N.dark), P(x, 1.4, MZ0 + 0.25, 0.44, 0.08, 0.44, N.purple, LIT));
   add(railing('x', MZ0 + 0.06, -12.85, 10.9, MY, N.pink), railing('z', 12.94, MZ0, 45, MY, N.pink), railing('z', 12.94, 46.6, 49.9, MY, N.pink), stairs(12, 37, 0, MY, 2, 0, 0x5a4a8a));
-  add(neon(['POOL'], 0.4, -1.5, 4.6, 34.4, 2, N.lime), P(-2.6, 5.5, 34.4, 0.04, H - 6, 0.04, N.dark, G), P(-0.4, 5.5, 34.4, 0.04, H - 6, 0.04, N.dark, G), neon(['UP: DISCO'], 0.2, 12, 4.9, 36.9, 2, N.pink), P(12, 5.4, 36.9, 0.04, H - 5.9, 0.04, N.dark, G));
+  add(neon(signLines('sign.f08.pool'), 0.4, -1.5, 4.6, 34.4, 2, N.lime), P(-2.6, 5.5, 34.4, 0.04, H - 6, 0.04, N.dark, G), P(-0.4, 5.5, 34.4, 0.04, H - 6, 0.04, N.dark, G), neon(signLines('sign.f08.up_disco'), 0.2, 12, 4.9, 36.9, 2, N.pink), P(12, 5.4, 36.9, 0.04, H - 5.9, 0.04, N.dark, G));
   // Under the mezzanine: a card game, sofas, a jukebox, darts.
   add(P(-7.5, 0, 46.2, 1.3, 0.74, 1.3, 0x2a5a3a, { shape: 'cyl' }), P(-7.5, 0.74, 46.2, 1.5, 0.05, 1.5, N.felt, { shape: 'cyl', ghost: true }));
   for (const [dx, dz] of [[-1.1, 0], [1.1, 0], [0, 1.1], [0, -1.1]] as const) add(P(-7.5 + dx, 0, 46.2 + dz, 0.5, 0.45, 0.5, N.seat, { shape: 'round' }));
@@ -366,7 +367,7 @@ export function floor08(kit: FloorKit): FloorContent {
   add(P(-11.4, 0, 49.2, 1.3, 1.5, 0.9, 0x5a2b5f), P(-11.4, 1.5, 49.2, 1.3, 0.7, 0.9, N.pink, { shape: 'prismX', glow: true }), P(-11.4, 0.5, 48.74, 1.0, 0.8, 0.02, N.yellow, LIT), P(-11.4, 0.2, 48.74, 0.9, 0.2, 0.02, N.cyan, LIT));
   for (let k = 0; k < 5; k++) add(P(-11.8 + k * 0.2, 0.6, 48.72, 0.1, 0.6, 0.012, N.darker, G));
   for (const [x, c] of [[-3.4, N.red], [-1.4, N.lime]] as const) add(P(x, 1.3, 49.82, 0.9, 0.9, 0.06, N.darker, { shape: 'sphere', ghost: true }), P(x, 1.42, 49.78, 0.66, 0.66, 0.04, N.white, { shape: 'sphere', ghost: true }), P(x, 1.56, 49.75, 0.38, 0.38, 0.04, c, { shape: 'sphere', ghost: true }), P(x, 1.68, 49.72, 0.14, 0.14, 0.04, N.yellow, { shape: 'sphere', ghost: true, glow: true }), P(x + 0.2, 1.5, 49.6, 0.02, 0.02, 0.24, N.chrome, G));
-  add(board(['8 BALL KNOWS'], 0.09, -2.4, 2.5, 49.86, 2, N.purple, N.darker, true));
+  add(board(signLines('sign.f08.8_ball_knows'), 0.09, -2.4, 2.5, 49.86, 2, N.purple, N.darker, true));
   for (const [x, z, w, d] of [[4.5, 49.1, 3.6, 0.9], [6.7, 47.4, 0.9, 2.4]] as const) add(P(x, 0, z, w, 0.42, d, N.purple, { shape: 'round' }), P(x + (w > d ? 0 : 0.36), 0.42, z + (w > d ? 0.36 : 0), w > d ? w : 0.2, 0.5, w > d ? 0.2 : d, 0x7a5ad8, { shape: 'round' }));
   add(P(4.2, 0, 47.2, 1.4, 0.36, 0.9, N.dark, { shape: 'round' }), P(4.2, 0.36, 47.2, 0.2, 0.26, 0.2, N.cupRed, { shape: 'cyl', ghost: true }), P(10.6, 0, 49.3, 0.8, 1.7, 0.7, N.chrome), P(10.6, 0.3, 48.94, 0.6, 1.2, 0.02, 0xdff6ff, { glow: true }));
   for (const x of [-9.5, -3, 3.5, 9.8]) add(P(x, MY - 0.42, 46.6, 0.9, 0.06, 0.9, N.dark, { shape: 'cyl', ghost: true }), P(x, MY - 0.46, 46.6, 0.7, 0.04, 0.7, [N.pink, N.cyan, N.lime, N.purple][Math.abs(Math.round(x)) % 4]!, { shape: 'cyl', ghost: true, glow: true }));
@@ -404,11 +405,11 @@ export function floor08(kit: FloorKit): FloorContent {
     add(P(x, 0, 45.8, 0.4, top, 1.6, i % 2 ? N.yellow : 0xffc83a), P(x, top, 45.8, 0.4, 0.012, 0.5, N.white, G));
     for (const s of [-1, 1]) add(P(x, top, 45.8 + s * 0.86, 0.44, 0.34, 0.24, i % 2 ? N.pink : N.purple, { shape: 'round' }));
   }
-  add(P(13.3, MY + 1.9, 45.8, 0.3, 0.3, 2.2, N.pink, { shape: 'round', ghost: true }), P(13.3, MY, 44.86, 0.2, 2.0, 0.2, N.pink, G), P(13.3, MY, 46.74, 0.2, 2.0, 0.2, N.pink, G), neon(['THIS WAY DOWN'], 0.1, 13.3, MY + 2.2, 45.8, 3, N.yellow));
+  add(P(13.3, MY + 1.9, 45.8, 0.3, 0.3, 2.2, N.pink, { shape: 'round', ghost: true }), P(13.3, MY, 44.86, 0.2, 2.0, 0.2, N.pink, G), P(13.3, MY, 46.74, 0.2, 2.0, 0.2, N.pink, G), neon(signLines('sign.f08.this_way_down'), 0.1, 13.3, MY + 2.2, 45.8, 3, N.yellow));
   // The claw: a crane arm from the ceiling with three fingers round a very large ball, and a desk to "work" it from.
   add(P(25.5, 7.2, 44, 0.16, H - 7.2, 0.16, N.chrome, G), P(25.5, 6.6, 44, 1.2, 0.7, 1.2, N.dark, { shape: 'cyl', ghost: true }), P(25.5, 6.5, 44, 1.3, 0.12, 1.3, N.pink, { shape: 'cyl', ghost: true, glow: true }), P(25.5, 4.1, 44, 1.5, 1.5, 1.5, N.yellow, { shape: 'sphere', ghost: true, glow: true, detail: true }));
   for (const [dx, dz] of [[1, 0], [-0.5, 0.87], [-0.5, -0.87]] as const) add(P(25.5 + dx * 0.55, 6.0, 44 + dz * 0.55, 0.14 + Math.abs(dx) * 0.6, 0.14, 0.14 + Math.abs(dz) * 0.6, N.chrome, G), P(25.5 + dx * 0.95, 4.5, 44 + dz * 0.95, 0.14, 1.6, 0.14, N.chrome, G), P(25.5 + dx * 0.75, 4.4, 44 + dz * 0.75, 0.14 + Math.abs(dx) * 0.4, 0.14, 0.14 + Math.abs(dz) * 0.4, N.chrome, G));
-  add(desk(16.6, 41.6, 1, 2.2, N.yellow), board(['PRIZE EVERY TIME.', 'PRIZE IS BALLS.'], 0.09, 16.1, 1.7, 41.6, 1, N.yellow, N.darker, true), P(16.15, 1.4, 41.6, 0.05, 0.4, 0.05, N.chrome, G));
+  add(desk(16.6, 41.6, 1, 2.2, N.yellow), board(signLines('sign.f08.prize_every_time'), 0.09, 16.1, 1.7, 41.6, 1, N.yellow, N.darker, true), P(16.15, 1.4, 41.6, 0.05, 0.4, 0.05, N.chrome, G));
   // Foam blocks stacked in the corner.
   for (const [x, z, y, s, c] of [[34, 38.4, 0, 1.2, N.cyan], [33.9, 39.8, 0, 1.0, N.pink], [34, 38.5, 1.2, 0.9, N.yellow], [32.6, 38.3, 0, 0.9, N.lime], [14.4, 49, 0, 1.1, N.purple], [14.3, 47.8, 0, 0.8, N.orange]] as const) add(P(x, y, z, s, s, s, c, { shape: 'round' }));
   spawns.push({ kind: 'human', variant: 5, color: 0xff7a4a, x: 24, z: 42 }, { kind: 'alien', variant: 2, color: 0x7ae0ff, x: 29, z: 46 }, { kind: 'human', variant: 5, color: 0xb6ff4a, x: 21, z: 47.5, pose: 'wave', yaw: Math.PI });
@@ -416,7 +417,7 @@ export function floor08(kit: FloorKit): FloorContent {
 
   return {
     blocks: b, spawns, pickups, rides,
-    blurb: 'Cabinets, lanes, a film and a ball pit',
+    blurb: 'bunker.rec.blurb',
     mood: 'mall',
     light: { sky: 0x0b0814, ambient: 0xb9a6ee, ambientK: 0.74, bounce: 0x3a2a5a, key: 0xd8c8ff, keyK: 0.38 },
   };

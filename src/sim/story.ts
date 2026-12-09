@@ -1,3 +1,4 @@
+import { t, tk } from '../i18n';
 import type { GameEvent } from './missions';
 import type { WeaponId } from './inventory';
 
@@ -6,7 +7,12 @@ export type Beat =
   | { say: string; who: 'bram' | 'pip' | 'radio' }
   | { goal: string; count: number; matches: (e: GameEvent) => boolean; weapon?: WeaponId };
 
-export interface Chapter { title: string; beats: Beat[] }
+export interface Chapter { readonly title: string; beats: Beat[] }
+
+/** A spoken line, read from i18n (story.*) each time it is shown. */
+const line = (who: 'bram' | 'pip' | 'radio', key: string): Beat => ({ who, get say() { return tk(key); } });
+/** Something the player has to do: its text from i18n, how many times, and what counts. */
+const goal = (key: string, count: number, matches: (e: GameEvent) => boolean, weapon?: WeaponId): Beat => ({ get goal() { return tk(key); }, count, matches, ...(weapon ? { weapon } : {}) });
 
 /** Goes up whenever the script changes shape, so a save from an older script starts it again instead of landing mid-sentence. */
 export const STORY_REV = 2;
@@ -17,23 +23,23 @@ export const STORY_REV = 2;
  */
 export const CHAPTERS: Chapter[] = [
   {
-    title: 'Prologue: Tuesday',
+    get title() { return t('story.prologue.title'); },
     beats: [
-      { who: 'bram', say: 'Pip. The dialler works. Mostly. Do not point it at the cat.' },
-      { who: 'pip', say: 'We do not have a cat, Professor.' },
-      { who: 'bram', say: 'Not any more. Fire it twice: two doors, one hole. Walk into either.' },
-      { goal: 'Linked pair: fire the wormhole dialler twice, then walk into one of the doors', count: 1, matches: (e) => e.type === 'portal' },
-      { who: 'pip', say: 'I can taste colours. Is that normal?' },
-      { who: 'bram', say: 'It wears off. That was the short hop. Now the long one: hold Z, pick the Candy Wasteland, fire once.' },
-      { goal: 'Hold Z and choose Candy Wasteland, fire once and walk in', count: 1, matches: (e) => e.type === 'dimension' && e.name === 'Candy Wasteland' },
-      { who: 'pip', say: 'Professor, the ground here is fudge.' },
-      { who: 'bram', say: 'Do not eat the ground. The teal gate goes home. So does the wheel: hold Z and pick Home.' },
-      { goal: 'Come home: walk into the teal gate, or hold Z and choose Home', count: 1, matches: (e) => e.type === 'home' },
-      { who: 'bram', say: 'Every world is on that wheel, Pip. So is my scattergun, more or less. It is at the junkyard. Fetch.' },
-      { goal: 'Find the Scrap Scattergun at the Junkyard', count: 1, matches: (e) => e.type === 'weapon' && e.id === 'scatter', weapon: 'scatter' },
-      { who: 'radio', say: 'Attention residents: the robots at the junkyard are not a civic art project. Please stop feeding them.' },
-      { goal: 'Deal with 3 rogue robots', count: 3, matches: (e) => e.type === 'defeat' && e.kind === 'robot' },
-      { who: 'bram', say: 'Good. Now the real trouble can start.' },
+      line('bram', 'story.prologue.line01'),
+      line('pip', 'story.prologue.line02'),
+      line('bram', 'story.prologue.line03'),
+      goal('story.prologue.goal1', 1, (e) => e.type === 'portal'),
+      line('pip', 'story.prologue.line04'),
+      line('bram', 'story.prologue.line05'),
+      goal('story.prologue.goal2', 1, (e) => e.type === 'dimension' && e.name === 'Candy Wasteland'),
+      line('pip', 'story.prologue.line06'),
+      line('bram', 'story.prologue.line07'),
+      goal('story.prologue.goal3', 1, (e) => e.type === 'home'),
+      line('bram', 'story.prologue.line08'),
+      goal('story.prologue.goal4', 1, (e) => e.type === 'weapon' && e.id === 'scatter', 'scatter'),
+      line('radio', 'story.prologue.line09'),
+      goal('story.prologue.goal5', 3, (e) => e.type === 'defeat' && e.kind === 'robot'),
+      line('bram', 'story.prologue.line10'),
     ],
   },
 ];

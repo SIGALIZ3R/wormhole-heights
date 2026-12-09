@@ -2,6 +2,7 @@ import type { Rng } from '../../core/rng';
 import type { Block } from '../blocks';
 import type { Q } from '../kit';
 import { BK, G, LIT, P, barrel, catwalk, ceilingLamp, console, crate, crates, hazard, lightStrip, partition, pipe, place, rack, railing, riser, stairs, type FloorContent, type FloorKit, type FloorPickup, type FloorSpawn } from './kit';
+import { signLines } from '../../i18n';
 
 /**
  * B1, THE LAB. Cold teal light on dark tile. From the lift you look straight at the Maybe Engine, half built on its
@@ -498,15 +499,15 @@ export function floor01(kit: FloorKit): FloorContent {
   // === Notices ==========================================================================================================
   // The engine's name board stands on a solid kerb across the lift's centre line: walk straight out and you stop at it
   // and read it, rather than wandering up onto the plinth.
-  add(place(sign(['THE MAYBE ENGINE', 'PROBABLY SAFE'], 0.26, L.teal), 0, 19.2, 2, 0.62), [P(0, 0, 19.25, 4.7, 0.62, 0.16, BK.steelDark), P(0, 0.24, 19.166, 4.6, 0.1, 0.012, L.teal, LIT)]);
-  add(place(sign(['IF IT GLOWS', 'DO NOT LICK IT'], 0.2, L.yellow), -8.56, 15.6, 1, 1.6), [P(-8.7, 0, 15.6, 0.12, 2.7, 0.12, BK.steelDark)]);
-  add(place(sign(['TANK 7', 'OUT TO LUNCH'], 0.14, L.green), -21, 45.26, 2, 1.5));
-  add(place(sign(['SPECIMEN 12', 'QUITE WELL'], 0.12, L.amber), -12.6, 34.56, 2, 1.5));
-  add(place(sign(['DAYS SINCE LAST BANG', '0'], 0.2, L.red), 26.6, 32.76, 2, 3.75));
-  add(place(sign(['DO NOT ERASE', 'OR READ'], 0.16, L.red, L.board, G), 20.4, 0.52, 0, 2.6));
-  add(place(sign(['HAVE YOU TRIED', 'OFF AND ON'], 0.16, L.blue), 27.2, 11.76, 0, 2.62));
-  add(place(sign(['QUIET', 'THINKING'], 0.14, L.amber), -28.02, 26.5, 1, LOFT_Y - 1.0));
-  add(place(sign(['BEAM ON', 'HATS OFF'], 0.18, L.teal), 3.2, 49.92, 2, 3.2));
+  add(place(sign(signLines('sign.f01.the_maybe_engine'), 0.26, L.teal), 0, 19.2, 2, 0.62), [P(0, 0, 19.25, 4.7, 0.62, 0.16, BK.steelDark), P(0, 0.24, 19.166, 4.6, 0.1, 0.012, L.teal, LIT)]);
+  add(place(sign(signLines('sign.f01.if_it_glows'), 0.2, L.yellow), -8.56, 15.6, 1, 1.6), [P(-8.7, 0, 15.6, 0.12, 2.7, 0.12, BK.steelDark)]);
+  add(place(sign(signLines('sign.f01.tank_7'), 0.14, L.green), -21, 45.26, 2, 1.5));
+  add(place(sign(signLines('sign.f01.specimen_12'), 0.12, L.amber), -12.6, 34.56, 2, 1.5));
+  add(place(sign(signLines('sign.f01.days_since_last_bang'), 0.2, L.red), 26.6, 32.76, 2, 3.75));
+  add(place(sign(signLines('sign.f01.do_not_erase'), 0.16, L.red, L.board, G), 20.4, 0.52, 0, 2.6));
+  add(place(sign(signLines('sign.f01.have_you_tried'), 0.16, L.blue), 27.2, 11.76, 0, 2.62));
+  add(place(sign(signLines('sign.f01.quiet'), 0.14, L.amber), -28.02, 26.5, 1, LOFT_Y - 1.0));
+  add(place(sign(signLines('sign.f01.beam_on'), 0.18, L.teal), 3.2, 49.92, 2, 3.2));
 
   // === By the lift: what you meet first ================================================================================
   // A sign-in desk to the right, a rail of lab coats to the left, teal lamps and floor lines that frame the engine.
@@ -518,7 +519,7 @@ export function floor01(kit: FloorKit): FloorContent {
 
   return {
     blocks: b, spawns, pickups, rides: [{ kind: 'board', x: 11, z: 17.6, yaw: Math.PI / 2 }],
-    blurb: 'Benches, a beamline and things in jars',
+    blurb: 'bunker.lab.blurb',
     light: { sky: 0x070d12, ambient: 0xb4dcd8, ambientK: 0.92, bounce: 0x2f4a52, key: 0xeafcff, keyK: 0.5 },
   };
 }

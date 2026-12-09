@@ -36,6 +36,7 @@ import type { GameCtx, System } from './systems/system';
 import { createTraffic, type TrafficSystem } from './systems/traffic';
 import { createWizards } from './systems/wizards';
 import { createCats } from './systems/cats';
+import { createActs } from './systems/acts';
 import { KITTY_SCALE, ROAD_KINDS, VEHICLES, crashDamage, createVehicle, findParkedCars, lookLift, nearestVehicle, stepVehicle, type Drive, type HeavyKind, type ParkedCar, type Vehicle, type VehicleKind } from './sim/vehicles';
 import { BlockIndex, type Block } from './world/blocks';
 import { BUNKER, bunkerAt, bunkerContent, floorRect, liftAt, liftExit, liftStops, openLift, rideView, steerLift, stepRide, type LiftState } from './world/bunker';
@@ -47,6 +48,7 @@ import { CRAG, HILL, LAKE, buildWorld } from './world/town';
 import { SeatHud, Shell, type WheelEntry } from './ui/hud';
 import { Minimap } from './ui/minimap';
 import { clearSave, loadSave, storeSave } from './ui/storage';
+import { fill, placeName, t, tk } from './i18n';
 
 const DT = 1 / 60;
 /** Lamplight: what a lit room is washed in after dark. */
@@ -62,16 +64,16 @@ const AIM_RANGE = 160;
 /** Creatures further than this from a camera are not drawn (people sitting or flying are, from much further: they are scenery). */
 const NPC_DRAW = 85;
 /** How each other world shows on the destination wheel and on its gate. */
-const WORLD_LOOK: Record<string, { color: number; blurb: string }> = {
-  'Candy Wasteland': { color: 0xff6fb0, blurb: 'Sugar dunes and a river of syrup' },
-  'Topsy-Turvy Mall': { color: 0xf2b84b, blurb: 'Closed for ever. Mind the staff' },
-  'Low-Gravity Moon': { color: 0x9fc4ff, blurb: 'Big jumps, slow falls' },
-  'Cat World': { color: 0xffa6c9, blurb: 'Cat trees, yarn, and bowls like ponds' },
+const WORLD_LOOK: Record<string, { color: number; /** i18n key of its line on the wheel. */ blurb: string }> = {
+  'Candy Wasteland': { color: 0xff6fb0, blurb: 'dest.world.candy' },
+  'Topsy-Turvy Mall': { color: 0xf2b84b, blurb: 'dest.world.mall' },
+  'Low-Gravity Moon': { color: 0x9fc4ff, blurb: 'dest.world.moon' },
+  'Cat World': { color: 0xffa6c9, blurb: 'dest.world.cats' },
 };
 /** The standing gates on the home lot, one per world: a row down the east edge of the driveway facing it, the fourth just behind it by the garage. */
 const GATE_ROW = { x: 19.3, z: [8.1, 11.3, 14.5, 4.9], yaw: -Math.PI / 2 } as const;
 /** Where "Home" on the destination wheel opens, and where a world's teal gate lets you out: the front lawn, looking at the street. */
-const HOME: Arrival = { name: 'Home', x: 0.5, y: 0, z: 11.5, yaw: 0, blurb: 'The front lawn', color: C.teal };
+const HOME: Arrival = { get name() { return t('dest.home.name'); }, x: 0.5, y: 0, z: 11.5, yaw: 0, get blurb() { return t('dest.home.blurb'); }, color: C.teal };
 
 interface Actor {
   p: Player; rig: CharacterRig; inv: Inventory; effects: ActiveEffect[]; mod: Modified;
@@ -100,7 +102,7 @@ interface Actor {
 
 interface Transit { t: number; sx: number; sy: number; sz: number; px: number; py: number; pz: number; color: number; out: boolean; via: 'pair' | 'dial' | 'gate'; arrive: () => number | null }
 const TRANSIT_IN = 0.34, TRANSIT_OUT = 0.3;
-const SPEAKERS = { bram: 'Bram', pip: 'Pip', radio: 'Radio' } as const;
+const SPEAKERS = { bram: (): string => 'Bram', pip: (): string => 'Pip', radio: (): string => t('speaker.radio') } as const;
 
 interface Seat {
   cam: ChaseCam; hud: SeatHud; c: Controls | null;
@@ -176,17 +178,17 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   /** A fast-travel stop at a named place; (fx, fz) is where that is if the map no longer has a place of that name. */
   const travel = (name: string, at: string, yaw: number, blurb: string, fx: number, fz: number): Arrival => {
     const pl: { x: number; z: number; y?: number } = world.places.find((q) => q.name === at) ?? { x: fx, z: fz };
-    return { name, x: pl.x, y: pl.y ?? world.ground(pl.x, pl.z), z: pl.z, yaw, blurb };
+    return { name, x: pl.x, y: pl.y ?? world.ground(pl.x, pl.z), z: pl.z, yaw, get blurb() { return tk(blurb); } };
   };
   const dests = listDestinations(
     HOME,
-    DIMENSIONS.map((d) => ({ name: d.name, x: d.arrive.x, y: d.arrive.y, z: d.arrive.z, yaw: Math.PI, ...(WORLD_LOOK[d.name] ?? { color: C.pink, blurb: 'Another world' }) })),
+    DIMENSIONS.map((d) => ({ name: d.name, x: d.arrive.x, y: d.arrive.y, z: d.arrive.z, yaw: Math.PI, color: WORLD_LOOK[d.name]?.color ?? C.pink, get blurb() { return tk(WORLD_LOOK[d.name]?.blurb ?? 'dest.world.fallback'); } })),
     [
-      travel('Main Street', 'Diner', -Math.PI / 2, 'Downtown, outside the diner', -58, 31),
-      { name: CASTLE.name, ...CASTLE.arrive, blurb: 'The wizard school on the crag' },
-      travel('Observatory', 'Observatory', Math.PI, 'Top of the hill', HILL.x, HILL.z),
-      travel('Lake pier', 'Lake pier', -Math.PI / 2, 'Down by the water', LAKE.x + 44, LAKE.z),
-      travel('Junkyard', 'Junkyard', 0, 'Scrap, and what guards it', 150, 124),
+      travel('Main Street', 'Diner', -Math.PI / 2, 'dest.place.main', -58, 31),
+      { name: CASTLE.name, ...CASTLE.arrive, get blurb() { return t('dest.place.academy'); } },
+      travel('Observatory', 'Observatory', Math.PI, 'dest.place.observatory', HILL.x, HILL.z),
+      travel('Lake pier', 'Lake pier', -Math.PI / 2, 'dest.place.lake', LAKE.x + 44, LAKE.z),
+      travel('Junkyard', 'Junkyard', 0, 'dest.place.junkyard', 150, 124),
     ],
   );
 
@@ -349,14 +351,14 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     if (actors[i]!.transit) return false;
     const c = streetCar(actors[i]!.p.body);
     if (!c) return false;
-    if (c.dead) { if (time - scrapSaid > 2.5) { scrapSaid = time; say(i, 'No wheels on this one: it is scrap', 2.5); sound.play('thud'); } return false; }
+    if (c.dead) { if (time - scrapSaid > 2.5) { scrapSaid = time; say(i, t('msg.scrap'), 2.5); sound.play('thud'); } return false; }
     let vi: number;
     if (c.parked) {
       const pc = c.parked;
       for (const blk of pc.blocks) removeBlock(blk);
       parkedByBody.delete(pc.body);
       vi = addVehicle(pc.kind, pc.x, pc.y, pc.z, pc.yaw, pc.color, pc.own ? pc.blocks : undefined);
-      if (pc.note) say(i, pc.note, 3);
+      if (pc.note) say(i, tk(pc.note), 3);
       // The parked body is built of world blocks and the one that drives off is a car model: a puff of dust over the hand-over.
       if (!pc.own) for (const k of [-1, 0, 1]) fx.puff(pc.x + Math.sin(pc.yaw) * k * 1.2, pc.y + 0.7, pc.z + Math.cos(pc.yaw) * k * 1.2, 0xd9d2c4, 1.1);
     } else {
@@ -445,7 +447,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     runDown(v);
     if (sp.flies) {
       cappedT[vi] = v.capped ? (cappedT[vi] ?? 0) + DT : 0;
-      if (cappedT[vi]! > 0.6 && time - cappedSaid > 7) { cappedSaid = time; say(driver, 'Something overhead: fly out from under it, then climb', 3.5); }
+      if (cappedT[vi]! > 0.6 && time - cappedSaid > 7) { cappedSaid = time; say(driver, t('msg.capped'), 3.5); }
       return;
     }
     if (!sp.steers) return;
@@ -654,7 +656,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
 
   /** A standing gate: the tear itself between two slim pylons on a base plate, so it reads as built, not shot. */
   const gates: Gate[] = [];
-  const addGate = (name: string, x: number, z: number, yaw: number, color: number, arrive: Gate['arrive']): void => {
+  const addGate = (label: () => string, x: number, z: number, yaw: number, color: number, arrive: Gate['arrive']): void => {
     const spot = freeSpot(x, z, undefined, gates, 3.1);
     const frame = new THREE.Group();
     const plate = new THREE.Mesh(new THREE.BoxGeometry(3, 0.08, 0.9), toon(C.metalDark));
@@ -675,7 +677,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     mesh.visible = true;
     mesh.position.set(spot.x, spot.y + 1.45, spot.z);
     mesh.rotation.y = yaw;
-    gates.push({ name, x: spot.x, y: spot.y + 1.45, z: spot.z, color, mesh, arrive });
+    gates.push({ get name() { return label(); }, x: spot.x, y: spot.y + 1.45, z: spot.z, color, mesh, arrive });
   };
   const land = (i: number, x: number, y: number, z: number): void => {
     const b = actors[i]!.p.body;
@@ -683,8 +685,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   };
   // On the home lot one gate per world; in every world a teal gate by the arrival point that leads back to the driveway.
   DIMENSIONS.forEach((d, k) => {
-    addGate(d.name, GATE_ROW.x, GATE_ROW.z[k % GATE_ROW.z.length]!, GATE_ROW.yaw, WORLD_LOOK[d.name]?.color ?? C.pink, (i) => { land(i, d.arrive.x + (i ? 1.4 : -0.2), d.arrive.y, d.arrive.z - 1.5); return Math.PI; });
-    addGate('Home', d.arrive.x - 6, d.arrive.z + 6, Math.PI / 4, C.teal, (i) => { land(i, HOME.x + (i ? 1.3 : -1.3), HOME.y, HOME.z + 3); if (controlled(i)) say(i, 'Home again'); return HOME.yaw ?? 0; });
+    addGate(() => placeName(d.name), GATE_ROW.x, GATE_ROW.z[k % GATE_ROW.z.length]!, GATE_ROW.yaw, WORLD_LOOK[d.name]?.color ?? C.pink, (i) => { land(i, d.arrive.x + (i ? 1.4 : -0.2), d.arrive.y, d.arrive.z - 1.5); return Math.PI; });
+    addGate(() => HOME.name, d.arrive.x - 6, d.arrive.z + 6, Math.PI / 4, C.teal, (i) => { land(i, HOME.x + (i ? 1.3 : -1.3), HOME.y, HOME.z + 3); if (controlled(i)) say(i, t('msg.home_again')); return HOME.yaw ?? 0; });
   });
   const shots: Shot[] = [];
   const shotMeshes = new Map<Shot, THREE.Object3D>();
@@ -749,9 +751,9 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   const say = (i: number, text: string, seconds?: number): void => seats[coop ? i : 0]!.hud.say(text, seconds);
   /** The key or button names this seat's player is using right now, for prompts and hints. */
   const keysOf = (si: number): KeyNames => (seats[si]!.pad ? KEYS_PAD : si === 1 && assign.sharedKeys ? KEYS_P2 : KEYS_P1);
-  const worldHint = (i: number): string => `Hold ${keysOf(coop ? i : 0).dest} to pick another world`;
-  /** Story lines and briefs name player one's key for the destination wheel; this puts in the one this seat's player has. */
-  const inKeys = (si: number, text: string): string => (keysOf(si) === KEYS_P1 ? text : text.replace(/(hold) Z/gi, `$1 ${keysOf(si).dest}`));
+  const worldHint = (i: number): string => t('msg.world_hint', { dest: keysOf(coop ? i : 0).dest });
+  /** Story lines and briefs name keys as {dest} and {swap}; this puts in the ones this seat's player has. */
+  const inKeys = (si: number, text: string): string => fill(text, { dest: keysOf(si).dest, swap: keysOf(si).swap || KEYS_P1.swap });
 
   /** Works out who holds which device and tells the menus. Call whenever a pad comes or goes or the mode changes. */
   const syncPlayers = (): void => {
@@ -768,12 +770,12 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     syncPlayers();
     shell.setSplit(on);
     resize();
-    if (!on) { seats[0]!.hud.say(`Solo: ${keysOf(0).swap} switches character`); return; }
+    if (!on) { seats[0]!.hud.say(t('coop.solo', { swap: keysOf(0).swap })); return; }
     // With a player on each hero nobody can "switch character": the job that asks for it counts as done.
     emit({ type: 'swap' });
     // Said last, so it is what stays on screen: who has which half and which device.
-    seats[0]!.hud.say(`Bram, left half: ${assign.pads[0] >= 0 ? `keyboard and mouse, or the ${pads.names[assign.pads[0]]}` : 'keyboard and mouse'}`, 7);
-    seats[1]!.hud.say(assign.sharedKeys ? 'Pip, right half: I J K L move · U O turn · Enter fire · N jump. Or plug in a controller' : `Pip, right half: the ${pads.names[assign.pads[1]]}`, 9);
+    seats[0]!.hud.say(assign.pads[0] >= 0 ? t('coop.p1_pad', { pad: pads.names[assign.pads[0]]! }) : t('coop.p1_keys'), 7);
+    seats[1]!.hud.say(assign.sharedKeys ? t('coop.p2_keys') : t('coop.p2_pad', { pad: pads.names[assign.pads[1]]! }), 9);
   };
   /** A pad arrived or left: hand the devices out again and say what changed. */
   const padsChanged = (added: string[], removed: string[]): void => {
@@ -782,13 +784,13 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     if (!shell.started) return;
     if (added.length) {
       const name = added[added.length - 1]!;
-      if (!coop) seats[0]!.hud.say(pads.names.length > 1 ? `${name} connected: press Start on it to join as Pip` : `Controller connected: press 2 for two players`, 6);
-      else if (held < 0) seats[1]!.hud.say('Player two now has the controller', 6);
-      if (coop && assign.pads[0] >= 0) seats[0]!.hud.say(`Player one can use the ${pads.names[assign.pads[0]]} too`, 5);
+      if (!coop) seats[0]!.hud.say(pads.names.length > 1 ? t('pad.join', { pad: name }) : t('pad.connected'), 6);
+      else if (held < 0) seats[1]!.hud.say(t('pad.p2_has'), 6);
+      if (coop && assign.pads[0] >= 0) seats[0]!.hud.say(t('pad.p1_too', { pad: pads.names[assign.pads[0]]! }), 5);
     } else if (removed.length && coop) {
-      if (p2Pad === held) seats[0]!.hud.say(`${removed[0]} unplugged: player one is on keyboard and mouse`, 5);
-      else seats[1]!.hud.say(assign.sharedKeys ? 'Controller unplugged: player two is on the keyboard (I J K L, U O, Enter)' : 'Controller unplugged: player two has the other one', 6);
-    } else if (removed.length) seats[0]!.hud.say(`${removed[0]} unplugged`, 4);
+      if (p2Pad === held) seats[0]!.hud.say(t('pad.p1_unplugged', { pad: removed[0]! }), 5);
+      else seats[1]!.hud.say(assign.sharedKeys ? t('pad.p2_unplugged_keys') : t('pad.p2_unplugged_other'), 6);
+    } else if (removed.length) seats[0]!.hud.say(t('pad.unplugged', { pad: removed[0]! }), 4);
   };
 
   const emit = (e: GameEvent): void => {
@@ -805,11 +807,11 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       for (const [id, n] of Object.entries(done.reward.items ?? {}) as [ItemId, number][]) a.inv.items[id] += n;
       if (done.reward.weapon) grantWeapon(a.inv, done.reward.weapon);
     }
-    for (const [id, n] of Object.entries(done.reward.items ?? {}) as [ItemId, number][]) got.push(`${n}× ${ITEMS[id].name}`);
+    for (const [id, n] of Object.entries(done.reward.items ?? {}) as [ItemId, number][]) got.push(t('msg.reward_items', { n, item: ITEMS[id].name }));
     if (done.reward.weapon) got.push(WEAPONS[done.reward.weapon].name);
-    if (done.reward.unlock) { unlocks.push(done.reward.unlock); got.push(`new ${done.reward.unlock.replace(':', ': ')} (pause menu)`); }
+    if (done.reward.unlock) { unlocks.push(done.reward.unlock); got.push(t('msg.reward_unlock', { what: tk(`unlock.${done.reward.unlock.split(':')[0]}`), name: done.reward.unlock.split(':')[1]! })); }
     sound.play('win');
-    seats.forEach((s) => s.hud.say(`Done: ${done.title}! You get ${got.join(', ')}`, 5));
+    seats.forEach((s) => s.hud.say(t('msg.job_done', { job: done.title, got: got.join(', ') }), 5));
     persist();
   };
   /** "Start over" was chosen: nothing may write the old game back on the way out. */
@@ -847,7 +849,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   }
   const streetLife = createLife(ctx), traffic: TrafficSystem = createTraffic(ctx);
   const cats = createCats(ctx);
-  const systems: System[] = [streetLife, traffic, createWizards(ctx), cats];
+  const acts = createActs(ctx);
+  const systems: System[] = [streetLife, traffic, createWizards(ctx), cats, acts];
   // What a hero cannot climb (sim/climb.ts): glass, furniture and fittings indoors, and the big cats (they move).
   const GLASS = new Set<number>([C.glass, C.glassDark, 0x9cc3cf, 0x8fb1b5]);
   const noClimb = (blk: Block): boolean => !!blk.inside || GLASS.has(blk.color) || blk.tag === 'cat';
@@ -902,7 +905,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     const keys = keysOf(coop ? i : 0), what = sp.flies ? 'fly' : sp.steers ? 'drive' : '';
     if (what && !hinted.has(what)) {
       hinted.add(what);
-      say(i, what === 'fly' ? sp.noseFly ? `Hold ${keys.jump} to climb, ${keys.down} to sink. Or look up and fly: ${keys.move} goes where you look` : `Hold ${keys.jump} to climb and ${keys.down} to sink. ${keys.move} flies it where you look` : `${keys.move} to drive · ${keys.jump}: handbrake · ${keys.fire}: horn`, 7);
+      say(i, t(what === 'fly' ? sp.noseFly ? 'ride.hint_broom' : 'ride.hint_fly' : 'ride.hint_drive', { jump: keys.jump, down: keys.down, move: keys.move, fire: keys.fire }), 7);
     }
   };
   /**
@@ -948,7 +951,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   const edge = (i: number): void => {
     if (!controlled(i) || time - edgeSaid[i]! < 8) return;
     edgeSaid[i] = time;
-    say(i, 'The edge of this world: nothing out there. The teal gate leads home', 4);
+    say(i, t('msg.world_edge'), 4);
   };
   // --- The lift to the bunker -------------------------------------------------------------------------------------
   /** Puts hero i in the cabin at a stop, facing out of its door; playing alone, the companion steps out just ahead. */
@@ -968,7 +971,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     if (controlled(i)) seatOf(i).cam.yaw = st.yaw;
     if (!coop) { const e = liftExit(st, st.front - 0.2, 0.3), at = freeSpot(e.x, e.z, st.y); put(1 - i, at.x, at.z); actors[1 - i]!.lift = null; }
     sound.play('thud');
-    if (controlled(i)) say(i, level ? `${st.label} · ${st.name}` : 'Garage', 3.5);
+    if (controlled(i)) say(i, level ? `${st.label} · ${st.name}` : t('lift.garage'), 3.5);
   };
   /** One step for a hero whose controls belong to the lift: the floor picker, then the ride. */
   const runLift = (i: number, c: Controls, seat: Seat): void => {
@@ -1094,7 +1097,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     selectWeapon(a.inv, 'portal');
     a.nextEnd = 'a';
     sound.play('swap');
-    say(i, d.kind === 'pair' ? 'Wormhole dialler: linked pair. Fire twice, then walk into either door' : `Wormhole dialler: ${d.name}. Fire once and walk in`, 4);
+    say(i, d.kind === 'pair' ? t('dial.pair') : t('dial.dest', { dest: d.name }), 4);
   };
   /** Starts the pull into a portal; `arrive` moves the body and returns the heading it leaves on. */
   const enter = (i: number, px: number, py: number, pz: number, color: number, via: Transit['via'], arrive: Transit['arrive']): void => {
@@ -1129,7 +1132,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     lastRead = now;
     const change = pads.poll(now);
     if (change.added.length || change.removed.length) padsChanged(change.added, change.removed);
-    if (change.unsupported.length && shell.started) seats[0]!.hud.say(`${change.unsupported[0]}: the browser does not report this controller's layout, so it cannot be used. Try Chrome, or connect it another way`, 8);
+    if (change.unsupported.length && shell.started) seats[0]!.hud.say(t('pad.unsupported', { pad: change.unsupported[0]! }), 8);
     const kb = keyboard.read(dt);
     const mine = assign.pads[0] >= 0 ? pads.read(assign.pads[0], dt, now) : null;
     // Prompts follow whichever device player one touched last.
@@ -1144,7 +1147,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         // Whoever pressed it keeps that pad as player two.
         if (now < joinUntil) { p2Pad = pads.ids[s]!; setCoop(true); joinUntil = 0; break; }
         joinUntil = now + 6000;
-        seats[0]!.hud.say('Player two: press Start again to join as Pip', 6);
+        seats[0]!.hud.say(t('pad.press_again'), 6);
       }
     }
     // Esc usually reaches us as the browser letting go of the mouse (which pauses); where it arrives as a key, treat it the same, once.
@@ -1180,7 +1183,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       if (v && v.riders[0] !== active) v.riders.reverse(); // whoever you play takes the wheel
       actors[1 - active]!.wheel = null;
       sound.play('swap');
-      say(active, `Now playing ${NAMES[a.p.id]}`);
+      say(active, t('msg.now_playing', { name: NAMES[a.p.id] }));
       emit({ type: 'swap' });
     }
 
@@ -1200,7 +1203,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       const b = a.p.body;
 
       // Timers and what the snacks are doing to you.
-      for (const id of tickEffects(a.effects, DT)) say(i, `${ITEMS[id].name} wore off`);
+      for (const id of tickEffects(a.effects, DT)) say(i, t('msg.wore_off', { item: ITEMS[id].name }));
       tickInventory(a.inv, DT);
       a.portalCd = Math.max(0, a.portalCd - DT);
       a.aimT = Math.max(0, a.aimT - DT);
@@ -1226,11 +1229,11 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
           const w = a.wheel;
           a.wheel = null;
           if (w.kind === 'portal') pickDest(i, dests[w.sel]!.id);
-          else if (w.sel !== w.from) say(i, selectWeapon(a.inv, WEAPON_IDS[w.sel]!) ? WEAPONS[a.inv.weapon].name : 'Not found yet');
+          else if (w.sel !== w.from) say(i, selectWeapon(a.inv, WEAPON_IDS[w.sel]!) ? WEAPONS[a.inv.weapon].name : t('msg.not_found'));
         }
         if (c.useItem) {
           const id = takeItem(a.inv);
-          if (id) { addEffect(a.effects, id); sound.play('gulp'); say(i, `${ITEMS[id].name}: ${ITEMS[id].blurb}`); emit({ type: 'item', id }); } else say(i, `No ${ITEMS[a.inv.item].name} left`);
+          if (id) { addEffect(a.effects, id); sound.play('gulp'); say(i, t('msg.item_used', { item: ITEMS[id].name, blurb: ITEMS[id].blurb })); emit({ type: 'item', id }); } else say(i, t('msg.none_left', { item: ITEMS[a.inv.item].name }));
         }
         if (c.interact) {
           // Standing in a lift cabin, E calls up the floor picker; anywhere else it is for rides.
@@ -1454,7 +1457,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         seatOf(hit.hit).hud.flashHurt();
         if (controlled(hit.hit)) seatOf(hit.hit).cam.shake = Math.max(seatOf(hit.hit).cam.shake, 0.45);
         sound.play('hurt');
-        if (a.p.health <= 0) respawn(hit.hit, 'Ouch. Patched up back at the lab.');
+        if (a.p.health <= 0) respawn(hit.hit, t('msg.patched_up'));
       }
     });
 
@@ -1491,9 +1494,9 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
           const spot = freeSpot(there.x, there.z, there.y);
           a.exitYaw = there.yaw;
           showPortal(owner, 'b', place(a.pair, 'b', spot.x, spot.y, spot.z, 0, 1, 0), there.yaw, a.pairColor);
-          say(owner, `Door to ${d.name} open. Walk in`, 4);
+          say(owner, t('portal.door_open', { dest: d.name }), 4);
         } else if (!(end === 'a' ? a.pair.b : a.pair.a)) {
-          say(owner, `One end open. Fire again for the other end, then walk in.${hintOnFire(a.hints, d.id) ? ` ${worldHint(owner)}.` : ''}`, 6);
+          say(owner, t('portal.one_end') + (hintOnFire(a.hints, d.id) ? ` ${worldHint(owner)}.` : ''), 6);
         }
         fx.portal(hit.x, hit.y, hit.z, a.pairColor);
         if (there) { const o = a.pair.b; if (o) fx.portal(o.x, o.y, o.z, a.pairColor); }
@@ -1532,12 +1535,12 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
           if (!has(a.effects, 'drops')) continue;
           stars++; pk.gone = Infinity;
           emit({ type: 'star' });
-          say(i, `Stardust: ${stars}`);
+          say(i, t('msg.stardust', { n: stars }));
         } else if (pk.kind === 'weapon') {
           for (const o of actors) grantWeapon(o.inv, pk.wid!);
           selectWeapon(a.inv, pk.wid!);
           pk.gone = Infinity;
-          seats.forEach((st, si) => st.hud.say(`Found the ${WEAPONS[pk.wid!].name}: ${WEAPONS[pk.wid!].blurb}. Hold ${keysOf(si).weapon} for the wheel.`, 5));
+          seats.forEach((st, si) => st.hud.say(t('msg.found_weapon', { weapon: WEAPONS[pk.wid!].name, blurb: WEAPONS[pk.wid!].blurb, key: keysOf(si).weapon }), 5));
           sound.play('win');
           emit({ type: 'weapon', id: pk.wid! });
           persist();
@@ -1547,12 +1550,12 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         } else {
           a.inv.items[pk.id]++; pk.gone = 45;
           if (a.inv.items[a.inv.item] === 0) a.inv.item = pk.id;
-          say(i, `Picked up ${ITEMS[pk.id].name}`);
+          say(i, t('msg.picked_up', { item: ITEMS[pk.id].name }));
         }
         sound.play('pickup');
       }
       const here = world.places.find((pl) => Math.hypot(pl.x - b.x, pl.z - b.z) < 14);
-      if (here && a.place !== here.name) { a.place = here.name; if (controlled(i)) { say(i, here.name); emit({ type: 'place', name: here.name, shop: isShop(here) }); } } else if (!here && a.place && !world.places.some((pl) => pl.name === a.place && Math.hypot(pl.x - b.x, pl.z - b.z) < 30)) a.place = '';
+      if (here && a.place !== here.name) { a.place = here.name; if (controlled(i)) { say(i, placeName(here.name)); emit({ type: 'place', name: here.name, shop: isShop(here) }); } } else if (!here && a.place && !world.places.some((pl) => pl.name === a.place && Math.hypot(pl.x - b.x, pl.z - b.z) < 30)) a.place = '';
       if (a.riding < 0 && !a.transit && keepIn(b)) edge(i);
       // A floor of the bunker counts as a world of its own, like the pocket worlds (the lift announces it).
       const deck = bunkerAt(b.x, b.z);
@@ -1560,9 +1563,9 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       if (dim !== a.dim) {
         const was = a.dim;
         a.dim = dim;
-        if (deck) { /* nothing to say */ } else if (dim && controlled(i)) { say(i, `Welcome to the ${dim}. The teal gate leads home.`, 4); emit({ type: 'dimension', name: dim }); } else if (was && !dim && controlled(i) && DIMENSIONS.some((d) => d.name === was)) emit({ type: 'home' });
+        if (deck) { /* nothing to say */ } else if (dim && controlled(i)) { say(i, t('msg.welcome_world', { world: placeName(dim) }), 4); emit({ type: 'dimension', name: dim }); } else if (was && !dim && controlled(i) && DIMENSIONS.some((d) => d.name === was)) emit({ type: 'home' });
       }
-      if (b.y < -60) respawn(i, 'The void spits you back out at the lab.');
+      if (b.y < -60) respawn(i, t('msg.void'));
     });
     for (const pk of pickups) if (pk.gone > 0 && pk.gone !== Infinity) pk.gone = Math.max(0, pk.gone - DT);
 
@@ -1571,7 +1574,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     const beat = currentBeat(story);
     if (beat && 'say' in beat && storyWait === 0) {
       const secs = Math.max(2.6, beat.say.length * 0.065);
-      seats.forEach((st, k) => { if (coop || k === 0) st.hud.subtitle(SPEAKERS[beat.who], inKeys(k, beat.say), secs); });
+      seats.forEach((st, k) => { if (coop || k === 0) st.hud.subtitle(SPEAKERS[beat.who](), inKeys(k, beat.say), secs); });
       storyWait = secs + 0.4;
       nextBeat(story);
     }
@@ -1602,17 +1605,17 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   /** The part of the map a point is in: a world's name, the nearest named place, or just the town. */
   const areaName = (x: number, z: number): string => {
     const d = bunkerAt(x, z) ?? dimensionAt(x, z);
-    if (d) return d.name;
+    if (d) return placeName(d.name);
     let best = 'Wormhole Heights', bestD = 45;
     for (const pl of world.places) { const dd = Math.hypot(pl.x - x, pl.z - z); if (dd < bestD) { bestD = dd; best = pl.name; } }
-    return best;
+    return placeName(best);
   };
   /** What the sign over one end of a pair says: where walking into it takes you. */
   const endLabel = (o: Actor, end: 'a' | 'b'): string | null => {
     const here = o.pair[end], there = o.pair[end === 'a' ? 'b' : 'a'];
     if (!here) return null;
-    if (!there) return 'Not linked yet: fire again';
-    if (o.linked !== PAIR_ID) return end === 'a' ? findDestination(dests, o.linked).name : `Back to ${areaName(there.x, there.z)}`;
+    if (!there) return t('portal.not_linked');
+    if (o.linked !== PAIR_ID) return end === 'a' ? findDestination(dests, o.linked).name : t('portal.back_to', { place: areaName(there.x, there.z) });
     const far = (dimensionAt(here.x, here.z)?.name ?? '') !== (dimensionAt(there.x, there.z)?.name ?? '');
     return far ? areaName(there.x, there.z) : `${areaName(there.x, there.z)} · ${Math.round(Math.hypot(there.x - here.x, there.y - here.y, there.z - here.z))} m`;
   };
@@ -1682,13 +1685,13 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     const here = a.dim, inHere = (x: number, z: number): boolean => ((bunkerAt(x, z) ?? dimensionAt(x, z))?.name ?? '') === here;
     // The lift: the way out of a bunker floor, and in town the way down.
     const lift = stops.find((st) => inHere(st.x, st.z));
-    if (lift) mark(here ? 'Lift' : 'Bunker lift', lift.x, lift.z);
+    if (lift) mark(t(here ? 'compass.lift' : 'compass.bunker_lift'), lift.x, lift.z);
     // Not the place they are standing in: that is no direction to go.
     if (!here) for (const pl of world.places) if (pl.name !== a.place) mark(pl.name, pl.x, pl.z);
     // The row of gates on the home lot is one landmark; a world's own gate is its way home.
     const gate = gates.find((g) => inHere(g.x, g.z));
-    if (gate) mark(here ? 'Gate home' : 'World gates', gate.x, gate.z);
-    for (const o of actors) for (const end of ['a', 'b'] as const) { const p = o.pair[end]; if (p && inHere(p.x, p.z)) mark(`Door: ${endLabel(o, end) ?? ''}`, p.x, p.z); }
+    if (gate) mark(t(here ? 'compass.gate_home' : 'compass.world_gates'), gate.x, gate.z);
+    for (const o of actors) for (const end of ['a', 'b'] as const) { const p = o.pair[end]; if (p && inHere(p.x, p.z)) mark(t('compass.door', { where: endLabel(o, end) ?? '' }), p.x, p.z); }
     return out.sort((p, q) => p.dist - q.dist).slice(0, 8);
   };
   const weaponEntries = (a: Actor): WheelEntry[] => WEAPON_IDS.map((id) => ({ id, name: WEAPONS[id].name, blurb: WEAPONS[id].blurb, color: WEAPONS[id].color, owned: a.inv.weapons.includes(id) }));
@@ -1822,8 +1825,8 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       const v = vehicles[a.riding];
       const brew = strength(a.effects, 'brew');
       seat.cam.roll = Math.sin(time * 1.4) * 0.12 * brew;
-      const tk = a.transit ? (a.transit.out ? 1 - a.transit.t / TRANSIT_OUT : a.transit.t / TRANSIT_IN) : 0;
-      const fov = 62 + 14 * strength(a.effects, 'turbo') + Math.sin(time * 3) * 4 * strength(a.effects, 'drops') + 26 * Math.max(0, Math.min(1, tk));
+      const tw = a.transit ? (a.transit.out ? 1 - a.transit.t / TRANSIT_OUT : a.transit.t / TRANSIT_IN) : 0;
+      const fov = 62 + 14 * strength(a.effects, 'turbo') + Math.sin(time * 3) * 4 * strength(a.effects, 'drops') + 26 * Math.max(0, Math.min(1, tw));
       if (Math.abs(seat.cam.camera.fov - fov) > 0.05) { seat.cam.camera.fov = fov; seat.cam.camera.updateProjectionMatrix(); }
       frameCam(seat, ai, frameSeconds);
       seat.cam.camera.updateMatrixWorld();
@@ -1901,9 +1904,9 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
 
       const m = MISSIONS[mission.index];
       const sb = currentBeat(story);
-      const storyLine = sb && 'goal' in sb ? `<b>Story · ${CHAPTERS[story.chapter]!.title}</b><br>${inKeys(si, sb.goal)}${sb.count > 1 ? ` (${story.progress}/${sb.count})` : ''}<br>` : '';
+      const storyLine = sb && 'goal' in sb ? `<b>${t('hud.story', { chapter: CHAPTERS[story.chapter]!.title })}</b><br>${inKeys(si, sb.goal)}${sb.count > 1 ? ` (${story.progress}/${sb.count})` : ''}<br>` : '';
       const wh = a.wheel, lf = a.lift;
-      if (lf?.phase === 'pick') seat.hud.wheel(stops.map((st) => ({ id: st.icon, name: st.level ? `${st.label} ${st.name.replace(/^The /, '')}` : st.name, blurb: st.level === lf.from ? 'You are here' : st.blurb, color: st.color, owned: true })), lf.sel, 'lift');
+      if (lf?.phase === 'pick') seat.hud.wheel(stops.map((st) => ({ id: st.icon, name: st.level ? `${st.label} ${st.name.replace(/^The /, '')}` : st.name, blurb: st.level === lf.from ? t('lift.here') : tk(st.blurb), color: st.color, owned: true })), lf.sel, 'lift');
       else seat.hud.wheel(wh ? (wh.kind === 'weapon' ? weaponEntries(a) : destEntries(ai)) : null, wh?.sel ?? -1, wh?.kind ?? 'weapon');
       if (lf?.phase === 'ride') { const rv = rideView(lf), st = stops[rv.level]!; seat.hud.lift({ doors: rv.doors, label: st.label, name: st.name, dir: rv.dir, moving: rv.moving, color: st.color }); } else seat.hud.lift(null);
       const inLift = a.riding < 0 && !lf && !!liftAt(stops, b.x, b.y, b.z);
@@ -1913,11 +1916,11 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       const dest = findDestination(dests, a.dest);
       seat.hud.update({
         name: NAMES[a.p.id], health: a.p.health, energy: a.inv.energy, effects: a.effects,
-        mission: storyLine ? `${storyLine.replace(/<br>$/, '')}<div style="margin-top:5px;opacity:.72;font-size:11px">Side job: ${m ? `${m.title}: ${inKeys(si, m.brief)}` : 'none left'}</div>` : m ? `<b>${m.title}</b><br>${inKeys(si, m.brief)}${m.goal > 1 ? ` (${mission.progress}/${m.goal})` : ''}` : `<b>All jobs done.</b><br>The town is yours. Stardust: ${stars}`,
+        mission: storyLine ? `${storyLine.replace(/<br>$/, '')}<div style="margin-top:5px;opacity:.72;font-size:11px">${m ? t('hud.side_job', { job: m.title, brief: inKeys(si, m.brief) }) : t('hud.side_job_none')}</div>` : m ? `<b>${m.title}</b><br>${inKeys(si, m.brief)}${m.goal > 1 ? ` (${mission.progress}/${m.goal})` : ''}` : `<b>${t('hud.all_done')}</b><br>${t('hud.all_done_more', { n: stars })}`,
         // Prompts are written with player one's keys; the HUD redraws them for a gamepad (pad) or for player two's keys (hints).
         hints: keysOf(si) === KEYS_P2 ? { use: KEYS_P2.use, item: KEYS_P2.item, weapon: KEYS_P2.weapon, dial: KEYS_P2.dest, ride: KEYS_P2.ride } : undefined,
-        kit: `${ITEMS[a.inv.item].name} ×${a.inv.items[a.inv.item]}<br>${WEAPONS[a.inv.weapon].name}${a.inv.weapon === 'portal' ? `<br><small>dial: ${dest.name}</small>` : ''}`,
-        prompt: lf ? '' : inLift ? 'E: take the lift' : v ? (VEHICLES[v.kind].flies ? `E: get off · Space: up · C: down${v.kind === 'saucer' ? ' · F: hold for the beam' : ''}` : VEHICLES[v.kind].steers ? 'E: get out · Space: handbrake · F: horn' : 'E: get off') : near >= 0 ? `E: ride ${VEHICLES[vehicles[near]!.kind].label}` : street ? (street.dead ? 'No wheels: scrap' : `E: take ${VEHICLES[street.kind].label}`) : gate ? `Walk in: ${gate.name}` : '',
+        kit: `${ITEMS[a.inv.item].name} ×${a.inv.items[a.inv.item]}<br>${WEAPONS[a.inv.weapon].name}${a.inv.weapon === 'portal' ? `<br><small>${t('hud.dial', { dest: dest.name })}</small>` : ''}`,
+        prompt: lf ? '' : inLift ? t('prompt.lift') : v ? (VEHICLES[v.kind].flies ? t('prompt.fly') + (v.kind === 'saucer' ? t('prompt.beam') : '') : VEHICLES[v.kind].steers ? t('prompt.drive') : t('prompt.get_off')) : near >= 0 ? t('prompt.ride', { ride: VEHICLES[vehicles[near]!.kind].label }) : street ? (street.dead ? t('prompt.scrap') : t('prompt.take', { ride: VEHICLES[street.kind].label })) : gate ? t('prompt.gate', { gate: gate.name }) : '',
         weaponId: a.inv.weapon, itemId: a.inv.item, itemCount: a.inv.items[a.inv.item], destination: dest.id, pad: seat.pad,
         compass: { yaw: seat.cam.yaw, marks: marksFor(a) },
       });
@@ -1976,6 +1979,10 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     get npcs() { return npcs.filter((n) => !n.dead).length; },
     /** The cats roaming Cat World (systems/cats.ts). */
     get cats() { return cats.list(); },
+    /** The street entertainers on the city square (systems/acts.ts). */
+    get acts() { return acts.list(); },
+    /** How many townsfolk stand watching each act. */
+    get audience() { return acts.watching(); },
     /** Loose street props: how many still stand, how many rides have knocked flying, and where the standing ones are. */
     get props() { return { standing: props.size, knocked, list: [...props.entries()].map(([tag, g]) => ({ tag, kind: tag.split(':')[1]!, x: g[0]!.x, y: g[0]!.y - g[0]!.h / 2, z: g[0]!.z })) }; },
     /** Puts the ride hero i is on at (x, z), facing yaw, at rest (for tests). */

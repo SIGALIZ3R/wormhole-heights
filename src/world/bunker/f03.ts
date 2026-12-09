@@ -2,6 +2,7 @@ import type { Rng } from '../../core/rng';
 import type { Block } from '../blocks';
 import { bench, type Q } from '../kit';
 import { BK, G, LIT, P, barrel, catwalk, console, crate, lightStrip, panel, pipe, place, rack, railing, riser, stairs, tank, type FloorContent, type FloorKit, type FloorPickup, type FloorSpawn } from './kit';
+import { signLines } from '../../i18n';
 
 /**
  * B3, The Greenhouse: a jungle farm twelve metres under the lawn.
@@ -270,7 +271,7 @@ export function floor03(kit: FloorKit): FloorContent {
       for (let k = 0; k < 4; k++) b.push(P(s * 2.6 - 0.09 + k * 0.06, 1.96, 21.04, 0.04, 0.12, 0.04, BK.ink, G));
     }
     b.push(cyl(3.3, 0, 22.0, 0.4, 0.4, BK.steel), soft(3.3, 0.3, 22.0, 0.3, 0.18, 0.3, V.red, G), soft(3.36, 0.42, 21.94, 0.1, 0.24, 0.1, V.bone, G));
-    add(railing('x', 21.6, -2, 2, 0, V.timber), sign(['DO NOT FEED', 'OLD GNASHER'], 0.2, 0, 1.12, 21.56, 2, V.yellow), sign(['HE IS FULL OF GARDENERS'], 0.09, 0, 0.62, 21.56, 2, V.white));
+    add(railing('x', 21.6, -2, 2, 0, V.timber), sign(signLines('sign.f03.do_not_feed'), 0.2, 0, 1.12, 21.56, 2, V.yellow), sign(signLines('sign.f03.he_is_full_of_gardeners'), 0.09, 0, 0.62, 21.56, 2, V.white));
     b.push(P(-0.9, 0.5, 21.6, 0.08, 0.7, 0.06, V.timberDark, G), P(0.9, 0.5, 21.6, 0.08, 0.7, 0.06, V.timberDark, G));
   }
 
@@ -296,7 +297,7 @@ export function floor03(kit: FloorKit): FloorContent {
   for (const [x, c] of [[-13.6, V.terracotta], [-12.8, V.lime], [-12, V.sack], [-11.4, V.red], [-29, V.sack], [-28.2, V.melon], [-27.2, V.terracotta]] as const) b.push(soft(x, 0.86, 1.0, 0.5, 0.4, 0.44, c, G), soft(x + 0.2, 1.66, 1.0, 0.44, 0.3, 0.4, c === V.sack ? V.leaf : V.sack, G));
   // Notices: one by the lobby, one for anybody the eye flowers are bothering.
   b.push(P(-10, 0, 10.6, 0.1, 2.0, 0.1, V.timberDark), P(-8.4, 0, 10.6, 0.1, 2.0, 0.1, V.timberDark), P(-12.1, 0, 4.3, 0.08, 1.4, 0.08, V.timberDark));
-  add(sign(['B3 GREENHOUSE', 'WIPE YOUR FEET', 'ON THE WAY OUT'], 0.14, -9.2, 1.2, 10.54, 2, V.lime, V.timberDark), sign(['THEY ARE NOT', 'LOOKING AT YOU'], 0.1, -12.05, 0.9, 4.3, 1, V.white, V.timberDark));
+  add(sign(signLines('sign.f03.b3_greenhouse'), 0.14, -9.2, 1.2, 10.54, 2, V.lime, V.timberDark), sign(signLines('sign.f03.they_are_not'), 0.1, -12.05, 0.9, 4.3, 1, V.white, V.timberDark));
   for (const [x, z] of [[-11.6, 9.6], [-32.8, 22.2]] as const) b.push(cyl(x, 0, z, 0.34, 0.4, 0x5fa8a0), soft(x + 0.3, 0.26, z, 0.4, 0.06, 0.06, 0x5fa8a0, G), soft(x, 0.4, z, 0.06, 0.16, 0.3, 0x5fa8a0, G));
   for (const [x, z] of [[-33.6, 2.2], [-9.6, 2.4], [-9.4, 21.6], [-33.4, 10.6], [-10.2, 17.6]] as const) add(fern(r, x, z, r.range(0.8, 1.3)));
   add(palm(-9.4, 6.4, 5.2), broadleaf(-33.8, 6.3, 1.1), bulbPlant(-10.6, 14.6, 1.1, V.grow));
@@ -312,7 +313,7 @@ export function floor03(kit: FloorKit): FloorContent {
   add(tank(33.2, 5.2, 1.5, 3.2, V.nutrient), tank(33.2, 8.4, 1.5, 3.2, V.grow), tank(33.2, 11.2, 1.2, 2.6, V.waterLight), console(33.5, 14.2, 3, 2.2, V.nutrient), panel(34.94, 1.5, 17.2, 3, 2.4, 1.6, V.nutrient, r));
   add(crate(8.6, 3.2, 0.9), crate(8.7, 4.3, 0.7, BK.crateDark), barrel(8.4, 16.6, V.nutrient), barrel(9.2, 16.9, BK.steel));
   // A lettuce that got ambitious, at the row end nearest the walk, with its rosette.
-  b.push(ball(8.2, 0, 10.4, 1.5, 1.2, 1.5, V.lime, {}), dome(8.2, 0.2, 10.4, 2.1, 0.6, V.leaf), cone(8.2, 0.9, 10.4, 0.8, 0.7, V.leafDark), P(8.2, 0, 9.3, 0.08, 1.7, 0.08, BK.steelDark), ball(8.2, 1.34, 9.27, 0.5, 0.5, 0.06, V.yellow), ball(8.2, 1.44, 9.24, 0.3, 0.3, 0.06, 0x4f7fd0), P(8.12, 1.0, 9.26, 0.1, 0.36, 0.02, 0x4f7fd0, G), P(8.28, 0.96, 9.26, 0.1, 0.4, 0.02, 0x4f7fd0, G), ...sign(['LETTUCE OF', 'THE MONTH', '14 MONTHS RUNNING'], 0.07, 8.2, 0.52, 9.25, 2, V.white));
+  b.push(ball(8.2, 0, 10.4, 1.5, 1.2, 1.5, V.lime, {}), dome(8.2, 0.2, 10.4, 2.1, 0.6, V.leaf), cone(8.2, 0.9, 10.4, 0.8, 0.7, V.leafDark), P(8.2, 0, 9.3, 0.08, 1.7, 0.08, BK.steelDark), ball(8.2, 1.34, 9.27, 0.5, 0.5, 0.06, V.yellow), ball(8.2, 1.44, 9.24, 0.3, 0.3, 0.06, 0x4f7fd0), P(8.12, 1.0, 9.26, 0.1, 0.36, 0.02, 0x4f7fd0, G), P(8.28, 0.96, 9.26, 0.1, 0.4, 0.02, 0x4f7fd0, G), ...sign(signLines('sign.f03.lettuce_of'), 0.07, 8.2, 0.52, 9.25, 2, V.white));
 
   // The catwalk over the towers: stairs by the walk, a run east, a lookout deck, stairs down to the pond.
   const CW = 3.4;
@@ -340,7 +341,7 @@ export function floor03(kit: FloorKit): FloorContent {
     b.push(P(x0, 2.3, zm, 0.1, 0.4, 8, V.glass, G), P(x1, 2.3, zm, 0.1, 0.4, 8, V.glass, G), P(x0, 1.55, zm, 0.06, 0.05, 8, V.frame, G));
     for (const x of [x0, x1]) for (let z = z0 + 2; z < z1 - 0.01; z += 2) if (!(x === x1 && z > door[0] - 0.5 && z < door[1] + 0.5)) b.push(P(x, 0, z, 0.12, 2.7, 0.12, V.frame));
     for (const z of door) b.push(P(x1, 0, z, 0.14, 2.7, 0.14, V.frame));
-    b.push(P(x1, 2.2, zm, 0.16, 0.1, 2.2, V.frame, G), ...sign(['POTTING SHED'], 0.16, x1 + 0.06, 2.3, zm, 1, acc));
+    b.push(P(x1, 2.2, zm, 0.16, 0.1, 2.2, V.frame, G), ...sign(signLines('sign.f03.potting_shed'), 0.16, x1 + 0.06, 2.3, zm, 1, acc));
     b.push(P(xm, 2.7, zm, 8.5, 1.7, 8.5, V.glass, { shape: 'prismZ' }), P(xm, 2.66, zm, 8.6, 0.1, 8.6, V.frame, G), P(xm, 4.36, zm, 0.16, 0.1, 8.7, V.frame, G));
     // Inside: a potting bench down the wall, shelves at the back, sacks, hanging baskets, somebody at work.
     const top = 0.9;
@@ -411,7 +412,7 @@ export function floor03(kit: FloorKit): FloorContent {
     // A plank over the inflow, a bench by the water with somebody watching the fish, palms and ears round the edge.
     b.push(P(27.5, 0, 41.5, 1.7, 0.3, 2.9, V.timber));
     for (const dz of [-0.7, 0, 0.7]) b.push(P(27.5, 0.3, 41.5 + dz, 1.74, 0.02, 0.06, V.timberDark, G));
-    add(place(bench(V.timber), 23.5, 30.2, 0), [P(26, 0, 30.9, 0.08, 1.5, 0.08, V.timberDark)], sign(['NO FISHING', 'THE FISH KNOW'], 0.11, 26, 0.95, 30.85, 2, V.waterLight, V.timberDark));
+    add(place(bench(V.timber), 23.5, 30.2, 0), [P(26, 0, 30.9, 0.08, 1.5, 0.08, V.timberDark)], sign(signLines('sign.f03.no_fishing'), 0.11, 26, 0.95, 30.85, 2, V.waterLight, V.timberDark));
     spawns.push({ kind: 'human', variant: 4, x: 23.05, z: 30.26, y: 0.48, pose: 'sit', yaw: 0 });
     add(palm(11, 30.2, 5.6), palm(27.8, 33.2, 4.6, V.lime), palm(13.2, 43, 6.2), broadleaf(9.8, 40.6, 1.3), broadleaf(26.4, 44.6, 1.2, V.teal), bulbPlant(16, 30.4, 1.2, V.pink), bulbPlant(24.6, 46.2, 1.5, V.cyan), bells(21.2, 46.4, 3.6, V.grow), bells(10.6, 46.8, 3.0, V.cyan));
     for (let i = 0; i < 14; i++) {
@@ -457,7 +458,7 @@ export function floor03(kit: FloorKit): FloorContent {
     [3.8, 6, 8.2].forEach((x, i) => {
       b.push(P(x - 1.05, 0, 48.5, 0.12, 1.1, 1.7, V.timberDark), P(x, 0, 49.3, 2.1, 1.1, 0.12, V.timberDark), dome(x, 0, 48.5, 1.9, 0.5 + i * 0.22, ([V.leafDark, 0x5c4a34, V.soil] as const)[i]!, {}));
       if (i === 2) add([P(x + 1.05, 0, 48.5, 0.12, 1.1, 1.7, V.timberDark)], mushroom(x + 0.3, 48.3, 0.5, 0.34, V.cyan, 0.6));
-      add(sign([i === 2 ? 'SOON' : 'NOT YET'], 0.13, x, 1.16, 49.3, 2, i === 2 ? V.cyan : V.white, V.timberDark));
+      add(sign(signLines(i === 2 ? 'sign.f03.soon' : 'sign.f03.not_yet'), 0.13, x, 1.16, 49.3, 2, i === 2 ? V.cyan : V.white, V.timberDark));
     });
     for (const [x, z] of [[-12.4, 48.6], [-7, 41.8], [0.4, 48.8], [-18, 41], [9, 41.4], [-8.2, 48.8]] as const) add(fern(r, x, z, r.range(0.8, 1.3)));
     add(bulbPlant(-12.6, 41.8, 1, V.yellow), bells(8.8, 41.2, 3.4, V.pink), broadleaf(-7.6, 44.6, 1.2, V.teal));
@@ -506,7 +507,7 @@ export function floor03(kit: FloorKit): FloorContent {
     pickups.push({ kind: 'item', id: 'shrink', x: -33.6, z: 48.4 }, { kind: 'star', x: -33.2, z: 38.8 });
     // Outside the mouth: glow-caps have started to spread; a hazard lamp somebody gave up on.
     for (const [x, z, h, cap, c] of [[-30.6, 35.6, 0.9, 0.9, 0], [-25.6, 35.4, 0.5, 0.6, 1], [-31.4, 34.8, 0.3, 0.4, 3], [-18.6, 42.6, 0.7, 0.8, 2], [-18.4, 47, 0.4, 0.5, 4]] as const) add(mushroom(x, z, h, cap, caps[c]!));
-    b.push(P(-25.2, 0, 35.9, 0.1, 2.3, 0.1, BK.steelDark), P(-25.2, 2.3, 35.9, 0.3, 0.3, 0.3, BK.hazard, { glow: true }), ...sign(['THE GROTTO', 'DO NOT LICK', 'THE WALLS'], 0.12, -25.2, 1.2, 35.84, 2, V.cyan));
+    b.push(P(-25.2, 0, 35.9, 0.1, 2.3, 0.1, BK.steelDark), P(-25.2, 2.3, 35.9, 0.3, 0.3, 0.3, BK.hazard, { glow: true }), ...sign(signLines('sign.f03.the_grotto'), 0.12, -25.2, 1.2, 35.84, 2, V.cyan));
   }
 
   // --- Things that climb and hang ------------------------------------------------------------------------------------------------
@@ -547,7 +548,7 @@ export function floor03(kit: FloorKit): FloorContent {
 
   return {
     blocks: b, spawns, pickups,
-    blurb: 'A jungle farm under grow lamps. Mind the big one',
+    blurb: 'bunker.greenhouse.blurb',
     light: { sky: 0x070d09, ambient: 0xbfe6b4, ambientK: 0.86, bounce: 0x2c4a30, key: 0xffd6ea, keyK: 0.5 },
   };
 }

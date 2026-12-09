@@ -32,6 +32,8 @@ export interface World {
   stalls: Spot[];
   /** Front doors you can walk through: a spot on the pavement about 1.5 m outside each, with yaw pointing in through the door. */
   doors: Spot[];
+  /** The city square's street entertainers' spots ("Entertainer: <act>"), facing the crowd: systems/acts.ts fills them. */
+  acts: Spot[];
   /** Every home's front path: a spot a step or two outside its front door, with yaw pointing in through it. */
   homes: Spot[];
 }
@@ -1310,7 +1312,7 @@ export function buildWorld(): World {
   // The city across the river, added last so nothing above (stalls, props) is placed against it.
   const city = buildCity();
   b.push(...city.blocks);
-  return { blocks: b, ground: groundHeight, extent: TOWN_EXTENT, bounds: BOUNDS, places, hangouts, seats, stalls, doors: [...dt.doors, ...city.doors], homes };
+  return { blocks: b, ground: groundHeight, extent: TOWN_EXTENT, bounds: BOUNDS, places, hangouts, seats, stalls, doors: [...dt.doors, ...city.doors], acts: city.acts, homes };
 }
 
 /** The out-of-centre places on their own, for the block viewer and the tests: no homes, no downtown, no greenery. */

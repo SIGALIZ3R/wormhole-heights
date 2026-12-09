@@ -2,6 +2,7 @@ import type { Block } from '../blocks';
 import { drum } from '../kit';
 import { BK, G, LIT, P, barrel, catwalk, console as desk, crate, crates, hazard, lightStrip, lockers, panel, partition, place, railing, riser, stairs, type FloorContent, type FloorKit, type FloorPickup, type FloorRide, type FloorSpawn } from './kit';
 import { disc, dots, letters, pixels, signboard } from './f09';
+import { signLines, signText } from '../../i18n';
 
 /**
  * B10, THE CORE. The bottom of the bunker: dark red steel, hazard paint, and one very bright thing in the middle.
@@ -73,7 +74,7 @@ export function floor10(kit: FloorKit): FloorContent {
     b.push(P(CX, 2.3, fz, 2.6, 0.3, 0.06, BK.hazard, { ...G, ...far }));
     for (const dx of [-1.15, 1.15]) b.push(P(CX + dx, 0, fz, 0.3, 2.3, 0.06, BK.hazard, { ...G, ...far }));
   }
-  add(place(letters('THE WELL', 0.26, K.coolant, { ...LIT, ...far }), CX, CZ - TR - 0.04, 2, T - 0.3 - 0.36 + 0.4));
+  add(place(letters(signText('sign.f10.the_well'), 0.26, K.coolant, { ...LIT, ...far }), CX, CZ - TR - 0.04, 2, T - 0.3 - 0.36 + 0.4));
   for (const s of [-1, 1]) {
     const x = CX + s * (TR + PR) / 2;
     b.push(P(x, 0, CZ - 4.25, TR - PR, T, 6.5, K.wallDark, far), P(x, 0, CZ + 4.25, TR - PR, T, 6.5, K.wallDark, far), P(x, 2.3, CZ, TR - PR, T - 2.3, 2, K.wallDark));
@@ -114,8 +115,8 @@ export function floor10(kit: FloorKit): FloorContent {
   add(disc(-9.2, 1.3, CZ - TR - 0.06, 0.95, 0.1, K.hull, 9, { ...G, ...far }));
   add(dots(-9.2, 1.3, CZ - TR - 0.12, 0.8, 12, 0.08, K.ink));
   b.push(P(-8.65, 1.5, CZ - TR - 0.13, 0.5, 0.5, 0.02, K.warn, LIT), P(-8.9, 1.27, CZ - TR - 0.15, 0.6, 0.07, 0.02, K.ink, G), P(-9.2, 1.2, CZ - TR - 0.15, 0.2, 0.2, 0.04, K.ink, { shape: 'sphere', ghost: true }));
-  add(place(letters('NORMAL', 0.2, K.amber, LIT), -9.2, CZ - TR - 0.04, 2, 0.14));
-  add(signboard(['REACTOR STATUS', 'FINE. PROBABLY'], 0.22, 9.2, 0.7, CZ - TR - 0.02, 2, K.amber, K.ink, true, true));
+  add(place(letters(signText('sign.f10.normal'), 0.2, K.amber, LIT), -9.2, CZ - TR - 0.04, 2, 0.14));
+  add(signboard(signLines('sign.f10.reactor_status'), 0.22, 9.2, 0.7, CZ - TR - 0.02, 2, K.amber, K.ink, true, true));
 
   // --- The well, the reactor, the ring walk -------------------------------------------------------------------------
   b.push(P(CX, 0.004, CZ, 2 * PR, 0.016, 2 * PR, K.coolant, { ...LIT, ...far }));
@@ -145,8 +146,8 @@ export function floor10(kit: FloorKit): FloorContent {
   b.push(P(5.2, 0.2, CZ + 4.6, 4.6, 0.7, 0.7, K.coolDark, { shape: 'round' }), P(-5.2, 0.2, CZ - 4.6, 4.6, 0.7, 0.7, K.coolDark, { shape: 'round' }));
   for (const s of [-1, 1]) { add(riser(s * 7.1, CZ + s * 6.9, 0, T - 0.1, 0.5, K.coolDark)); add(riser(s * 7.1, CZ - s * 6.9, 0, T - 0.1, 0.36, K.steel)); }
   b.push(P(-5.6, 0, CZ + 5.6, 1.2, 0.5, 1.2, K.steelDark, { shape: 'cyl' }), P(-5.6, 0.5, CZ + 5.6, 1.0, 0.04, 1.0, K.coolant, { shape: 'cyl', ...LIT }), P(6.6, 0, CZ - 6.2, 0.36, 0.4, 0.36, K.suit, { shape: 'cyl' }), P(6.6, 0.3, CZ - 6.2, 0.05, 1.3, 0.05, K.primer, G));
-  add(signboard(['YOU FELL IN', 'WALK OUT. ANY TUNNEL'], 0.12, 0, 1.3, CZ + PR - 0.02, 2, K.amber, K.ink, true));
-  add(signboard(['DO NOT FEED', 'THE REACTOR'], 0.16, 0, T + 1.3, CZ - RING1 + 0.1, 2, K.warn, K.ink, true, true));
+  add(signboard(signLines('sign.f10.you_fell_in'), 0.12, 0, 1.3, CZ + PR - 0.02, 2, K.amber, K.ink, true));
+  add(signboard(signLines('sign.f10.do_not_feed'), 0.16, 0, T + 1.3, CZ - RING1 + 0.1, 2, K.warn, K.ink, true, true));
   b.push(P(-0.9, T, CZ - RING1 + 0.06, 0.06, 1.3, 0.06, K.steelDark, G), P(0.9, T, CZ - RING1 + 0.06, 0.06, 1.3, 0.06, K.steelDark, G));
   pickups.push({ kind: 'weapon', wid: 'freeze', x: 4.6, z: CZ + 6.2 }, { kind: 'item', id: 'turbo', x: -6, z: CZ - 6 });
   spawns.push({ kind: 'slug', variant: 0, color: K.coolant, x: -4.5, z: CZ + 3.5 }, { kind: 'robot', variant: 2, color: K.suit, x: 6, z: CZ - 5.2, pose: 'idle', yaw: -2.2 });
@@ -174,16 +175,16 @@ export function floor10(kit: FloorKit): FloorContent {
   add(panel(-34.9, 1.4, 19.8, 1, 3.2, 1.7, K.coolant, rng)); add(panel(-34.9, 1.4, 29.4, 1, 3.2, 1.7, K.amber, rng));
   b.push(P(-22.6, 0.004, 20, 2.4, 0.014, 1.6, K.coolant, { shape: 'cyl', ...LIT }), P(-21.8, 0.004, 21, 1.1, 0.014, 1.0, K.coolant, { shape: 'cyl', ...LIT }), P(-22.4, 0, 19.2, 0.5, 0.3, 0.5, K.suit, { shape: 'cone' }));
   for (const [x, z] of [[-33.6, 20], [-33.7, 29.2], [-33, 29.8], [-23, 29.6]] as const) add(barrel(x, z, K.coolDark));
-  add(signboard(['COOLANT', 'NOT A DRINK'], 0.16, -17.9, 1.2, 21.6, 1, K.coolant, K.ink, true, true));
+  add(signboard(signLines('sign.f10.coolant'), 0.16, -17.9, 1.2, 21.6, 1, K.coolant, K.ink, true, true));
   b.push(P(-17.96, 0, 21.6, 0.1, 1.2, 0.1, K.steelDark));
   // The south-west corner: spare rods in a rack behind a rail, and the suit lockers.
   b.push(P(-30, 0, 4.6, 6.4, 0.3, 5, K.steelDark), P(-30, 0.3, 4.6, 6, 0.012, 4.6, BK.hazard, G), P(-30, 0.31, 4.6, 5.4, 0.012, 4, K.ink, G));
   for (let i = 0; i < 10; i++) { const x = -32.4 + (i % 5) * 1.2, z = 3.6 + Math.floor(i / 5) * 2; b.push(P(x, 0.3, z, 0.5, 0.5, 0.5, K.steelDark, { shape: 'cyl' }), P(x, 0.8, z, 0.26, 2.6, 0.26, i === 7 ? K.steel : i % 3 ? K.core : K.coreHot, { shape: 'cyl', glow: i !== 7, detail: true }), P(x, 3.4, z, 0.36, 0.14, 0.36, K.steelDark, { shape: 'cyl', ghost: true })); }
   b.push(P(-30, 3.5, 3.6, 5.6, 0.1, 0.1, K.steelDark, G), P(-30, 3.5, 5.6, 5.6, 0.1, 0.1, K.steelDark, G));
   add(railing('x', 7.3, -33.2, -26.8, 0)); add(railing('z', -26.7, 2, 7.3, 0));
-  add(signboard(['SPARE RODS', 'ONE IS A FAKE'], 0.14, -30, 1.3, 7.4, 0, K.amber, K.ink, true));
+  add(signboard(signLines('sign.f10.spare_rods'), 0.14, -30, 1.3, 7.4, 0, K.amber, K.ink, true));
   add(lockers(-13.5, 0.9, 0, 6, K.suit));
-  add(signboard(['SUITS', 'ONE SIZE. WRONG SIZE'], 0.13, -13.5, 2.2, 0.62, 0, K.amber, K.ink, true));
+  add(signboard(signLines('sign.f10.suits'), 0.13, -13.5, 2.2, 0.62, 0, K.amber, K.ink, true));
   b.push(P(-10.6, 0, 1.2, 1.4, 0.1, 1.4, K.steelDark), P(-10.6, 2.5, 1.2, 0.5, 0.1, 0.5, K.steelLight, { shape: 'cone', ghost: true }), P(-10.0, 0, 0.7, 0.08, 2.6, 0.08, K.steelLight), P(-10.3, 2.56, 0.95, 0.7, 0.06, 0.06, K.steelLight, G));
   // The south-east corner: transformers that hum.
   for (const z of [3, 6.4]) {
@@ -191,7 +192,7 @@ export function floor10(kit: FloorKit): FloorContent {
     for (let k = 0; k < 6; k++) b.push(P(31.8, 0.3, z - 0.9 + k * 0.36, 3.1, 1.8, 0.06, K.steelDark, G));
     for (const dx of [-0.8, 0, 0.8]) b.push(P(31.8 + dx, 2.5, z, 0.3, 0.7, 0.3, K.hull, { shape: 'cone', ghost: true }), P(31.8 + dx, 3.2, z, 0.12, 0.12, 0.12, K.core, { shape: 'sphere', ...LIT }));
   }
-  add(hazard('z', 29.8, 1.4, 8, 0.4)); add(signboard(['HUMMING IS NORMAL', 'SINGING IS NOT'], 0.12, 34.9, 3.0, 4.7, 3, K.amber, K.ink, true));
+  add(hazard('z', 29.8, 1.4, 8, 0.4)); add(signboard(signLines('sign.f10.humming_is_normal'), 0.12, 34.9, 3.0, 4.7, 3, K.amber, K.ink, true));
   add(crates(rng, 22, 3, 4));
 
   // --- East: the control room on its legs ---------------------------------------------------------------------------
@@ -207,7 +208,7 @@ export function floor10(kit: FloorKit): FloorContent {
   for (const z of [15.3, 17.7, 22.1, 24.3, 26.5, 28.7, 30.8]) b.push(P(WX - 0.1, T + 1.2, z - 0.5, 0.02, 0.4, 0.06, 0xcfeef2, G), P(WX - 0.1, T + 1.4, z - 0.36, 0.02, 0.3, 0.06, 0xcfeef2, G));
   b.push(P(WX - 0.17, T + 3.05, RM, 0.04, 0.12, RZ1 - RZ0 - 1, K.amber, { ...LIT, ...far }));
   add(partition('x', RZ0 + 0.15, RX0, RX1, RH, K.wallDark, [{ from: 26, to: 28, top: 2.3 }], 0.3, T)); add(partition('x', RZ1 - 0.15, RX0, RX1, RH, K.wallDark, [], 0.3, T));
-  add(place(letters('CONTROL', 0.5, K.amber, { ...LIT, ...far }), 27, RZ0 - 0.02, 2, T + 2.6));
+  add(place(letters(signText('sign.f10.control'), 0.5, K.amber, { ...LIT, ...far }), 27, RZ0 - 0.02, 2, T + 2.6));
   // Ways in: the bridge from the terrace, and a stair up the south side.
   b.push(P(16, T - 0.2, 20, 8, 0.2, 2, K.steelDark), P(16, T - 0.002, 20, 7.8, 0.012, 1.7, K.steel, G), P(16, 0, 19.2, 0.24, T - 0.2, 0.24, K.steelDark), P(16, 0, 20.8, 0.24, T - 0.2, 0.24, K.steelDark));
   add(railing('x', 19.05, TR, RX0, T)); add(railing('x', 20.95, TR, RX0, T));
@@ -220,12 +221,12 @@ export function floor10(kit: FloorKit): FloorContent {
     '..............................', '...###......#####.......##....', '..#####....########....####...', '.#######....#######...######..', '.######......####......####...', '..####....o...##...........o..',
     '...##.........................', '....#....######......###......', '....##..########....#####.....', '.....#...######......###..o...', '..........####................', '......o....##.......##........',
   ], 0.17, { '#': K.amber, o: K.warn }, { ...LIT, ...far }, 0.02), SX - 0.03, RM, 3, T + 0.86));
-  add(place(letters('WHERE WE ARE NOT WELCOME', 0.14, K.coolant, LIT, 0.02), SX - 0.03, RM, 3, T + 2.96));
+  add(place(letters(signText('sign.f10.where_we_are_not_welcome'), 0.14, K.coolant, LIT, 0.02), SX - 0.03, RM, 3, T + 2.96));
   b.push(P(SX, T + 0.7, 17.2, 0.04, 2.5, 3.6, K.sea, { ...G, ...far }), P(SX, T + 0.7, 28.8, 0.04, 2.5, 3.6, K.sea, { ...G, ...far }));
   add(place(pixels(['....###....', '...#ooo#...', '..#o...o#..', '..#o.x.o#..', '..#o...o#..', '...#ooo#...', '....###....', '.....#.....', '..#######..'], 0.2, { '#': K.coolant, o: K.core, x: K.warn }, { ...LIT, ...far }, 0.02), SX - 0.03, 17.2, 3, T + 0.95));
-  add(place(letters('IT IS FINE', 0.14, K.coolant, LIT, 0.02), SX - 0.03, 17.2, 3, T + 2.9));
+  add(place(letters(signText('sign.f10.it_is_fine'), 0.14, K.coolant, LIT, 0.02), SX - 0.03, 17.2, 3, T + 2.9));
   [0.5, 0.8, 1.1, 1.3, 1.7, 2.0].forEach((h, i) => { b.push(P(SX - 0.03, T + 0.9, 27.4 + i * 0.52, 0.02, h * 0.9, 0.36, i === 5 ? K.warn : K.amber, { ...LIT, ...far })); });
-  add(place(letters('OUTPUT', 0.14, K.coolant, LIT, 0.02), SX - 0.03, 28.8, 3, T + 2.9));
+  add(place(letters(signText('sign.f10.output'), 0.14, K.coolant, LIT, 0.02), SX - 0.03, 28.8, 3, T + 2.9));
   for (const [x, zs] of [[30.4, [17.6, 23, 28.4]], [26.6, [20.3, 25.7]]] as const) for (const z of zs) {
     add(place(desk(0, 0, 3, 2.4, x > 28 ? K.amber : K.coolant), x, z, 0, T));
     b.push(P(x - 1.0, T, z, 0.44, 0.5, 0.44, K.steelDark, { shape: 'cyl' }), P(x - 1.0, T + 0.5, z, 0.54, 0.1, 0.54, K.hullRed, { shape: 'cyl', ghost: true }));
@@ -237,7 +238,7 @@ export function floor10(kit: FloorKit): FloorContent {
   );
   // The button on its own stand, a kettle on a filing cabinet, strip lights.
   b.push(P(22.4, T, 29.6, 0.6, 1.0, 0.6, K.steelDark), P(22.4, T + 1.0, 29.6, 0.7, 0.06, 0.7, BK.hazard, G), P(22.4, T + 1.06, 29.6, 0.36, 0.2, 0.36, K.warn, { shape: 'cyl', ghost: true, glow: true }));
-  add(signboard(['NOT THIS ONE'], 0.1, 22.4, T + 1.5, RZ1 - 0.32, 2, K.warn, K.ink, true));
+  add(signboard(signLines('sign.f10.not_this_one'), 0.1, 22.4, T + 1.5, RZ1 - 0.32, 2, K.warn, K.ink, true));
   b.push(P(33.6, T, 15, 0.9, 1.3, 0.7, K.steel), P(33.6, T + 1.3, 15, 0.3, 0.3, 0.3, K.hull, { shape: 'cyl', ghost: true }), P(21.6, T, 15.2, 1.6, 0.8, 0.8, K.sofa, { shape: 'round' }));
   for (const z of [18.5, 27.5]) add(lightStrip('z', 27.5, z, 5, T + RH - 0.1, BK.lampCool));
   pickups.push({ kind: 'health', x: 23.4, z: 16.6, y: T });
@@ -254,7 +255,7 @@ export function floor10(kit: FloorKit): FloorContent {
   }
   b.push(P(28, T - 0.33, 23.6, 12, 0.08, 0.5, K.steelDark, G), P(28, T - 0.3, 23.6, 11.6, 0.05, 0.1, K.warn, G), P(28, T - 0.3, 23.75, 11.6, 0.05, 0.1, K.amber, G));
   for (const z of [19.2, 28]) b.push(P(28.6, T - 0.32, z, 8, 0.05, 0.3, K.coolant, LIT));
-  add(signboard(['THE THINKING', 'DO NOT INTERRUPT'], 0.12, 22.4, 1.2, 17, 3, K.coolant, K.ink, true));
+  add(signboard(signLines('sign.f10.the_thinking'), 0.12, 22.4, 1.2, 17, 3, K.coolant, K.ink, true));
   pickups.push({ kind: 'star', x: 34.1, z: 30.4 });
   spawns.push({ kind: 'alien', variant: 1, color: 0x6a8ab8, x: 22.6, z: 23.6, pose: 'idle', yaw: Math.PI / 2 });
 
@@ -264,8 +265,8 @@ export function floor10(kit: FloorKit): FloorContent {
   for (let k = 0; k < 12; k++) b.push(P(20, 0.2 + k * 0.72, 49.27, 24, 0.6, 0.08, k % 2 ? K.steel : K.steelLight, { ...G, ...far }));
   for (const x of [7.4, 32.6]) { b.push(P(x, 0, 49.3, 0.7, 9.2, 0.5, K.steelDark, far)); for (let y = 0.2; y < 9; y += 1.2) b.push(P(x, y, 49.04, 0.7, 0.6, 0.02, BK.hazard, G)); }
   b.push(P(20, 9, 49.3, 26, 0.6, 0.5, K.steelDark, far), P(20, 0, 49.2, 24, 0.5, 0.1, BK.hazard, { ...G, ...far }));
-  add(place(letters('HANGAR', 1.3, K.warn, { ...LIT, ...far }, 0.05), 20, 49.2, 2, 6.6));
-  add(place(letters('THE WAY OUT, IF IT COMES TO THAT', 0.2, K.amber, LIT, 0.02), 20, 49.2, 2, 6.1));
+  add(place(letters(signText('sign.f10.hangar'), 1.3, K.warn, { ...LIT, ...far }, 0.05), 20, 49.2, 2, 6.6));
+  add(place(letters(signText('sign.f10.the_way_out_if_it_comes'), 0.2, K.amber, LIT, 0.02), 20, 49.2, 2, 6.1));
   add(hazard('x', 38.6, 5, 34.4, 0.5));
   // Pad one: the ship that is not finished. Pad two: the saucer that is.
   const pad = (x: number, z: number, dia: number): void => {
@@ -305,9 +306,9 @@ export function floor10(kit: FloorKit): FloorContent {
   for (const [x, z, c] of [[22.6, 47.8, K.hullRed], [23.3, 47.9, K.hullRed], [22.9, 47.2, K.suit], [33.4, 47.6, K.hullRed]] as const) add(barrel(x, z, c));
   b.push(P(21, 0.03, 46.2, 3.4, 0.1, 0.1, K.ink, { shape: 'round', ghost: true }), P(19.3, 0.03, 45.6, 0.1, 0.1, 1.3, K.ink, { shape: 'round', ghost: true }));
   add(crates(rng, 32.6, 39.8, 5)); add(crate(8.4, 40, 1.2, BK.crateDark)); add(crate(9.5, 39.8, 0.8, K.steel));
-  add(signboard(['THE NEXT ONE', 'DO NOT ASK ABOUT', 'THE LAST ONE'], 0.13, 14, 1.1, 39.2, 2, K.amber, K.ink, true));
+  add(signboard(signLines('sign.f10.the_next_one'), 0.13, 14, 1.1, 39.2, 2, K.amber, K.ink, true));
   b.push(P(14, 0, 39.24, 0.1, 1.1, 0.1, K.steelDark));
-  add(signboard(['SPARE SAUCER', 'ASK FIRST'], 0.13, 24.2, 1.1, 40.2, 2, K.amber, K.ink, true));
+  add(signboard(signLines('sign.f10.spare_saucer'), 0.13, 24.2, 1.1, 40.2, 2, K.amber, K.ink, true));
   b.push(P(24.2, 0, 40.24, 0.1, 1.1, 0.1, K.steelDark));
   spawns.push(
     { kind: 'human', variant: 1, color: K.hullRed, x: 16.4, z: 41.4, y: 0.25, pose: 'talk', yaw: 0 }, { kind: 'alien', variant: 2, color: K.suit, x: 21.6, z: 43.6, pose: 'wave', yaw: -Math.PI / 2 },
@@ -324,7 +325,7 @@ export function floor10(kit: FloorKit): FloorContent {
     if ((i * 3 + j) % 4 === 1) { add(barrel(x + 0.1, z, K.coolDark, 0.92)); b.push(P(x + 0.1, 1.84, z, 0.4, 0.03, 0.4, K.coolant, { shape: 'cyl', ...LIT })); }
   }
   b.push(P(-26.6, 0, 42.2, 0.6, 0.6, 0.9, K.coolDark, { shape: 'round' }), P(-27.6, 0.004, 42.2, 2.2, 0.014, 1.5, K.coolant, { shape: 'cyl', ...LIT }), P(-28.8, 0.004, 41.6, 0.9, 0.014, 0.8, K.coolant, { shape: 'cyl', ...LIT }));
-  add(signboard(['SPENT FUEL', 'DO NOT LICK'], 0.22, -28.4, 3.2, 49.9, 2, K.warn, K.ink, true, true));
+  add(signboard(signLines('sign.f10.spent_fuel'), 0.22, -28.4, 3.2, 49.9, 2, K.warn, K.ink, true, true));
   add(beacon(-22.2, 39.7)); add(beacon(-34.4, 39.7));
   spawns.push({ kind: 'robot', variant: 3, color: K.steelDark, x: -29, z: 42.6 });
   // The crew's corner: rug, sofa, table, a machine that sells one thing, and the board.
@@ -333,11 +334,11 @@ export function floor10(kit: FloorKit): FloorContent {
   b.push(P(-15, 0, 46.6, 1.8, 0.4, 0.9, BK.crate), P(-15.4, 0.4, 46.6, 0.12, 0.14, 0.12, K.hull, { shape: 'cyl', ghost: true }), P(-14.6, 0.4, 46.8, 0.12, 0.14, 0.12, K.hullRed, { shape: 'cyl', ghost: true }), P(-15, 0.4, 46.4, 0.5, 0.03, 0.36, K.hull, G));
   b.push(P(-18.4, 0, 45.6, 1.0, 0.5, 1.0, K.hullRed, { shape: 'round' }), P(-18.8, 0.5, 45.6, 0.24, 0.7, 1.0, K.hullRed, { shape: 'round' }));
   b.push(P(-11.4, 0, 49.1, 1.0, 2.0, 0.8, K.steelDark), P(-11.4, 0.9, 48.68, 0.8, 0.9, 0.02, K.coolant, LIT), P(-11.4, 0.3, 48.68, 0.5, 0.2, 0.02, K.ink, G));
-  add(place(letters('SOUP', 0.14, K.ink, G, 0.012), -11.4, 48.66, 2, 1.5));
+  add(place(letters(signText('sign.f10.soup'), 0.14, K.ink, G, 0.012), -11.4, 48.66, 2, 1.5));
   b.push(P(-18.9, 0, 49.1, 0.5, 0.5, 0.5, K.primer, { shape: 'cyl' }), P(-18.9, 0.5, 49.1, 0.9, 1.1, 0.9, 0x4a9a5a, { shape: 'sphere', ghost: true }));
   b.push(P(-15, 2.2, 49.95, 5.6, 2.6, 0.08, K.ink, { ...G, ...far }), P(-15, 2.2, 49.9, 5.7, 0.08, 0.1, BK.hazard, G), P(-15, 4.72, 49.9, 5.7, 0.08, 0.1, BK.hazard, G));
-  add(place(letters('DAYS SINCE LAST', 0.22, K.hull, { ...G, ...far }, 0.02), -15.9, 49.9, 2, 4.2));
-  add(place(letters('MELTDOWN', 0.22, K.hull, { ...G, ...far }, 0.02), -15.9, 49.9, 2, 3.8));
+  add(place(letters(signText('sign.f10.days_since_last'), 0.22, K.hull, { ...G, ...far }, 0.02), -15.9, 49.9, 2, 4.2));
+  add(place(letters(signText('sign.f10.meltdown'), 0.22, K.hull, { ...G, ...far }, 0.02), -15.9, 49.9, 2, 3.8));
   add(place(letters('0', 1.0, K.warn, { ...LIT, ...far }, 0.04), -13.2, 49.9, 2, 2.5));
   add(place(letters('2 1', 0.24, K.steel, G, 0.02), -16.4, 49.9, 2, 2.7));
   b.push(P(-16.4, 2.8, 49.86, 0.9, 0.04, 0.02, K.warn, G));
@@ -348,11 +349,11 @@ export function floor10(kit: FloorKit): FloorContent {
   );
   // Between the two: tool lockers under the hangar stair's flank, a last sign.
   add(lockers(-6.2, 49.2, 2, 5, K.steel));
-  add(signboard(['B10', 'THERE IS NO B11'], 0.2, 5.6, 2.6, 49.9, 2, K.amber, K.ink, true, true));
+  add(signboard(signLines('sign.f10.b10'), 0.2, 5.6, 2.6, 49.9, 2, K.amber, K.ink, true, true));
 
   return {
     blocks: b, spawns, pickups, rides,
-    blurb: 'The reactor, the hangar. Do not touch it',
+    blurb: 'bunker.core.blurb',
     light: { sky: 0x0b0507, ambient: 0xdcaea6, ambientK: 0.86, bounce: 0x1c5560, key: 0xc8f4ff, keyK: 0.5 },
   };
 }

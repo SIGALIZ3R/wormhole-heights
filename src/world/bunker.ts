@@ -67,7 +67,7 @@ export type { FloorContent, FloorKit, FloorSpawn, FloorPickup, FloorRide } from 
 const FLOORS: readonly ((kit: FloorKit) => FloorContent)[] = [floor01, floor02, floor03, floor04, floor05, floor06, floor07, floor08, floor09, floor10];
 
 /** How the garage end of the lift shows on the floor picker. */
-const GARAGE = { name: 'Garage', blurb: 'Back up to the house', color: C.teal, icon: 'home' } as const;
+const GARAGE = { name: 'Garage', blurb: 'bunker.garage', color: C.teal, icon: 'home' } as const;
 
 /**
  * How much more light every floor gets than its file asks for. The floor files were lit by eye one at a time and came

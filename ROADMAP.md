@@ -2,7 +2,7 @@
 
 Kept by the Director and updated after every task. Last updated 2026-12-09.
 
-Published state: `main` at `92210d4`, in step with GitHub. Its CI run passed on 2026-12-08.
+Published state: round 4 (German and street entertainers) pushed on 2026-12-10 on top of `f5b90e6`; see the round 4 entry for the hash and CI result.
 
 ## Done
 
@@ -41,7 +41,7 @@ Round 1 checks (2026-12-09): QA Agent ran the full browser suite (23 of 23) and 
 
 After the fixes the Director checked: typecheck clean, 935 of 935 unit tests, build passes, full browser suite 23 of 23. The fixes themselves were not played by QA or read again by Reviewer (one pass per round, to keep cost down).
 
-Round 2 (published 2026-12-09 on the owner's yes):
+Round 2 (published 2026-12-09 as `ce2c0d5` on the owner's yes):
 
 5. House and garage lab: more detail inside and out, and a pool in the back garden. Game's own design. **Built by WorldBuilder:** raised deck pool (7 x 3.2 m, wade in waist deep, diving board, loungers, glowing water at night), fuller kid's, parents' and professor's rooms, more garage lab kit. Director's check: typecheck, 951 of 951 unit tests, build.
 6. Cat World, a fourth pocket world for the owner's friend Francie. **Built by WorldBuilder:** 25 m cat tree climbed by a spiral of pads, scratching posts, walk-in boxes, pond-sized bowls, yarn balls, cat-ear hill, window-sill plateau; reached from the destination wheel and a fourth driveway gate.
@@ -55,15 +55,15 @@ Round 2 checks: QA Agent ran the full browser suite (24 of 25, the one failure a
 
 Then one QA pass and one Reviewer pass for the whole round, one fix round, and a summary to the owner.
 
-Round 3, the city (started 2026-12-09; budget capped by the owner at 50 dollars for the whole round):
+Round 3, the city (published 2026-12-09 as `5c47c45`; budget capped by the owner at 50 dollars for the whole round):
 
-12. A big-city district joined onto the town map, with a river and a canal, bridges, dense avenues of towers and walk-ups, a bright central square with billboards, a giant screen, a stage and street-entertainer spots, reused diners and cafes, lit at night; draw reach lowered if needed to hold the frame rate. **Built by WorldBuilder** (14.3k blocks east of the town, x 280-525): river with stone steps down on both banks, canal, a road bridge on Hollow Lane, 5 avenues of generated towers, walk-ups, offices and spires, 8 borrowed walk-in shops, the lit square at (400, 20); traffic drives there. QA and Reviewer passed it; the fix round added steps into the water, trimmed the crag mesh, moved city street data out of the traffic sim, and fixed a stray window slab. Director's check: typecheck, 979 of 979 unit tests (with a longer timeout while the machine was overloaded), build. Street entertainers do not perform yet (spots are marked).
+12. A big-city district joined onto the town map, with a river and a canal, bridges, dense avenues of towers and walk-ups, a bright central square with billboards, a giant screen, a stage and street-entertainer spots, reused diners and cafes, lit at night; draw reach lowered if needed to hold the frame rate. **Built by WorldBuilder** (14.3k blocks east of the town, x 280-525): river with stone steps down on both banks, canal, a road bridge on Hollow Lane, 5 avenues of generated towers, walk-ups, offices and spires, 8 borrowed walk-in shops, the lit square at (400, 20); traffic drives there. QA and Reviewer passed it; the fix round added steps into the water, trimmed the crag mesh, moved city street data out of the traffic sim, and fixed a stray window slab. Director's check: typecheck, 979 of 979 unit tests (with a longer timeout while the machine was overloaded), build. Street entertainers do not perform yet (spots are marked). Full browser suite 25 of 25 once the machine was quiet (the Start over case had timed out only under load 60 to 90).
 
 Round 4 (requested 2026-12-09):
 
-13. UI pass 2: no orange anywhere in the UI, every icon redrawn as a filled cartoon object instead of a thin symbol. ArtDirector.
-14. German as a second language for all text, chosen on the title screen and remembered. Writer translates, GameplayDev wires it.
-15. Street entertainers performing on the city square's marked spots (left over from round 3).
+13. UI pass 2: no orange anywhere in the UI, every icon redrawn as a filled cartoon object instead of a thin symbol. **Published as `f5b90e6`, built by ArtDirector:** Bram blue `#3fa9ff`, Pip pink `#ff5fb8`, linked pair and Dialler lime, title sky ends in magenta, 91 filled inked icons, Bram and Pip portraits, bigger wheel icons. Director's check: typecheck, 979 of 979 unit tests, build, before and after screenshots, full browser suite 25 of 25. QA and Reviewer have not looked at it yet; they do so in round 4's pass.
+14. German as a second language for all text, chosen on the title screen and remembered. GameplayDev wires it (string table, language picker), then Writer translates. **14a done by GameplayDev (not committed):** `src/i18n` with `t()`, English fallback, 412 keys (about 2,140 words), language saved under its own key (survives Start over), first visit follows the browser language, English/Deutsch buttons on the title, missions keyed by id with old saves mapped. Director's check: typecheck, 986 unit tests (1 skipped guard), build, screenshots; the display font has all German letters. **14b done by GameplayDev:** 177 painted bunker signs moved into the table (589 keys, about 2,840 words); switching language reloads the page (about 1.7 s); sign fonts are capitals only, so umlauts paint as AE/OE/UE. **14c done by Writer:** all 589 German lines in `src/i18n/de.ts`, completeness guard on. Director's check: typecheck, 989 of 989 unit tests, build. A native speaker has not checked the new German puns.
+15. Street entertainers performing on the city square's marked spots (left over from round 3). **Built by GameplayDev (not committed):** 8 acts (three-piece band on the stage, juggler, drummer, dancer, living statue, mime, fiddler, caricaturist) with primitive props, performing 0.30 to 0.92 of the day (band until 0.04), packing up onto a case at night; knocked-down performers walk back; 3 to 4 watching places per act where passers-by stop and clap; city pavements added to the walk graph with 24 walkers (the city had no pedestrians before); 16 lines in English and German. Cost on the square: step 0.42 to 0.55 ms, render about +0.6 ms, frame still at vsync. Director's check: typecheck, 997 of 997 unit tests, build, day and night screenshots. QA and Reviewer passes for all of round 4 started 2026-12-10 (UI pass 2, German, entertainers), one fix round, publish.
 
 Throughout: more objects and detail where it is cheap to add.
 
@@ -88,9 +88,13 @@ Throughout: more objects and detail where it is cheap to add.
 - Run-over: robots, slugs and gumdrop aliens tumble whole, without a limp pose.
 - Night lights: signs, lamp heads and parked cars' lamps glow by day too; no new lamps in the park, on the lake shore or at the academy; tail lights do not brighten under braking.
 - Candy Wasteland: the "Door: Back to Wormhole Heights" label is partly hidden behind the welcome banner.
+- Bunker signs use capitals-only block lettering, so German umlauts are painted as AE, OE, UE.
+- Switching language on the title reloads the page (about 1.7 s on this machine).
 - Story: the prologue in `src/sim/story.ts` is a placeholder until the real script arrives.
 
 ## Not verified
+
+- Round 4: the fixes were not replayed by QA or reread by Reviewer. The German jokes have not been checked by a native speaker. A connected gamepad was not tried with the new icons or in German. The stage snap-back was tested by unit tests, not played with a car or gun. Thistlewick Academy and Cat World stay English on the wheel, as names.
 
 - Round 2: the fixes were not played again by QA or reread by Reviewer. The pool and Cat World were walked, but object placement was only judged from screenshots. Climbing near the map edge was not tried. The HUD was checked at 1280x800 and 900x600 only; at phone width the minimap overlaps the player card.
 - Round 1 fixes: the walker popping back onto its route and the missing lights under flyers were checked by reading the code and by the test suites, not by playing them.
@@ -98,6 +102,5 @@ Throughout: more objects and detail where it is cheap to add.
 - Run-over: the glorp, the saucer and the lorries have not been played (car, hoverboard and broom have). Nobody was thrown into a tall wall or off a ledge. That animals are untouched was read in the code, not played.
 - Knocked props: a hydrant was never found to drive into (lamp-like poles and buildings do stop the car).
 - Night lights: the dusk and dawn fade was checked by numbers, not by eye.
-- The live site has not been opened and checked since `92210d4` was pushed. Only the CI run was confirmed green.
 - Reviewer has not reviewed `92210d4` as a whole, including whether the academy and the ring race are far enough from existing franchises.
 - QA Agent's play-test of the broom in the running game never reported back. The browser tests it ran on the changed code finished with status "passed", but that code has since been undone, and the browser tests have not been run again on the current state.

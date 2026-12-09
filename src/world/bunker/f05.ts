@@ -2,6 +2,7 @@ import type { Rng } from '../../core/rng';
 import type { Block } from '../blocks';
 import { drum, type Q } from '../kit';
 import { BK, G, LIT, P, barrel, ceilingLamp, column, console as desk, crate, digits, hazard, partition, pipe, place, railing, riser, stairs, tank, type FloorContent, type FloorKit, type FloorPickup, type FloorSpawn } from './kit';
+import { signLines, signText } from '../../i18n';
 
 /**
  * B5, THE STILL: the bunker's brewery and distillery, and the pub that drinks it.
@@ -285,7 +286,7 @@ export function floor05(kit: FloorKit): FloorContent {
   b.push(P(-18.5, 4.5, 21.5, 4.5, 0.5, 4.5, S.bad, { shape: 'dome', ...LIT, detail: true }), P(-20.9, 2.4, 20.6, 0.5, 2.2, 0.7, S.bad, { shape: 'round', ...LIT }), P(-21.5, 0.004, 20.4, 1.6, 0.02, 1.3, S.bad, { shape: 'cyl', ...LIT }));
   for (let k = 0; k < 5; k++) b.push(P(-18.5 + rng.range(-1.4, 1.4), 4.85 + k * 0.5, 21.5 + rng.range(-1.2, 1.2), 0.3 + k * 0.06, 0.3 + k * 0.06, 0.3 + k * 0.06, S.bad, { shape: 'sphere', ...LIT, detail: true }));
   b.push(P(-22.0, 0, 21.6, 0.4, 0.05, 0.4, BK.ink, G), P(-22.0, 0.05, 21.6, 0.32, 0.6, 0.32, BK.hazard, { shape: 'cone' }));
-  add(place(board(['VAT 5', 'IS FINE'], 0.22, S.chalkLine, S.chalk), -22.2, 22.9, 1, 0.9));
+  add(place(board(signLines('sign.f05.vat_5'), 0.22, S.chalkLine, S.chalk), -22.2, 22.9, 1, 0.9));
   b.push(P(-22.25, 0, 22.9, 0.06, 0.9, 0.06, S.woodDark, G));
   add(lamp(-24, 13, H, 8.2, 0), lamp(-24, 23, H, 8.2, 0), lamp(-24, 30.5, H, 8.2, 0), lamp(-31.5, 10.2, H, 6.5, 3.6), lamp(-15, 33.6, H, 6.2, 4));
   spawns.push({ kind: 'human', variant: 8, color: 0x6a7a4a, x: -26.4, z: 14.5, y: CW, pose: 'idle', yaw: -Math.PI / 2 }, { kind: 'human', variant: 9, color: 0x8a5a36, x: -21.6, z: 21.5, y: CW, pose: 'panic', yaw: Math.PI / 2 });
@@ -305,11 +306,11 @@ export function floor05(kit: FloorKit): FloorContent {
     b.push(P((x0 + x1) / 2, 1.95, 0.2, x1 - x0, 0.05, 0.34, S.oak, G));
     for (let x = x0 + 0.3, k = 0; x < x1 - 0.1; x += 0.46, k++) b.push(P(x, 2.0, 0.2, 0.26, 0.3 + (k % 3) * 0.06, 0.26, [0xf0e07a, S.foam, S.bad, 0xa8e0d0][k % 4]!, { shape: 'cyl', ghost: true, glow: k % 4 === 2 }), P(x, 2.3 + (k % 3) * 0.06, 0.2, 0.28, 0.05, 0.28, BK.ink, { shape: 'cyl', ghost: true }));
   }
-  add(place(board(['DO NOT FEED', 'AFTER TEN'], 0.14, BK.ink, S.cream), -34.93, 2.3, 1, 1.5));
+  add(place(board(signLines('sign.f05.do_not_feed'), 0.14, BK.ink, S.cream), -34.93, 2.3, 1, 1.5));
   add(tank(-33.6, 6.1, 1.3, 2.6, 0xd6f06a));
-  add(place(board(['MOTHER'], 0.2, S.cream, BK.ink), -34.93, 4.3, 1, 2.0));
+  add(place(board(signLines('sign.f05.mother'), 0.2, S.cream, BK.ink), -34.93, 4.3, 1, 2.0));
   b.push(P(-28.0, 0, 6.6, 1.1, 2.1, 0.9, BK.steelLight), P(-28.0, 0.1, 6.14, 0.9, 1.9, 0.02, BK.steel, G), P(-28.35, 1.0, 6.12, 0.05, 0.5, 0.04, BK.ink, G), P(-27.7, 1.75, 6.12, 0.2, 0.08, 0.02, S.bad, LIT));
-  add(place(board(['YEAST'], 0.24, S.amber, BK.ink, true), -30.8, 7.78, 0, 2.5));
+  add(place(board(signLines('sign.f05.yeast'), 0.24, S.amber, BK.ink, true), -30.8, 7.78, 0, 2.5));
   spawns.push({ kind: 'human', variant: 6, color: 0xe8e4da, x: -31, z: 1.75, pose: 'idle', yaw: Math.PI });
   pickups.push({ kind: 'item', id: 'drops', x: -29.2, z: 5.2 });
 
@@ -335,7 +336,7 @@ export function floor05(kit: FloorKit): FloorContent {
   add(cask(-32.2, 33.9, 1.0, 1, S.oakLight));
   // Tally board on the arcade wall.
   b.push(P(-21.5, 1.3, 37.7, 3.4, 1.8, 0.08, S.woodDark, G), P(-21.5, 1.38, 37.65, 3.2, 1.64, 0.03, S.chalk, G));
-  add(place(text('CASKS', 0.2, S.chalkLine), -22.2, 37.64, 2, 2.66), place(digits(418, 0.5, S.chalkLine), -22.1, 37.64, 2, 1.9), place(text('LOST', 0.2, S.chalkLine), -20.6, 37.64, 2, 2.66), place(digits(3, 0.5, 0xf2a0a0), -20.6, 37.64, 2, 1.9));
+  add(place(text(signText('sign.f05.casks'), 0.2, S.chalkLine), -22.2, 37.64, 2, 2.66), place(digits(418, 0.5, S.chalkLine), -22.1, 37.64, 2, 1.9), place(text(signText('sign.f05.lost'), 0.2, S.chalkLine), -20.6, 37.64, 2, 2.66), place(digits(3, 0.5, 0xf2a0a0), -20.6, 37.64, 2, 1.9));
   for (let k = 0; k < 7; k++) b.push(P(-22.9 + k * 0.14 + (k > 4 ? 0.14 : 0), 1.5, 37.63, 0.03, 0.26, 0.02, S.chalkLine, G));
 
   // =================================================================================================================
@@ -382,7 +383,7 @@ export function floor05(kit: FloorKit): FloorContent {
   add(cask(-27.4, 39.2, 0.12), crate(-12.4, 39.2, 0.8), crate(-7.4, 48.6, 0.9, BK.crateDark));
   b.push(P(-27.4, 0, 39.2, 0.7, 0.12, 0.9, BK.red), P(-27.4, 0.1, 38.75, 0.06, 1.3, 0.06, BK.red, G), P(-27.75, 0.1, 38.75, 0.06, 1.3, 0.06, BK.red, G), P(-27.05, 0.1, 38.75, 0.06, 1.3, 0.06, BK.red, G));
   spawns.push({ kind: 'slug', variant: 0, color: 0x9ad06a, x: -22.5, z: 46 }, { kind: 'slug', variant: 1, color: 0xc8d85a, x: -7.6, z: 45 });
-  add(place(board(['SLUG FREE', 'SINCE TUES'], 0.22, S.chalkLine, S.chalk), -12.4, AZ - 0.26, 2, 1.5));
+  add(place(board(signLines('sign.f05.slug_free'), 0.22, S.chalkLine, S.chalk), -12.4, AZ - 0.26, 2, 1.5));
   b.push(P(-11.55, 2.02, AZ - 0.32, 0.9, 0.05, 0.03, 0xf2a0a0, G));
 
   // Batch 41: a tun twice the height of anything else, chained shut, leaking light. Seen from the lift through the arch.
@@ -393,7 +394,7 @@ export function floor05(kit: FloorKit): FloorContent {
   b.push(P(0, 7.1, 45.4, 4.6, 1.2, 4.6, S.oakDark, { shape: 'dome', ghost: true, detail: true }), P(0, 7.5, 45.4, 0.5, 1.4, 0.5, BK.steelDark, { shape: 'cyl', ghost: true, detail: true }));
   for (let k = 0; k < 4; k++) b.push(P(rng.range(-0.4, 0.4), 9.0 + k * 0.42, 45.4 + rng.range(-0.3, 0.3), 0.4 + k * 0.1, 0.4 + k * 0.1, 0.4 + k * 0.1, S.bad, { shape: 'sphere', ...LIT, detail: true }));
   b.push(P(0.3, 0.004, 42.2, 2.4, 0.02, 1.5, S.bad, { shape: 'cyl', ...LIT }), P(0, 3.05, 42.66, 0.5, 0.6, 0.16, S.brass, { shape: 'round', ghost: true }), P(0, 3.4, 42.6, 0.3, 0.3, 0.08, BK.steelLight, { shape: 'sphere', ghost: true }));
-  add(place(board(['BATCH 41'], 0.34, S.bad, BK.ink, true), 0, 42.72, 2, 4.2), place(board(['DO NOT OPEN', 'DO NOT KNOCK'], 0.26, S.cream, BK.red), 0, 42.7, 2, 1.45));
+  add(place(board(signLines('sign.f05.batch_41'), 0.34, S.bad, BK.ink, true), 0, 42.72, 2, 4.2), place(board(signLines('sign.f05.do_not_open'), 0.26, S.cream, BK.red), 0, 42.7, 2, 1.45));
   // The way round the back of it is narrow, and somebody left something there.
   pickups.push({ kind: 'star', x: 0, z: 48.75 });
   b.push(P(0.6, 0.004, 48.8, 1.3, 0.016, 0.7, S.bad, { shape: 'cyl', ...LIT }));
@@ -411,7 +412,7 @@ export function floor05(kit: FloorKit): FloorContent {
   // On the wall it shares with the pub: hoops on pegs, a row of unfinished cask heads, and the cooper's motto.
   for (const [z, y, d] of [[40.2, 1.5, 1.0], [41.0, 2.3, 0.8], [47.4, 1.6, 0.9], [48.3, 2.4, 1.1], [47.9, 0.9, 0.7]] as const) b.push(P(12.8, y, z, 0.05, d, d, BK.dim, { shape: 'sphere', ghost: true }), P(12.77, y + 0.08, z, 0.05, d - 0.16, d - 0.16, S.wood, { shape: 'sphere', ghost: true }), P(12.78, y + d - 0.04, z, 0.14, 0.05, 0.05, S.brass, G));
   for (let k = 0; k < 4; k++) b.push(P(12.6, 0, 41.9 + k * 0.5, 0.12, 0.84, 0.8, k % 2 ? S.oakLight : S.oak, { shape: 'sphere', ghost: true }));
-  add(place(board(['MEND IT', 'OR DRINK IT'], 0.22, S.cream, S.woodDark, false, S.brassDark), 12.84, 44.4, 3, 1.7));
+  add(place(board(signLines('sign.f05.mend_it'), 0.22, S.cream, S.woodDark, false, S.brassDark), 12.84, 44.4, 3, 1.7));
   spawns.push({ kind: 'human', variant: 8, color: 0x6a4a36, x: 8.3, z: 44.2, pose: 'idle', yaw: -Math.PI / 2 });
   pickups.push({ kind: 'weapon', wid: 'wrench', x: 8.6, z: 48.9, y: 0.4 });
 
@@ -447,8 +448,8 @@ export function floor05(kit: FloorKit): FloorContent {
   spawns.push({ kind: 'human', variant: 3, color: 0xe8e4da, x: 14.3, z: 9.2, pose: 'idle', yaw: -Math.PI / 2 }, { kind: 'human', variant: 8, color: 0xb0603a, x: 27.4, z: 6, y: LF, pose: 'wave', yaw: -Math.PI / 2 });
   // A chalk board by the lobby with the house rule on it, and a first delivery left by the door.
   b.push(P(8.2, 0, 8.6, 1.9, 1.5, 0.12, S.woodDark), P(8.2, 0, 9.0, 1.7, 0.08, 0.6, S.woodDark, G));
-  add(place(board(['NO', 'SIPPING'], 0.2, S.chalkLine, S.chalk, false, S.wood), 8.2, 8.54, 2, 0.34));
-  add(place(board(['DAYS SINCE', 'LAST SPILL'], 0.24, S.cream, 0x2a1c14, false, S.brassDark), 7.5, 0.04, 0, 3.3));
+  add(place(board(signLines('sign.f05.no'), 0.2, S.chalkLine, S.chalk, false, S.wood), 8.2, 8.54, 2, 0.34));
+  add(place(board(signLines('sign.f05.days_since'), 0.24, S.cream, 0x2a1c14, false, S.brassDark), 7.5, 0.04, 0, 3.3));
   b.push(P(7.5, 2.2, 0.06, 1.0, 1.0, 0.08, BK.ink, { ghost: true, detail: true }));
   add(place(digits(0, 0.7, BK.red, { ...LIT, detail: true }), 7.5, 0.12, 0, 2.35));
   for (const x of [6.2, 8.8]) b.push(P(x, 2.3, 0.1, 0.8, 0.8, 0.1, S.copper, { shape: 'sphere', ghost: true, detail: true }), P(x, 1.9, 0.06, 0.08, 0.5, 0.05, S.copperDark, G));
@@ -523,7 +524,7 @@ export function floor05(kit: FloorKit): FloorContent {
   for (const x of [PX0, 18.5, 24, 29.5, 34.85]) b.push(P(x, BM + 0.02, 42, 0.26, 0.3, 16.2, S.woodDark, G));
   for (const [x, z] of [[18.5, 39.3], [24, 39.3], [29.5, 39.3], [18.5, 44.6], [29.5, 44.6], [24, 44.6]] as const) b.push(P(x, 2.7, z, 0.03, 0.8, 0.03, BK.ink, G), P(x, 2.42, z, 0.5, 0.3, 0.5, 0x2f5a44, { shape: 'cone', ghost: true, detail: true }), P(x, 2.36, z, 0.26, 0.2, 0.26, S.ember, { shape: 'sphere', ...LIT, detail: true }));
   // The sign over the door, lit, and a mug on a bracket.
-  add(place(board(['THE SUMP'], 0.44, S.amber, 0x2a1c14, true, S.brassDark), 18.5, PZ0 - 0.2, 2, BM + 0.5));
+  add(place(board(signLines('sign.f05.the_sump'), 0.44, S.amber, 0x2a1c14, true, S.brassDark), 18.5, PZ0 - 0.2, 2, BM + 0.5));
   b.push(P(22.6, BM + 0.6, PZ0 - 0.25, 0.5, 0.66, 0.36, S.amber, { shape: 'cyl', ...LIT, detail: true }), P(22.6, BM + 1.26, PZ0 - 0.25, 0.56, 0.2, 0.42, S.cream, { shape: 'dome', ghost: true, detail: true }), P(22.95, BM + 0.72, PZ0 - 0.25, 0.24, 0.4, 0.1, S.brass, { shape: 'round', ghost: true }));
   // The bar: back bar with shelves of bottles and a mirror, the counter with taps, a brass foot rail, six stools.
   const BZ = 46.8, top = PF + 1.1;
@@ -586,7 +587,7 @@ export function floor05(kit: FloorKit): FloorContent {
   b.push(P(PX0 + 0.22, 1.2, DZ, 0.12, 1.5, 1.5, S.woodDark, G), P(PX0 + 0.3, 1.5, DZ, 0.06, 0.9, 0.9, BK.ink, { shape: 'sphere', ghost: true }), P(PX0 + 0.31, 1.6, DZ, 0.07, 0.7, 0.7, S.cream, { shape: 'sphere', ghost: true }), P(PX0 + 0.32, 1.7, DZ, 0.08, 0.5, 0.5, S.felt, { shape: 'sphere', ghost: true }), P(PX0 + 0.33, 1.8, DZ, 0.09, 0.3, 0.3, S.cream, { shape: 'sphere', ghost: true }), P(PX0 + 0.34, 1.89, DZ, 0.1, 0.12, 0.12, BK.red, { shape: 'sphere', ghost: true }));
   for (const [y, dz] of [[1.98, 0.05], [1.7, -0.22], [2.2, 0.26], [2.9, 0.9]] as const) b.push(P(PX0 + 0.44, y, DZ + dz, 0.22, 0.025, 0.025, BK.steelLight, G), P(PX0 + 0.58, y - 0.03, DZ + dz, 0.1, 0.09, 0.02, BK.red, G));
   for (const s of [-1, 1]) b.push(P(PX0 + 0.24, 1.2, DZ + s * 1.12, 0.06, 1.5, 0.7, S.wood, G), P(PX0 + 0.28, 1.3, DZ + s * 1.12, 0.02, 1.3, 0.56, S.chalk, G));
-  add(place(digits(41, 0.3, S.chalkLine), PX0 + 0.3, DZ - 1.12, 1, 2.1), place(digits(7, 0.3, S.chalkLine), PX0 + 0.3, DZ + 1.12, 1, 2.1), place(text('US', 0.12, S.chalkLine), PX0 + 0.3, DZ - 1.12, 1, 1.75), place(text('IT', 0.12, S.chalkLine), PX0 + 0.3, DZ + 1.12, 1, 1.75));
+  add(place(digits(41, 0.3, S.chalkLine), PX0 + 0.3, DZ - 1.12, 1, 2.1), place(digits(7, 0.3, S.chalkLine), PX0 + 0.3, DZ + 1.12, 1, 2.1), place(text(signText('sign.f05.us'), 0.12, S.chalkLine), PX0 + 0.3, DZ - 1.12, 1, 1.75), place(text(signText('sign.f05.it'), 0.12, S.chalkLine), PX0 + 0.3, DZ + 1.12, 1, 1.75));
   b.push(P(15.6, PF, DZ, 0.08, 0.012, 1.2, S.brass, G), P(PX0 + 0.5, 2.9, DZ, 0.5, 0.12, 0.6, 0x2f5a44, G), P(PX0 + 0.5, 2.86, DZ, 0.3, 0.05, 0.4, S.ember, LIT));
   spawns.push({ kind: 'human', variant: 7, color: 0xd9803a, x: 15.9, z: DZ, y: PF, pose: 'wave', yaw: -Math.PI / 2 }, { kind: 'slug', variant: 1, color: 0xe0a0c0, x: 15.4, z: 46.6, y: PF, pose: 'idle', yaw: -2.2 });
   // The piano by the door, and who plays it.
@@ -613,7 +614,7 @@ export function floor05(kit: FloorKit): FloorContent {
   return {
     blocks: b, spawns, pickups,
     rides: [{ kind: 'board', x: 12.8, z: 31.6, yaw: 0 }],
-    blurb: 'Copper, steam, barrels and a pub',
+    blurb: 'bunker.still.blurb',
     light: { sky: 0x120b08, ambient: 0xd8a877, ambientK: 0.82, bounce: 0x3d2619, key: 0xffd6a0, keyK: 0.5 },
   };
 }

@@ -1,6 +1,7 @@
 import type { Block } from '../world/blocks';
 import type { World } from '../world/town';
 import { iconShapes } from './icons';
+import { placeName, t } from '../i18n';
 
 const INK = '#0b0d14', GROUND = '#2d463f', PAPER = '#f4f1e8', FONT = `ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif`;
 type Rgb = [number, number, number];
@@ -179,7 +180,7 @@ export class Minimap {
     };
     // Places: a badge with the place's own picture; the big map names them too.
     const r = (big ? 15 : 10.5) * u;
-    const seen = this.world.places.map((p) => ({ name: p.name, xy: at(p.x, p.z) })).filter(({ xy }) => big || Math.hypot(xy[0] - px / 2, xy[1] - py / 2) < px / 2 - 18 * u);
+    const seen = this.world.places.map((p) => ({ name: placeName(p.name), xy: at(p.x, p.z) })).filter(({ xy }) => big || Math.hypot(xy[0] - px / 2, xy[1] - py / 2) < px / 2 - 18 * u);
     for (const { name, xy: [x, y] } of seen) {
       g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2.5 * u;
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
@@ -220,6 +221,6 @@ export class Minimap {
     g.fillStyle = '#8cff3a';
     g.beginPath(); g.moveTo(nx, ny - 29 * u); g.lineTo(nx + 8 * u, ny - 16 * u); g.lineTo(nx - 8 * u, ny - 16 * u); g.closePath(); g.fill();
     label('N', nx, ny + u, 10, '#8cff3a');
-    if (big) { g.textAlign = 'left'; label('Wormhole Heights · M closes the map', 22 * u, py - 24 * u, 10); }
+    if (big) { g.textAlign = 'left'; label(t('map.title'), 22 * u, py - 24 * u, 10); }
   }
 }

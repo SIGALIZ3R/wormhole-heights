@@ -36,7 +36,7 @@
         var boot = document.getElementById('boot');
         if (!boot) return;
         boot.classList.add('failed');
-        boot.lastElementChild.textContent = 'The game could not start. Reload the page; if that does not help, check that WebGL (hardware acceleration) is switched on in your browser.';
+        boot.lastElementChild.textContent = window.whFailed || 'The game could not start. Reload the page; if that does not help, check that WebGL (hardware acceleration) is switched on in your browser.';
       }
       addEventListener('error', failed, true);
       addEventListener('unhandledrejection', failed);

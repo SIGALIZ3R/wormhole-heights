@@ -9,6 +9,7 @@ import { ROADS, Traffic, buildLanes, type Blocker, type Car, type CarSpec } from
 import type { Block } from '../world/blocks';
 import { C } from '../world/palette';
 import type { GameCtx, System } from './system';
+import { t, type Key } from '../i18n';
 
 /**
  * Cars, vans, taxis and buses on the streets. src/sim/traffic.ts does the driving; this file gives each car a model, an
@@ -39,7 +40,8 @@ export interface TrafficSystem extends System {
   cars(): { id: number; kind: number; x: number; z: number; yaw: number; v: number; len: number; wide: number }[];
 }
 
-const PROTESTS = ['"Hey! That is my car!"', '"I just had it washed!"', '"Thief! THIEF!"', '"Mind the clutch, at least!"', '"Not again..."', '"My sandwiches are in there!"'];
+/** What a driver shouts after a hero who took the car (text keys, read when said). */
+const PROTESTS: Key[] = ['traffic.protest1', 'traffic.protest2', 'traffic.protest3', 'traffic.protest4', 'traffic.protest5', 'traffic.protest6'];
 
 /** Cars this far from every hero stand still and are not drawn. */
 const REACH = 220;
@@ -177,7 +179,7 @@ export function createTraffic(ctx: GameCtx): TrafficSystem {
     n.dead = false; n.health = 40; n.busy = true; n.wait = 0; n.facing = Math.atan2(fzz, -fxx);
     steerNpc(n, dx + fzz * 9 - fxx * 16, dz - fxx * 9 - fzz * 16, 2.5, 'panic');
     d.t = 0;
-    ctx.say(car.spec.bus ? '"This is not your stop!"' : ctx.rng.pick(PROTESTS), 3);
+    ctx.say(t(car.spec.bus ? 'traffic.not_your_stop' : ctx.rng.pick(PROTESTS)), 3);
     ctx.play('scream');
   }
 

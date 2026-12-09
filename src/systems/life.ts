@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { DAY_LENGTH } from '../render/daynight';
 import { NPC_VARIANTS, animateAnimal, buildAnimal, flockBird, type AnimalRig } from '../render/props';
+import { actKind, audienceOf, audienceSpots, onDuty } from '../sim/acts';
 import { Crowd, buildWalkGraph, healGraph, onRoad, spawnPoints, standable, townWeight, type EmoteKind, type WalkGraph } from '../sim/life';
 import { ANIMAL_SPEC, animalPhaseRate, type AnimalKind } from '../sim/npc';
 import type { Block } from '../world/blocks';
-import { STREETS } from '../world/kit';
+import { SQUARE } from '../world/city';
+import { CITY_STREETS, STREETS } from '../world/kit';
 import { C } from '../world/palette';
 import type { GameCtx, Hero, Noise, System } from './system';
 
@@ -102,7 +104,8 @@ export function createLife(ctx: GameCtx): System {
 
   // --- The pavements, and the people on them ---------------------------------------------------------------------------
   const clear = standable(index, world.ground);
-  const graph: WalkGraph = buildWalkGraph(STREETS);
+  // The city's pavements too, across the river: people walk there, and stop for the acts on its square.
+  const graph: WalkGraph = buildWalkGraph([...STREETS, ...CITY_STREETS]);
   healGraph(graph, clear);
 
   /** Cars near enough to matter, and how fast each is going: asked of the collision index, since traffic is not ours. */
@@ -121,7 +124,10 @@ export function createLife(ctx: GameCtx): System {
     return false;
   };
 
-  const crowd = new Crowd(graph, rng, { seats: world.seats, stalls: world.stalls, doors: world.doors, clear, floor: floorY, traffic, range: ctx.lite ? 100 : 140 });
+  // Each street act on the city square has a few places in front of it for passers-by to stop and watch, while it is on.
+  const audience = world.acts.flatMap((a) => { const k = actKind(a.name); return k ? audienceSpots(k, a) : []; });
+  const open = (name: string): boolean => { const k = audienceOf(name); return !k || onDuty(k, ctx.dayTime?.() ?? 0.5); };
+  const crowd = new Crowd(graph, rng, { seats: world.seats, stalls: [...world.stalls, ...audience], doors: world.doors, clear, floor: floorY, traffic, range: ctx.lite ? 100 : 140, open });
   const share = ctx.lite ? 1 / 3 : 1;
   const variantOf = (kind: 'human' | 'alien'): number => rng.int(0, NPC_VARIANTS[kind] * 4 - 1);
   // Somebody behind every counter first: a stall or a shop with nobody serving is a prop.
@@ -161,6 +167,16 @@ export function createLife(ctx: GameCtx): System {
     const n = ctx.spawnNpc('human', x, z, rng.pick(CLOTHES), variantOf('human'));
     n.homeX = x; n.homeZ = z;
     crowd.add(n);
+  }
+  // And a few more out in the city round its square, where the town's own people seldom walk that far.
+  {
+    const near = graph.nodes.filter((nd) => nd.links.some((l) => !l.crossing) && !onRoad(nd.x, nd.z) && Math.hypot(nd.x - SQUARE.x, nd.z - SQUARE.z) < 110);
+    for (let i = 0; i < Math.round(24 * share) && near.length; i++) {
+      const nd = rng.pick(near), x = nd.x + rng.range(-0.4, 0.4), z = nd.z + rng.range(-0.4, 0.4);
+      const n = ctx.spawnNpc('human', x, z, rng.pick(CLOTHES), variantOf('human'));
+      n.homeX = x; n.homeZ = z;
+      crowd.add(n);
+    }
   }
   // The visitors keep near where they landed, if that is anywhere in town; the rest are tourists.
   const landed = world.hangouts.filter((h) => h.alien && graph.nearest(h.x, h.z, 70) >= 0);

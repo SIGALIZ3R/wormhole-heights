@@ -55,19 +55,19 @@ export interface BunkerFloor {
 
 const light = (ambient: number, sky = 0x0d0e14, ambientK = 1.05, keyK = 0.55): FloorLight => ({ sky, ambient, ambientK, bounce: 0x4a4650, key: 0xfff0dc, keyK });
 
-/** Default names, blurbs, colours and light. A floor file may rename its floor or relight it through its FloorContent. */
+/** Default names, blurbs (text keys, so the lift reads them in the player's language), colours and light. A floor file may rename its floor or relight it through its FloorContent. */
 // (The music is one of the seven moods audio/sound.ts knows: no two neighbouring floors share one.)
 const DEFS: readonly [name: string, blurb: string, color: number, icon: string, light: FloorLight, mood: string][] = [
-  ['The Lab', 'Benches, coils and things in jars', 0x5fe0c8, 'lab', light(0xcfe6e2), 'lab'],
-  ['The Gym', 'Iron, mats and a ring', 0xff8a3d, 'gym', light(0xe8dccb), 'town'],
-  ['The Greenhouse', 'A jungle under grow lamps', 0x8fe05c, 'plant', light(0xd8e8c4, 0x0e140f), 'candy'],
-  ['The Menagerie', 'Pens for things that should not be pets', 0xf2c84b, 'paw', light(0xe6dcc0), 'flight'],
-  ['The Still', 'Copper, steam and barrels', 0xd9803a, 'brew', light(0xe8cfae, 0x140f0c), 'mall'],
-  ['Cold Sleep', 'Rows of frosted pods. Hush', 0x7fc8ff, 'frost', light(0xbcd3ea, 0x0a0f18, 0.9, 0.4), 'moon'],
-  ['The Sushi Counter', 'One chef, tatami, paper lamps', 0xff6f7d, 'sushi', light(0xf0dcc0, 0x140e0c), 'castle'],
-  ['The Rec Deck', 'Cabinets, a lane and a snack bar', 0xb48cff, 'arcade', light(0xcfc4ea, 0x0e0b16, 0.95, 0.45), 'mall'],
-  ['The Vault', 'What is kept, and what guards it', 0xe5c05a, 'vault', light(0xdcd3bc), 'castle'],
-  ['The Core', 'It hums. Do not touch it', 0xff5a4a, 'core', light(0xe2c2bc, 0x140a0a, 0.9, 0.45), 'moon'],
+  ['The Lab', 'bunker.lab.default', 0x5fe0c8, 'lab', light(0xcfe6e2), 'lab'],
+  ['The Gym', 'bunker.gym.default', 0xff8a3d, 'gym', light(0xe8dccb), 'town'],
+  ['The Greenhouse', 'bunker.greenhouse.default', 0x8fe05c, 'plant', light(0xd8e8c4, 0x0e140f), 'candy'],
+  ['The Menagerie', 'bunker.menagerie.default', 0xf2c84b, 'paw', light(0xe6dcc0), 'flight'],
+  ['The Still', 'bunker.still.default', 0xd9803a, 'brew', light(0xe8cfae, 0x140f0c), 'mall'],
+  ['Cold Sleep', 'bunker.sleep.default', 0x7fc8ff, 'frost', light(0xbcd3ea, 0x0a0f18, 0.9, 0.4), 'moon'],
+  ['The Sushi Counter', 'bunker.sushi.default', 0xff6f7d, 'sushi', light(0xf0dcc0, 0x140e0c), 'castle'],
+  ['The Rec Deck', 'bunker.rec.default', 0xb48cff, 'arcade', light(0xcfc4ea, 0x0e0b16, 0.95, 0.45), 'mall'],
+  ['The Vault', 'bunker.vault.default', 0xe5c05a, 'vault', light(0xdcd3bc), 'castle'],
+  ['The Core', 'bunker.core.default', 0xff5a4a, 'core', light(0xe2c2bc, 0x140a0a, 0.9, 0.45), 'moon'],
 ];
 
 /** Floors stand on a grid of five by two, this far apart: further than anything on a floor is ever drawn from. */

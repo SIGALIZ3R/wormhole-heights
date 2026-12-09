@@ -3,6 +3,7 @@ import type { Block } from '../blocks';
 import { drum, type Q } from '../kit';
 import { sign } from './f01';
 import { BK, G, LIT, P, catwalk, ceilingLamp, digits, hazard, lightStrip, lockers, partition, place, railing, stairs, type FloorContent, type FloorKit, type FloorPickup, type FloorSpawn } from './kit';
+import { signLines } from '../../i18n';
 
 /**
  * B2, THE GYM. Warm lamplight on black rubber and maple. From the lift you look down a running track at the boxing
@@ -463,16 +464,16 @@ export function floor02(kit: FloorKit): FloorContent {
   spawns.push({ kind: 'human', variant: 9, x: 4.4, z: 39.25, y: 0.5, pose: 'sit', yaw: Math.PI, color: Y.yellow });
 
   // === Notices ==========================================================================================================
-  add(place(sign(['NO PAIN', 'NO PROBLEM'], 0.3, Y.orange), -25.2, 0.07, 0, 4.2));
-  add(place(sign(['JUICE'], 0.5, Y.juice), -13.4, 0.12, 0, 3.4), place(sign(['KALE IS', 'A RUMOUR'], 0.16, Y.white), -8.6, 0.12, 0, 3.2));
-  add(place(sign(['EVERYONE TRIED'], 0.14, Y.gold), 8.6, 1.36, 0, 2.5));
-  add(place(sign(['LOST: ONE BOOT'], 0.1, Y.white), 11.2, 10.01, 0, 0.2));
-  add(place(sign(['THIS SCALE', 'IS LYING'], 0.1, Y.red), 7.6, 10.88, 2, 1.7));
-  add(place(sign(['NO RUNNING', 'NO PORTALS'], 0.24, Y.water), 23.5, 49.9, 2, 6.2));
-  add(place(sign(['MEDIUM RARE'], 0.16, Y.hot), 31.6, 46.16, 2, POOL_Y + 2.1));
-  add(place(sign(['THE FLOOR IS FURTHER', 'THAN IT LOOKS'], 0.2, Y.orange), -29.06, 45.6, 1, DECK_Y + 1.2));
-  add(place(sign(['LOCKERS'], 0.2, Y.orange), 0, 40.02, 2, 2.2));
-  add(place(sign(['HOME 99', 'AWAY 3'], 0.2, Y.white), 22, 0.07, 0, 3.4));
+  add(place(sign(signLines('sign.f02.no_pain'), 0.3, Y.orange), -25.2, 0.07, 0, 4.2));
+  add(place(sign(signLines('sign.f02.juice'), 0.5, Y.juice), -13.4, 0.12, 0, 3.4), place(sign(signLines('sign.f02.kale_is'), 0.16, Y.white), -8.6, 0.12, 0, 3.2));
+  add(place(sign(signLines('sign.f02.everyone_tried'), 0.14, Y.gold), 8.6, 1.36, 0, 2.5));
+  add(place(sign(signLines('sign.f02.lost_one_boot'), 0.1, Y.white), 11.2, 10.01, 0, 0.2));
+  add(place(sign(signLines('sign.f02.this_scale'), 0.1, Y.red), 7.6, 10.88, 2, 1.7));
+  add(place(sign(signLines('sign.f02.no_running'), 0.24, Y.water), 23.5, 49.9, 2, 6.2));
+  add(place(sign(signLines('sign.f02.medium_rare'), 0.16, Y.hot), 31.6, 46.16, 2, POOL_Y + 2.1));
+  add(place(sign(signLines('sign.f02.the_floor_is_further'), 0.2, Y.orange), -29.06, 45.6, 1, DECK_Y + 1.2));
+  add(place(sign(signLines('sign.f02.lockers'), 0.2, Y.orange), 0, 40.02, 2, 2.2));
+  add(place(sign(signLines('sign.f02.home_99'), 0.2, Y.white), 22, 0.07, 0, 3.4));
 
   // === By the lift ====================================================================================================
   for (const sx of [-1, 1]) add([P(sx * 6.2, 0.012, 10.2, 0.14, 0.01, 4, Y.orange, LIT), P(sx * 5, 0, 9.4, 0.3, 1.0, 0.3, Y.orange, { shape: 'cyl' }), P(sx * 5, 1.0, 9.4, 0.34, 0.06, 0.34, Y.iron, { shape: 'cyl', ghost: true })], ceilingLamp(sx * 4.5, 10.5, H, 4.4, Y.orange, 1.6));
@@ -480,7 +481,7 @@ export function floor02(kit: FloorKit): FloorContent {
 
   return {
     blocks: b, spawns, pickups,
-    blurb: 'Iron, a ring, a pool and a juice bar',
+    blurb: 'bunker.gym.blurb',
     light: { sky: 0x120c0a, ambient: 0xf0d4b4, ambientK: 0.95, bounce: 0x4a3a34, key: 0xfff0dc, keyK: 0.55 },
   };
 }

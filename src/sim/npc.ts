@@ -5,7 +5,9 @@ import type { BlockIndex } from '../world/blocks';
 export type NpcKind = 'human' | 'alien' | 'robot' | 'slug' | 'wizard';
 
 /** What the body is doing, for whoever draws it. */
-export type NpcPose = 'idle' | 'walk' | 'talk' | 'sit' | 'panic' | 'cower' | 'wave' | 'fly' | 'limp';
+export type NpcPose = 'idle' | 'walk' | 'talk' | 'sit' | 'panic' | 'cower' | 'wave' | 'fly' | 'limp' | ActPose;
+/** The street entertainers' acts (sim/acts.ts), and the audience's applause. */
+export type ActPose = 'strum' | 'drum' | 'sing' | 'juggle' | 'dance' | 'statue' | 'mime' | 'fiddle' | 'sketch' | 'clap';
 
 /**
  * Run over: a limp body thrown through the air, tumbling end over end along `heading`, bouncing and sliding to rest,

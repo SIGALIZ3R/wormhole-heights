@@ -2,6 +2,7 @@ import { KEYS_P1, KEYS_P2, KEYS_PAD, assignPads, padName } from '../input/input'
 import { ITEMS, type ActiveEffect, type ItemId } from '../sim/effects';
 import { WEAPONS, type WeaponId } from '../sim/inventory';
 import { icon, iconName, iconPaths } from './icons';
+import { LANGS, englishPlace, getLang, onLang, placeName, setLang, t, tk, type Key, type Lang } from '../i18n';
 
 /**
  * Everything drawn over the game: each player's HUD (SeatHud) and the screens around it (Shell).
@@ -86,7 +87,9 @@ const css = `
 .wh-face .wh-ic { margin-top:6px; } .wh-face span { font-size:20px; }
 .wh-who { flex:1; min-width:0; }
 .wh-nrow { display:flex; align-items:center; gap:7px; }
-.wh-name { padding-top:2px; font:400 20px/1 ${DISPLAY}; letter-spacing:.05em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text); text-shadow:2px 2px 0 var(--ink); }
+/* Luckiest Guy's umlauts and accents reach ~.2em above its ascent (Ü .87em, ascent .70em), so display text that clips
+   (overflow:hidden) gets .2em more room on top, taken back with a negative margin where its box allows. */
+.wh-name { padding-top:calc(2px + .2em); margin-top:-.2em; font:400 20px/1 ${DISPLAY}; letter-spacing:.05em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text); text-shadow:2px 2px 0 var(--ink); }
 .wh-pn { display:none; padding:3px 5px 1px; border-radius:5px; background:var(--acc); color:var(--ink); font:400 11px/1 ${DISPLAY}; letter-spacing:.05em; box-shadow:0 0 0 2px var(--ink); }
 .half .wh-pn { display:block; }
 .wh-stat { display:flex; align-items:center; gap:7px; margin-top:5px; }
@@ -123,7 +126,7 @@ const css = `
 .wh-slot .ico { flex:none; width:44px; height:44px; display:grid; place-items:center; border-radius:12px; font-size:33px; color:#fffbea; --glow:var(--c,var(--acc)); background:radial-gradient(circle at 50% 22%,#4a3d99,#251c5a 70%); box-shadow:0 0 0 2.5px var(--ink),2px 3px 0 2.5px var(--ink),inset 0 2px 0 #ffffff33; }
 .wh-slot .t { flex:1; min-width:0; }
 .wh-slot small { display:block; font:400 11px/1.1 ${DISPLAY}; letter-spacing:.08em; text-transform:uppercase; color:var(--c,var(--dim)); }
-.wh-slot b { display:block; padding-top:1px; font:400 16px/1.2 ${DISPLAY}; letter-spacing:.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:1.5px 1.5px 0 var(--ink); }
+.wh-slot b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; padding-top:calc(1px + .2em); margin-top:-.2em; font:400 15px/1.1 ${DISPLAY}; letter-spacing:.02em; overflow:hidden; overflow-wrap:break-word; hyphens:auto; text-shadow:1.5px 1.5px 0 var(--ink); }
 .wh-slot .meta { display:flex; align-items:center; gap:3px; margin-top:1px; font-size:11px; font-weight:700; color:var(--dim); white-space:nowrap; }
 .wh-slot .meta .wh-ic { font-size:12px; color:var(--gold); }
 .wh-slot .n { font:400 19px/1 ${DISPLAY}; letter-spacing:.02em; text-shadow:1.5px 1.5px 0 var(--ink); }
@@ -225,7 +228,7 @@ const css = `
    its title and two lines (the pause menu has the rest), the kit keeps icon, name and key, and the spoken line is smaller. */
 .half .wh-left { width:196px; } .half .wh-plate { padding:6px 9px 7px 6px; } .half .wh-face { width:40px; height:40px; }
 .half .wh-job { padding:6px 10px 7px; } .half .wh-jh { display:none; }
-.half .wh-mission { margin-top:0; font-size:11px; line-height:1.3; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; } .half .wh-mission > div { display:none; } .half .wh-mission > b:first-child { margin:0; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.half .wh-mission { margin-top:0; font-size:11px; line-height:1.3; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; } .half .wh-mission > div { display:none; } .half .wh-mission > b:first-child { margin:0; padding-top:.2em; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .half .wh-kit { width:206px; gap:5px; bottom:12px; }
 .half .wh-slot, .half .wh-slot.item { min-height:36px; padding:4px 8px 4px 5px; gap:7px; } .half .wh-slot small, .half .wh-slot .meta, .half .wh-slot .k em { display:none; }
 .half .wh-slot .ico, .half .wh-slot.item .ico { width:27px; height:27px; margin:0; border-radius:7px; font-size:20px; } .half .wh-slot b { font-size:12.5px; } .half .wh-slot .n { font-size:14px; }
@@ -285,6 +288,11 @@ const css = `
 .wh-go .wh-btn span { display:flex; align-items:center; gap:10px; } .wh-go .wh-btn .wh-ic { font-size:22px; --ic-ink:#0000; }
 .wh-go .wh-btn small { font-family:${BODY}; font-size:12px; font-weight:800; letter-spacing:.01em; opacity:.8; }
 .wh-go .wh-btn.alt { transform:rotate(1deg); } .wh-go .wh-btn.alt:hover { transform:translateY(-2px) rotate(2deg); }
+/* The language picker: two smaller chunky buttons above Start; the one in use is lit, the other waits in ink. */
+.wh-lang { display:flex; gap:12px; margin-top:16px; } .wh-lang .wh-btn { min-width:128px; padding:8px 18px 6px; font-size:17px; }
+.wh-lang .wh-btn[aria-pressed="false"] { background:#2a2550; color:#f3e9ff; }
+/* A short window has no row to spare: the picker moves up into the top right corner of the title. */
+@media (max-height:700px) { .wh-lang { position:fixed; top:12px; right:12px; margin:0; gap:8px; } .wh-lang .wh-btn { min-width:0; padding:6px 12px 4px; font-size:14px; } }
 .wh-title .wh-pl { margin-top:18px; width:min(680px,100%); text-align:left; }
 .wh-keysline { margin:14px 0 0; padding:7px 16px 6px; border-radius:14px; background:#191340e6; border:3px solid var(--ink); box-shadow:3px 4px 0 var(--ink); max-width:100%; font-size:11.5px; font-weight:700; line-height:2.25; color:#ece8ff; }
 
@@ -390,20 +398,22 @@ const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-mo
 // --- Keys and buttons as pictures -----------------------------------------------------------------------------------
 
 const KEY_WORD = /^([A-Z0-9]|[.,;'/\\[\]=-]|F\d{1,2}|Space|Shift|Tab|Esc|Enter|Backspace|Ctrl|Alt|Arrows|[←→↑↓])$/;
+/** Mouse words in the control tables (kept as these tokens in every language) to their picture; the tooltip comes from the text table. */
 const MOUSE: Record<string, string> = { Mouse: 'mouse', Click: 'mouse:left', 'Right-click': 'mouse:right', Scroll: 'mouse:wheel' };
+const MOUSE_TIP: Record<string, Key> = { Mouse: 'keys.tip.mouse', Click: 'keys.tip.click', 'Right-click': 'keys.tip.right_click', Scroll: 'keys.tip.scroll' };
 /** Gamepad buttons by the names the game uses for them (Xbox letters, or L1 to R3), to the glyph and an optional caption. */
 const PAD_GLYPH: Record<string, [string, string?]> = {
   A: ['south'], B: ['east'], X: ['west'], Y: ['north'], LB: ['l1'], RB: ['r1'], LT: ['l2'], RT: ['r2'], L1: ['l1'], R1: ['r1'], L2: ['l2'], R2: ['r2'], L3: ['l3'], R3: ['r3'],
   'Left stick': ['ls'], 'Right stick': ['rs'], 'D-pad': ['dpad'], 'D-pad ↑': ['dpad-up'], 'D-pad ↓': ['dpad-down'], 'D-pad ← →': ['dpad-lr'], 'D-pad ↑ ↓': ['dpad-ud'],
-  Back: ['back', 'Back'], Start: ['start', 'Start'],
+  Back: ['back', 'keys.tip.back'], Start: ['start', 'keys.tip.start'],
 };
 const glyph = (id: string, title = ''): string => `<i class="wh-glyph${/:[lr][12]$/.test(id) ? ' wide' : ''}"${title ? ` title="${esc(title)}"` : ''}>${icon(id)}</i>`;
 /** A full stop on a key cap is a speck: these get a bigger glyph and their name as a tooltip. */
-const PUNCT: Record<string, string> = { '.': 'Full stop', ',': 'Comma', ';': 'Semicolon', "'": 'Apostrophe' };
+const PUNCT: Record<string, Key> = { '.': 'keys.tip.full_stop', ',': 'keys.tip.comma', ';': 'keys.tip.semicolon', "'": 'keys.tip.apostrophe' };
 /** One key, mouse button ("Click") or gamepad glyph ("pad:l1") as a cap. */
-const cap = (k: string): string => (k.startsWith('pad:') ? glyph(k) : MOUSE[k] ? `<i class="wh-mouse" title="${k}">${icon(MOUSE[k])}</i>` : `<kbd${/^[.,;']$/.test(k) ? ` class="p" title="${PUNCT[k]}"` : ''}>${esc(k)}</kbd>`);
+const cap = (k: string): string => (k.startsWith('pad:') ? glyph(k) : MOUSE[k] ? `<i class="wh-mouse" title="${esc(t(MOUSE_TIP[k]!))}">${icon(MOUSE[k])}</i>` : `<kbd${/^[.,;']$/.test(k) ? ` class="p" title="${esc(t(PUNCT[k]!))}"` : ''}>${esc(k)}</kbd>`);
 /** A keyboard cell: "Hold X", "Click / F", "I J K L". Keys become caps, mouse actions pictures, the rest stays words. */
-const keyCaps = (s: string): string => s.split(' / ').map((alt) => alt.split(' ').map((w) => (MOUSE[w] || KEY_WORD.test(w) ? cap(w) : `<em>${esc(w)}</em>`)).join(' ')).join('<s>/</s>');
+const keyCaps = (s: string): string => s.split(' / ').map((alt) => alt.split(' ').map((w) => (MOUSE[w] || KEY_WORD.test(w) || w === t('keys.arrows') ? cap(w) : `<em>${esc(w)}</em>`)).join(' ')).join('<s>/</s>');
 /** The d-pad however it is worded: "D-pad up", "D-pad ← →", "D-pad left / right". */
 function dpadGlyph(name: string): string | null {
   const m = /^d-?pad\s*(.*)$/i.exec(name.trim());
@@ -414,8 +424,14 @@ function dpadGlyph(name: string): string | null {
 /** A gamepad cell: "Hold LB", "LT / L3", "D-pad up". */
 function padCaps(s: string): string {
   const one = (alt: string): string => {
-    const m = /^(Hold|Tap) (.+)$/.exec(alt), name = m ? m[2]! : alt, d = dpadGlyph(name), g = d ? [d] : PAD_GLYPH[name];
-    return (m ? `<em>${m[1]}</em> ` : '') + (g ? glyph(`pad:${g[0]}`, name) + (g[1] ? ` <em>${g[1]}</em>` : '') : `<em>${esc(name)}</em>`);
+    // "Hold LB" (keys.hold, keys.tap): the words round {key} as they are in the language shown, the button as a glyph.
+    let name = alt, before = '', after = '';
+    for (const k of ['keys.hold', 'keys.tap'] as const) {
+      const [b, a = ''] = t(k).split('{key}');
+      if (b !== undefined && alt.startsWith(b) && alt.endsWith(a) && alt.length > b.length + a.length) { name = alt.slice(b.length, alt.length - a.length); before = b.trim(); after = a.trim(); break; }
+    }
+    const d = dpadGlyph(name), g = d ? [d] : PAD_GLYPH[name];
+    return (before ? `<em>${esc(before)}</em> ` : '') + (g ? glyph(`pad:${g[0]}`, name) + (g[1] ? ` <em>${tk(g[1])}</em>` : '') : `<em>${esc(name)}</em>`) + (after ? ` <em>${esc(after)}</em>` : '');
   };
   // "Tap LB / D-pad down" is two ways to do it; "D-pad left / right" is one button.
   const parts: string[] = [];
@@ -463,49 +479,58 @@ export type WheelKind = 'weapon' | 'portal' | 'lift';
 /** A lift ride as one seat sees it: how far the doors are shut (0 open, 1 shut), the counter ("B3") and floor name on them, and which way the cabin is going (1 down, -1 up). */
 export interface LiftView { doors: number; label: string; name: string; dir: number; moving: boolean; color: number }
 
-const ITEM_BY_NAME = new Map(Object.entries(ITEMS).map(([id, s]) => [s.name, id as ItemId]));
-const WEAPON_BY_NAME = new Map(Object.entries(WEAPONS).map(([id, s]) => [s.name, id as WeaponId]));
+/** An item or weapon by the name it has in the language being shown (names are read each time: they follow a switch). */
+const ITEM_BY_NAME = { get: (name: string): ItemId | undefined => (Object.keys(ITEMS) as ItemId[]).find((id) => ITEMS[id].name === name) };
+const WEAPON_BY_NAME = { get: (name: string): WeaponId | undefined => (Object.keys(WEAPONS) as WeaponId[]).find((id) => WEAPONS[id].name === name) };
 const isWeapon = (id: string | undefined): id is WeaponId => !!id && Object.prototype.hasOwnProperty.call(WEAPONS, id);
 const isItem = (id: string | undefined): id is ItemId => !!id && Object.prototype.hasOwnProperty.call(ITEMS, id);
 
 /** What kind of place a portal destination is, with the colour its slot and wedge take. */
 function destKind(id: string): { label: string; color: string } {
   const pic = iconName(id);
-  if (pic === 'pair') return { label: 'Free aim', color: 'var(--acc)' };
-  if (id === 'home' || /^home$/i.test(id)) return { label: 'Home', color: BRAND };
-  if (id.startsWith('world:') || ['candy', 'mall', 'moon', 'cat', 'world'].includes(pic)) return { label: 'Other world', color: '#b48cff' };
-  return { label: pic === 'academy' ? 'Out of town' : 'In town', color: '#ffd23a' };
+  if (pic === 'pair') return { label: t('hud.kind.free'), color: 'var(--acc)' };
+  if (id === 'home' || /^home$/i.test(id)) return { label: t('hud.kind.home'), color: BRAND };
+  if (id.startsWith('world:') || ['candy', 'mall', 'moon', 'cat', 'world'].includes(pic)) return { label: t('hud.kind.world'), color: '#b48cff' };
+  return { label: t(pic === 'academy' ? 'hud.kind.out' : 'hud.kind.in'), color: '#ffd23a' };
 }
-const destName = (id: string): string => (id === 'pair' || /^free aim$/i.test(id) ? 'Linked pair' : id === 'home' ? 'Home' : id.replace(/^(world|place):/, ''));
+const destName = (id: string): string => (id === 'pair' || /^free aim$/i.test(id) ? t('dest.pair.name') : id === 'home' ? t('dest.home.name') : placeName(id.replace(/^(world|place):/, '')));
 /** What one shot does with this destination dialled in. */
-function doorLine(e: WheelEntry, fire = 'Click', alt = 'right-click'): string {
-  if (e.id === 'pair') return `${fire} places one door, ${alt} the other`;
-  if (e.id === 'home') return 'One shot opens a door home';
-  const the = e.id.startsWith('place:') && !/academy|heights|^the /i.test(e.name) ? 'the ' : '';
-  return `One shot opens a door to ${the}${e.name}`;
+function doorLine(e: WheelEntry, fire = t('keys.click'), alt = t('keys.right_click')): string {
+  if (e.id === 'pair') return t('hud.door.pair', { fire, alt });
+  if (e.id === 'home') return t('hud.door.home');
+  // A place in town reads "the Diner" in English; a name that is already a proper name (the academy) goes without.
+  return t(e.id.startsWith('place:') && !/academy|heights|^the /i.test(e.name) ? 'hud.door.place_the' : 'hud.door.place', { name: e.name });
 }
 
-/** The picture beside a notice, read from how the game words it: "Found the Laser Pistol: …", "Portal gun: Candy Wasteland. …", "Stardust: 12". */
+/** The words of `key` before its first {placeholder}: what a notice made from it starts with, in the language shown. */
+const lead = (k: Key): string => { const x = t(k), i = x.indexOf('{'); return (i < 0 ? x : x.slice(0, i)).trim(); };
+/** The picture beside a notice, read from how the game words it in the language shown: "Found the Laser Pistol: …", "Stardust: 12". */
 function toastIcon(text: string): string {
+  // A weapon or an item named in it (the longest name first, so "Shrink Ray" is not taken for a shorter one).
+  const named = [...(Object.keys(WEAPONS) as string[]).map((id) => [id, WEAPONS[id as WeaponId].name] as const), ...(Object.keys(ITEMS) as string[]).map((id) => [id, ITEMS[id as ItemId].name] as const)]
+    .sort((a, b) => b[1].length - a[1].length).find(([, n]) => n && text.includes(n));
+  if (named && !text.startsWith(lead('msg.job_done'))) return named[0];
+  const dl = lead('dial.dest');
+  if (dl && text.startsWith(dl) && !text.startsWith(t('dial.pair'))) { const dial = text.slice(dl.length).split('.')[0]!.trim(); return iconName(englishPlace(dial)) === 'unknown' ? 'pin' : iconName(englishPlace(dial)); }
+  for (const [keys, pic] of TOAST_ICONS) if (keys.some((k) => { const l = lead(k); return !!l && text.startsWith(l); })) return pic;
+  if (/^Bram\b/.test(text) || text === t('msg.now_playing', { name: 'Bram' })) return 'face:bram';
+  if (/^Pip\b/.test(text) || text === t('msg.now_playing', { name: 'Pip' })) return 'face:pip';
   const head = text.split(':')[0]!;
-  const named = /^(?:Found the|Picked up|No) (.+?)(?: left)?$/.exec(head)?.[1] ?? /^(.+) wore off$/.exec(head)?.[1] ?? head;
-  const thing = WEAPON_BY_NAME.get(named) ?? ITEM_BY_NAME.get(named);
-  if (thing) return thing;
-  const dial = /^Wormhole dialler: (.+?)\./.exec(text)?.[1];
-  if (dial) return iconName(dial) === 'unknown' ? 'pin' : iconName(dial);
-  for (const [re, pic] of TOAST_ICONS) if (re.test(text)) return pic;
-  return iconName(head) !== 'unknown' ? iconName(head) : 'info';
+  return iconName(englishPlace(head)) !== 'unknown' ? iconName(englishPlace(head)) : 'info';
 }
-const TOAST_ICONS: [RegExp, string][] = [
-  [/^Done/, 'check'], [/^Not found yet/, 'lock'], [/^Stardust/, 'star'], [/^(Door to|One end)/, 'door'], [/another world/, 'world'],
-  [/^(Now playing )?Bram\b/, 'face:bram'], [/^(Now playing )?Pip\b/, 'face:pip'], [/controller|unplugged|^Player (one|two)/i, 'pad'], [/^(Two players|Solo)/, 'users'], [/^Portal/, 'portal'],
+/** Notices by the key they are made from, and the picture each gets. */
+const TOAST_ICONS: [Key[], string][] = [
+  [['msg.job_done'], 'check'], [['msg.not_found'], 'lock'], [['msg.stardust'], 'star'], [['portal.door_open', 'portal.one_end'], 'door'], [['msg.world_hint', 'msg.world_edge', 'msg.welcome_world'], 'world'],
+  [['pad.join', 'pad.connected', 'pad.p2_has', 'pad.p1_too', 'pad.p1_unplugged', 'pad.p2_unplugged_keys', 'pad.p2_unplugged_other', 'pad.unsupported', 'pad.press_again'], 'pad'], [['coop.solo'], 'users'], [['dial.pair'], 'portal'],
 ];
 /** Keys and buttons named in a notice ("Hold X for the wheel", "press Start on it") drawn as caps. A lone letter is a key unless this player holds a pad. */
 function keysIn(text: string, pad: boolean): string {
-  return esc(text).replace(/\b(hold|press|tap) (LB|RB|LT|RT|L3|R3|Start|Back|Tab|Space|Enter|Esc|[A-Z0-9.])(?=[\s,:]|\.?$|\. )/gi, (all, verb: string, k: string) => {
+  // The verbs that come before a key ("hold X", "press Start") are the language's own (hud.key_verbs).
+  const verbs = new RegExp(`(?<![\\p{L}])(${t('hud.key_verbs')}) (LB|RB|LT|RT|L3|R3|Start|Back|Tab|Space|Enter|Esc|[A-Z0-9.])(?=[\\s,:]|\\.?$|\\. )`, 'giu');
+  return esc(text).replace(verbs, (all, verb: string, k: string) => {
     if (k.length === 1 && k !== k.toUpperCase()) return all; // "press a button"
     const g = pad || k.length > 1 ? PAD_GLYPH[k] : undefined;
-    return `${verb} ${g ? glyph(`pad:${g[0]}`, k) + (g[1] ? ` ${g[1]}` : '') : cap(k)}`;
+    return `${verb} ${g ? glyph(`pad:${g[0]}`, k) + (g[1] ? ` ${tk(g[1])}` : '') : cap(k)}`;
   });
 }
 
@@ -596,22 +621,16 @@ export class SeatHud {
   constructor(parent: HTMLElement) {
     ensureStyle();
     this.el.className = 'wh-seat';
-    // The tape covers bearings from -180 to 540 degrees, so any 120 degree window around a heading of 0..360 is on it.
-    let tape = '';
-    for (let b = -180; b <= 540; b += 15) {
-      const at = `left:${(((b + 180) / 720) * 100).toFixed(3)}%`, wind = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(((b % 360) + 360) % 360) / 45];
-      tape += wind ? `<b class="${wind.length === 1 ? 'c' : ''}${wind === 'N' ? ' n' : ''}" style="${at}">${wind}</b>` : `<i style="${at}"></i>`;
-    }
     this.el.innerHTML = `
       <div class="wh-fx"><i class="t-drops"></i><i class="t-leaf"></i><i class="t-brew"></i><i class="t-turbo"></i></div><div class="wh-hurt"></div><div class="wh-flash"></div>
       <div class="wh-cross"><svg viewBox="-32 -32 64 64" aria-hidden="true"><g class="r">${RETICLE.portal}</g><circle class="kr" r="11"/><path class="hm" d="M7.5 -7.5l6 -6M7.5 7.5l6 6M-7.5 7.5l-6 6M-7.5 -7.5l-6 -6"/></svg></div>
       <div class="wh-pins"></div>
-      <div class="wh-compass" aria-hidden="true"><div class="strip"><div class="tape">${tape}</div></div><i class="needle"></i><div class="capn"></div></div>
+      <div class="wh-compass" aria-hidden="true"><div class="strip"><div class="tape">${compassTape()}</div></div><i class="needle"></i><div class="capn"></div></div>
       <div class="wh-left">
         <div class="wh-box wh-plate"><i class="wh-face" aria-hidden="true"></i><div class="wh-who"><div class="wh-nrow"><div class="wh-name" data-testid="active-name"></div><i class="wh-pn"></i></div>
-          <div class="wh-stat h" title="Health">${icon('heart')}<div class="wh-bar"><i class="ghost"></i><i class="hp"></i></div><span class="hpn"></span></div>
-          <div class="wh-stat e" title="Energy">${icon('bolt')}<div class="wh-bar"><i class="en"></i></div><span class="enn"></span></div></div></div>
-        <div class="wh-box wh-job"><div class="wh-jh">${icon('flag')}<div class="wh-lbl">Objective</div><div class="wh-cnt" style="display:none"></div></div><div class="wh-mission" data-testid="mission"></div><div class="wh-prog" style="display:none"></div></div>
+          <div class="wh-stat h" title="${esc(t('hud.health'))}">${icon('heart')}<div class="wh-bar"><i class="ghost"></i><i class="hp"></i></div><span class="hpn"></span></div>
+          <div class="wh-stat e" title="${esc(t('hud.energy'))}">${icon('bolt')}<div class="wh-bar"><i class="en"></i></div><span class="enn"></span></div></div></div>
+        <div class="wh-box wh-job"><div class="wh-jh">${icon('flag')}<div class="wh-lbl">${t('hud.objective')}</div><div class="wh-cnt" style="display:none"></div></div><div class="wh-mission" data-testid="mission"></div><div class="wh-prog" style="display:none"></div></div>
         <div class="wh-effects" data-testid="effects"></div>
       </div>
       <div class="wh-kit" data-testid="kit"></div>
@@ -626,6 +645,13 @@ export class SeatHud {
     this.job = q('.wh-job'); this.count = q('.wh-cnt'); this.mission = q('.wh-mission'); this.progress = q('.wh-prog'); this.kit = q('.wh-kit'); this.effects = q('.wh-effects'); this.prompt = q('.wh-prompt'); this.toast = q('.wh-toast');
     this.hurt = q('.wh-hurt'); this.flashEl = q('.wh-flash'); this.sub = q('.wh-sub'); this.cross = q('.wh-cross'); this.pins = q('.wh-pins'); this.wheelEl = q('.wh-wheel'); this.liftEl = q('.wh-lift');
     this.compass = q('.wh-compass'); this.tape = q('.tape'); this.capn = q('.capn');
+    // The seats are built behind the title screen, before a language is picked: their fixed words follow a switch.
+    onLang(() => {
+      this.tape.innerHTML = compassTape();
+      q('.wh-lbl').textContent = t('hud.objective');
+      q('.wh-stat.h').title = t('hud.health');
+      q('.wh-stat.e').title = t('hud.energy');
+    });
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { this.w = this.el.clientWidth || this.w; this.h = this.el.clientHeight || this.h; }).observe(this.el);
   }
 
@@ -750,16 +776,16 @@ export class SeatHud {
     const weaponName = wid ? WEAPONS[wid].name : lines[1];
     this.seen.weaponName = weaponName ?? '';
     if (!weaponName || !itemName) return `<div class="wh-box raw">${s.kit}</div>`;
-    const dest = wid === 'portal' || !wid ? s.destination ?? /^dial:\s*(.+)$/i.exec(lines[2] ?? '')?.[1] : undefined;
+    const dest = wid === 'portal' || !wid ? s.destination ?? (lines[2]?.startsWith(lead('hud.dial')) ? lines[2].slice(lead('hud.dial').length).trim() : undefined) : undefined;
     const spec = wid ? WEAPONS[wid] : undefined;
     const two = (a: string, b: string): string => `<span class="two">${cap(a)}${cap(b)}</span>`;
     let out = '';
     if (dest) {
       const kind = destKind(dest);
-      out += `<div class="wh-box wh-slot dest" style="--c:${kind.color}"><span class="ico">${icon(dest)}</span><span class="t"><small>Portal leads to</small><b>${esc(destName(dest))}</b><span class="meta">${kind.label}</span></span><span class="k">${cap(k.dial)}<em>hold</em></span></div>`;
+      out += `<div class="wh-box wh-slot dest" style="--c:${kind.color}"><span class="ico">${icon(dest)}</span><span class="t"><small>${t('hud.kit.portal')}</small><b>${esc(destName(dest))}</b><span class="meta">${kind.label}</span></span><span class="k">${cap(k.dial)}<em>${t('hud.kit.hold')}</em></span></div>`;
     }
-    out += `<div class="wh-box wh-slot weapon"${spec ? ` style="--c:${hex(spec.color)}"` : ''}><span class="ico">${icon(wid ?? 'target')}</span><span class="t"><small>Weapon</small><b>${esc(weaponName)}</b>${spec ? `<span class="meta cost">${icon('bolt')}${spec.cost > 0 ? `${spec.cost} a shot` : 'no energy needed'}</span>` : ''}</span><span class="k">${cap(k.weapon)}<em>hold</em></span></div>`;
-    out += `<div class="wh-box wh-slot item${count ? '' : ' none'}"${itemId ? ` style="--c:${hex(ITEMS[itemId].color)}"` : ''}><span class="ico">${icon(itemId ?? 'unknown')}</span><span class="t"><small>Item</small><b>${esc(itemName)}</b></span><span class="n">×${count}</span><span class="k">${two(k.use, k.item)}</span></div>`;
+    out += `<div class="wh-box wh-slot weapon"${spec ? ` style="--c:${hex(spec.color)}"` : ''}><span class="ico">${icon(wid ?? 'target')}</span><span class="t"><small>${t('hud.kit.weapon')}</small><b>${esc(weaponName)}</b>${spec ? `<span class="meta cost">${icon('bolt')}${spec.cost > 0 ? t('hud.kit.cost', { n: spec.cost }) : t('hud.kit.free')}</span>` : ''}</span><span class="k">${cap(k.weapon)}<em>${t('hud.kit.hold')}</em></span></div>`;
+    out += `<div class="wh-box wh-slot item${count ? '' : ' none'}"${itemId ? ` style="--c:${hex(ITEMS[itemId].color)}"` : ''}><span class="ico">${icon(itemId ?? 'unknown')}</span><span class="t"><small>${t('hud.kit.item')}</small><b>${esc(itemName)}</b></span><span class="n">×${count}</span><span class="k">${two(k.use, k.item)}</span></div>`;
     return out;
   }
 
@@ -864,20 +890,21 @@ export class SeatHud {
    * A leading key ("E ride", "E: ride") is drawn as a cap. Pass null to take the tag away. Cheap to call every frame.
    */
   label(id: string, text: string | null, x = 0.5, y = 0.5): void {
-    let t = this.tags.get(id);
-    if (text === null) { if (t) { t.el.remove(); this.tags.delete(id); } return; }
-    if (!t) {
-      t = { el: document.createElement('div'), text: '', x: -1, y: -1, under: false };
-      this.pins.append(t.el);
-      this.tags.set(id, t);
+    let tag = this.tags.get(id);
+    if (text === null) { if (tag) { tag.el.remove(); this.tags.delete(id); } return; }
+    if (!tag) {
+      tag = { el: document.createElement('div'), text: '', x: -1, y: -1, under: false };
+      this.pins.append(tag.el);
+      this.tags.set(id, tag);
     }
-    if (t.text !== text) {
-      t.text = text;
-      const m = /^([B-HJ-Z0-9]|Space|Tab|Click)(?:: | (?=[a-z]))(.+)$/.exec(text);
+    if (tag.text !== text) {
+      tag.text = text;
+      const m = /^([B-HJ-Z0-9]|Space|Tab|Click)(?:: | (?=\p{Ll}))(.+)$/u.exec(text);
       // "Back to Main Street", "Home · 35 m", "Not linked yet: fire again": the picture goes by the place named, if one is.
-      const pic = m ? '' : iconName(text.split(/[:·]/)[0]!.replace(/^Back to /, '').trim());
-      t.el.className = `wh-pin${m || pic !== 'unknown' ? '' : ' bare'}`;
-      t.el.innerHTML = m ? `${this.key(m[1]!)}${esc(m[2]!)}` : `${pic !== 'unknown' ? icon(pic) : ''}${esc(text)}`;
+      const head = text.split(/[:·]/)[0]!.trim(), back = lead('portal.back_to'), place = back && head.startsWith(back) ? head.slice(back.length).trim() : head;
+      const pic = m ? '' : place === t('dest.home.name') ? 'home' : iconName(englishPlace(place));
+      tag.el.className = `wh-pin${m || pic !== 'unknown' ? '' : ' bare'}`;
+      tag.el.innerHTML = m ? `${this.key(m[1]!)}${esc(m[2]!)}` : `${pic !== 'unknown' ? icon(pic) : ''}${esc(text)}`;
     }
     const px = clamp(x, 0.06, 0.94);
     let py = clamp(y, 0.1, 0.94);
@@ -885,18 +912,18 @@ export class SeatHud {
     const wide = 170 / this.w, tall = 32 / this.h;
     for (let pass = 0; pass < 4; pass++) {
       let hit = false;
-      for (const o of this.tags.values()) { if (o === t) break; if (!o.under && Math.abs(o.x - px) < wide && Math.abs(o.y - py) < tall) { py = o.y - tall; hit = true; } }
+      for (const o of this.tags.values()) { if (o === tag) break; if (!o.under && Math.abs(o.x - px) < wide && Math.abs(o.y - py) < tall) { py = o.y - tall; hit = true; } }
       if (!hit) break;
     }
     py = Math.max(0.06, py);
     // A sign that would lie on the name plate, the objective or the kit is left out: those panels are not see-through.
     const right = this.el.classList.contains('right'), fromLeft = px * this.w, fromRight = (1 - px) * this.w;
     const under = ((right ? fromRight : fromLeft) < 350 && py * this.h < 250) || ((right ? fromLeft : fromRight) < 362 && (1 - py) * this.h < 190);
-    if (under !== t.under) { t.under = under; t.el.classList.toggle('under', under); }
-    if (Math.abs(px - t.x) < 0.0008 && Math.abs(py - t.y) < 0.0008) return;
-    t.x = px; t.y = py;
-    t.el.style.left = `${(px * 100).toFixed(2)}%`;
-    t.el.style.top = `${(py * 100).toFixed(2)}%`;
+    if (under !== tag.under) { tag.under = under; tag.el.classList.toggle('under', under); }
+    if (Math.abs(px - tag.x) < 0.0008 && Math.abs(py - tag.y) < 0.0008) return;
+    tag.x = px; tag.y = py;
+    tag.el.style.left = `${(px * 100).toFixed(2)}%`;
+    tag.el.style.top = `${(py * 100).toFixed(2)}%`;
   }
 
   /**
@@ -933,7 +960,7 @@ export class SeatHud {
     const wedges = entries.map((e, i) => {
       const id = e.id ?? WEAPON_BY_NAME.get(e.name) ?? e.name;
       const a = i * step, sx = Math.sin(a), sy = -Math.cos(a), cx = sx * rc, cy = sy * rc;
-      const lines = labels ? twoLines(e.owned ? e.name : kind === 'weapon' ? 'Not found yet' : e.name, n <= 10 ? 11 : 9) : [];
+      const lines = labels ? twoLines(e.owned ? e.name : kind === 'weapon' ? t('msg.not_found') : e.name, n <= 10 ? 11 : 9) : [];
       // Icon over name, the pair centred on the wedge's middle.
       const block = size + (lines.length ? 5 + lines.length * text * 1.12 : 0), top = cy - block / 2;
       const label = lines.map((l, j) => `<tspan x="${cx.toFixed(1)}" y="${(top + size + 5 + text * 0.86 + j * text * 1.12).toFixed(1)}">${esc(l)}</tspan>`).join('');
@@ -947,16 +974,16 @@ export class SeatHud {
     if (kind === 'lift') {
       this.wheelEl.innerHTML = `<div class="veil"></div><div class="stage">
       <svg class="ring" viewBox="-262 -262 524 524">${wedges}<path class="ptr" d="M0 -${R0 - 2}L-9 -${R0 - 15}H9Z"/></svg><div class="hub"></div>
-      <div class="ttl">${icon('lift')}Lift · which floor?</div>
-      <div class="hint"><span><b>${this.pad ? 'Either stick' : this.swap === P2_FOR ? 'I / K' : 'Look, or W / S'}</b> to choose · </span>${this.key('E')}<span>to go · </span>${this.key('C')}<span>to stay</span></div></div>`;
+      <div class="ttl">${icon('lift')}${t('wheel.lift.title')}</div>
+      <div class="hint"><span><b>${this.pad ? t('wheel.either_stick') : this.swap === P2_FOR ? 'I / K' : t('wheel.look_or_ws')}</b> ${t('wheel.to_choose')} · </span>${this.key('E')}<span>${t('wheel.lift.go')} · </span>${this.key('C')}<span>${t('wheel.lift.stay')}</span></div></div>`;
       this.wedges = Array.from(this.wheelEl.querySelectorAll<SVGGElement>('.w'));
       this.ptrTurn = 0;
       return;
     }
     this.wheelEl.innerHTML = `<div class="veil"></div><div class="stage">
       <svg class="ring" viewBox="-262 -262 524 524">${wedges}<path class="ptr" d="M0 -${R0 - 2}L-9 -${R0 - 15}H9Z"/></svg><div class="hub"></div>
-      <div class="ttl">${icon(kind === 'weapon' ? 'wheel' : 'portal')}${kind === 'weapon' ? 'Weapons' : 'Wormhole dialler · where to?'}</div>
-      <div class="hint">${button}<span>${this.swap === P2_FOR ? '<b>U</b> / <b>O</b> to step round' : `<b>${this.pad ? 'Right stick' : 'Look'}</b> to choose`} · let go${this.swap === P2_FOR ? ` of ${kind === 'weapon' ? k.weapon : k.dial}` : ''} to ${kind === 'weapon' ? 'equip' : 'set it'}</span></div></div>`;
+      <div class="ttl">${icon(kind === 'weapon' ? 'wheel' : 'portal')}${t(kind === 'weapon' ? 'wheel.weapons' : 'wheel.dial.title')}</div>
+      <div class="hint">${button}<span>${this.swap === P2_FOR ? `<b>U</b> / <b>O</b> ${t('wheel.step_round')}` : `<b>${this.pad ? t('wheel.right_stick') : t('wheel.look')}</b> ${t('wheel.to_choose')}`} · ${this.swap === P2_FOR ? t(kind === 'weapon' ? 'wheel.let_go_of_equip' : 'wheel.let_go_of_set', { key: kind === 'weapon' ? k.weapon : k.dial }) : t(kind === 'weapon' ? 'wheel.let_go_equip' : 'wheel.let_go_set')}</span></div></div>`;
     this.wedges = Array.from(this.wheelEl.querySelectorAll<SVGGElement>('.w'));
     this.ptrTurn = 0;
   }
@@ -968,7 +995,7 @@ export class SeatHud {
     ptr.style.opacity = e ? '1' : '0';
     if (!e) {
       hub.style.removeProperty('--c');
-      hub.innerHTML = `<span class="kk">${kind === 'weapon' ? 'Weapons' : kind === 'lift' ? 'Lift' : 'Dialler'}</span><b>${kind === 'weapon' ? 'Pick a weapon' : kind === 'lift' ? 'Pick a floor' : 'Pick a destination'}</b><span class="bl">${this.swap === P2_FOR ? 'Tap U or O to step round, then let go' : `${this.pad ? 'Push the right stick' : 'Move the mouse'} towards one, then let go`}</span>`;
+      hub.innerHTML = `<span class="kk">${t(kind === 'weapon' ? 'wheel.weapons' : kind === 'lift' ? 'compass.lift' : 'wheel.dialler')}</span><b>${t(kind === 'weapon' ? 'wheel.pick_weapon' : kind === 'lift' ? 'wheel.pick_floor' : 'wheel.pick_dest')}</b><span class="bl">${t(this.swap === P2_FOR ? 'wheel.how_p2' : this.pad ? 'wheel.how_pad' : 'wheel.how_mouse')}</span>`;
       return;
     }
     // Turn the pointer the short way round.
@@ -977,15 +1004,15 @@ export class SeatHud {
     ptr.style.transform = `rotate(${this.ptrTurn.toFixed(1)}deg)`;
     const id = e.id ?? WEAPON_BY_NAME.get(e.name) ?? e.name;
     hub.style.setProperty('--c', e.owned ? hex(e.color) : '#9a9fb3');
-    if (kind === 'lift') { hub.innerHTML = `<span class="kk">${selected === 0 ? 'Ground level' : `Bunker · ${selected} down`}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(e.blurb)}</span>`; return; }
+    if (kind === 'lift') { hub.innerHTML = `<span class="kk">${selected === 0 ? t('wheel.lift.ground') : t('wheel.lift.down', { n: selected })}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(e.blurb)}</span>`; return; }
     if (!e.owned) {
-      hub.innerHTML = `<span class="kk">Locked</span><i class="hi">${icon('lock')}</i><b>${kind === 'weapon' ? 'Not found yet' : esc(e.name)}</b><span class="bl">${kind === 'weapon' ? 'It is out there somewhere. Look around town and in the other worlds.' : esc(e.blurb || 'Go there on foot once to dial it')}</span>`;
+      hub.innerHTML = `<span class="kk">${t('wheel.locked')}</span><i class="hi">${icon('lock')}</i><b>${kind === 'weapon' ? t('msg.not_found') : esc(e.name)}</b><span class="bl">${kind === 'weapon' ? t('wheel.locked_weapon') : esc(e.blurb || t('wheel.locked_dest'))}</span>`;
     } else if (kind === 'portal') {
       hub.innerHTML = `<span class="kk">${destKind(id).label}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(doorLine({ ...e, id }, ...(this.pad ? ['RT', 'RB'] : this.swap === P2_FOR ? [KEYS_P2.fire, KEYS_P2.altFire] : [])))}</span>`;
     } else {
       const w = isWeapon(id) ? WEAPONS[id] : undefined;
-      const stats = w ? `<div class="st"><span title="Energy a shot">${icon('bolt')}${w.cost > 0 ? w.cost : 'free'}</span>${w.damage > 0 ? `<span title="Damage">${icon('burst')}${w.damage}${w.pellets ? `×${w.pellets}` : ''}</span>` : ''}<span title="Range">${icon('range')}${w.range < 4 ? 'melee' : `${w.range} m`}</span></div>` : '';
-      hub.innerHTML = `<span class="kk">Weapon ${selected + 1} / ${entries.length}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(e.blurb)}</span>${stats}`;
+      const stats = w ? `<div class="st"><span title="${t('wheel.stat.energy')}">${icon('bolt')}${w.cost > 0 ? w.cost : t('wheel.stat.free')}</span>${w.damage > 0 ? `<span title="${t('wheel.stat.damage')}">${icon('burst')}${w.damage}${w.pellets ? `×${w.pellets}` : ''}</span>` : ''}<span title="${t('wheel.stat.range')}">${icon('range')}${w.range < 4 ? t('wheel.stat.melee') : `${w.range} m`}</span></div>` : '';
+      hub.innerHTML = `<span class="kk">${t('wheel.weapon_n', { n: selected + 1, of: entries.length })}</span><i class="hi">${icon(id)}</i><b>${esc(e.name)}</b><span class="bl">${esc(e.blurb)}</span>${stats}`;
     }
   }
 
@@ -1030,32 +1057,38 @@ export interface PauseHooks {
 /** Who holds what, in words: "Keyboard and mouse", "DualSense controller", "Keyboard: I J K L". `p2` is empty while playing solo. */
 export interface PlayersInfo { coop: boolean; p1: string; p2: string; /** Every connected controller. */ pads: string[] }
 
-/** The short version, shown on the title screen and with the first tips. Text in <b> is drawn as a key. */
-export const HELP = `<b>${KEYS_P1.move}</b> move · <b>Mouse</b> look · <b>${KEYS_P1.jump}</b> jump · <b>${KEYS_P1.run}</b> run · <b>Click</b> fire · <b>${KEYS_P1.ride}</b> ride · <b>${KEYS_P1.use}</b> use item · <b>Hold ${KEYS_P1.weapon}</b> weapon wheel · <b>Hold ${KEYS_P1.dest}</b> portal destinations (tap: next) · <b>${KEYS_P1.swap}</b> switch hero · <b>${KEYS_P1.map}</b> map · <b>${KEYS_P1.view}</b> first person · <b>${COOP_KEY}</b> two players · <b>Esc</b> pause`;
-
-/** input.ts words player two's look keys as a sentence ("U O turn, 8 and , up and down"); a table cell wants "U O turn / 8 , tilt". */
-const P2_LOOK = KEYS_P2.look.replace(/^(\S+ \S+) turn, (\S+) and (\S+) up and down$/, '$1 turn / $2 $3 tilt');
+/** The short version, shown on the title screen and with the first tips. Text in <b> is drawn as a key. Read when drawn. */
+export const help = (): string => t('help.line', {
+  move: KEYS_P1.move, jump: KEYS_P1.jump, run: KEYS_P1.run, ride: KEYS_P1.ride, use: KEYS_P1.use, weapon: KEYS_P1.weapon, dest: KEYS_P1.dest,
+  swap: KEYS_P1.swap, map: KEYS_P1.map, view: KEYS_P1.view, coop: COOP_KEY,
+});
 
 /** Action, player one's keys, gamepad, and player two's keys on a shared keyboard ('' where there is none): the pause menu's reference table. */
-export const CONTROLS: [string, string, string, string?][] = [
-  ['Move', KEYS_P1.move, KEYS_PAD.move, KEYS_P2.move], ['Look', `${KEYS_P1.look} / Arrows`, KEYS_PAD.look, P2_LOOK],
-  ['Jump, double jump', KEYS_P1.jump, KEYS_PAD.jump, KEYS_P2.jump], ['Run', KEYS_P1.run, KEYS_PAD.run, KEYS_P2.run],
-  ['Fire', KEYS_P1.fire, KEYS_PAD.fire, KEYS_P2.fire], ['Portal: second door', KEYS_P1.altFire, KEYS_PAD.altFire, KEYS_P2.altFire],
-  ['Ride, get off', KEYS_P1.ride, KEYS_PAD.ride, KEYS_P2.ride], ['Use item', KEYS_P1.use, KEYS_PAD.use, KEYS_P2.use], ['Next item', KEYS_P1.item, KEYS_PAD.item, KEYS_P2.item],
-  ['Weapon wheel', `Hold ${KEYS_P1.weapon}`, `Hold ${KEYS_PAD.weapon}`, `Hold ${KEYS_P2.weapon}`], ['Next weapon', `Tap ${KEYS_P1.weapon} / Scroll`, `Tap ${KEYS_PAD.weapon} / D-pad ↓`, `Tap ${KEYS_P2.weapon}`],
-  ['Destination wheel', `Hold ${KEYS_P1.dest}`, `Hold ${KEYS_PAD.dest}`, `Hold ${KEYS_P2.dest}`], ['Next destination', `Tap ${KEYS_P1.dest}`, `Tap ${KEYS_PAD.dest}`, `Tap ${KEYS_P2.dest}`],
-  ['Fly up / down', `${KEYS_P1.jump} / ${KEYS_P1.down}`, `${KEYS_PAD.jump} / ${KEYS_PAD.down}`, `${KEYS_P2.jump} / ${KEYS_P2.down}`],
-  ['Climb: keep walking into a wall, then up, down, sideways', KEYS_P1.move, KEYS_PAD.move, KEYS_P2.move],
-  ['On a wall: jump off / let go', `${KEYS_P1.jump} / ${KEYS_P1.down}`, `${KEYS_PAD.jump} / ${KEYS_PAD.down}`, `${KEYS_P2.jump} / ${KEYS_P2.down}`],
-  ['Switch hero (solo)', KEYS_P1.swap, KEYS_PAD.swap, KEYS_P2.swap], ['First person on / off', KEYS_P1.view, KEYS_PAD.view, KEYS_P2.view], ['Map', KEYS_P1.map, KEYS_PAD.map, KEYS_P2.map], ['Pause', KEYS_P1.pause, KEYS_PAD.pause, KEYS_P2.pause], ['Two players on / off', COOP_KEY, 'In this menu', COOP_KEY],
-];
+export const controls = (): [string, string, string, string?][] => {
+  const hold = (key: string): string => t('keys.hold', { key }), tap = (key: string): string => t('keys.tap', { key });
+  return [
+    [t('ctl.move'), KEYS_P1.move, KEYS_PAD.move, KEYS_P2.move], [t('ctl.look'), `${KEYS_P1.look} / ${t('keys.arrows')}`, KEYS_PAD.look, t('keys.p2_look')],
+    [t('ctl.jump'), KEYS_P1.jump, KEYS_PAD.jump, KEYS_P2.jump], [t('ctl.run'), KEYS_P1.run, KEYS_PAD.run, KEYS_P2.run],
+    [t('ctl.fire'), KEYS_P1.fire, KEYS_PAD.fire, KEYS_P2.fire], [t('ctl.second_door'), KEYS_P1.altFire, KEYS_PAD.altFire, KEYS_P2.altFire],
+    [t('ctl.ride'), KEYS_P1.ride, KEYS_PAD.ride, KEYS_P2.ride], [t('ctl.use'), KEYS_P1.use, KEYS_PAD.use, KEYS_P2.use], [t('ctl.next_item'), KEYS_P1.item, KEYS_PAD.item, KEYS_P2.item],
+    [t('ctl.weapon_wheel'), hold(KEYS_P1.weapon), hold(KEYS_PAD.weapon), hold(KEYS_P2.weapon)], [t('ctl.next_weapon'), `${tap(KEYS_P1.weapon)} / Scroll`, `${tap(KEYS_PAD.weapon)} / D-pad ↓`, tap(KEYS_P2.weapon)],
+    [t('ctl.dest_wheel'), hold(KEYS_P1.dest), hold(KEYS_PAD.dest), hold(KEYS_P2.dest)], [t('ctl.next_dest'), tap(KEYS_P1.dest), tap(KEYS_PAD.dest), tap(KEYS_P2.dest)],
+    [t('ctl.fly'), `${KEYS_P1.jump} / ${KEYS_P1.down}`, `${KEYS_PAD.jump} / ${KEYS_PAD.down}`, `${KEYS_P2.jump} / ${KEYS_P2.down}`],
+    [t('ctl.climb'), KEYS_P1.move, KEYS_PAD.move, KEYS_P2.move],
+    [t('ctl.wall'), `${KEYS_P1.jump} / ${KEYS_P1.down}`, `${KEYS_PAD.jump} / ${KEYS_PAD.down}`, `${KEYS_P2.jump} / ${KEYS_P2.down}`],
+    [t('ctl.swap'), KEYS_P1.swap, KEYS_PAD.swap, KEYS_P2.swap], [t('ctl.view'), KEYS_P1.view, KEYS_PAD.view, KEYS_P2.view], [t('ctl.map'), KEYS_P1.map, KEYS_PAD.map, KEYS_P2.map], [t('ctl.pause'), KEYS_P1.pause, KEYS_PAD.pause, KEYS_P2.pause], [t('ctl.coop'), COOP_KEY, t('ctl.in_menu'), COOP_KEY],
+  ];
+};
+/** Rows of the table that are worth a highlight: the wheels and two players. */
+const HOT_ROWS: readonly Key[] = ['ctl.weapon_wheel', 'ctl.dest_wheel', 'ctl.coop'];
 
 /** The three things first-time players miss, shown in turn for the first minute. */
-const TIPS: [string, string, string][] = [
-  ['wheel', `Hold ${cap(KEYS_P1.weapon)} for the weapon wheel`, 'Look at a weapon and let go to take it. A quick tap steps to the next one.'],
-  ['world', `Hold ${cap(KEYS_P1.dest)} to choose where portals lead`, 'Other worlds and places in town are on the wormhole dialler. Pick one: the next shot opens the door.'],
-  ['users', `Press ${cap(COOP_KEY)} for two players`, 'Split-screen, any time. Player two takes a gamepad, or shares the keyboard on I J K L.'],
+const tips = (): [string, string, string][] => [
+  ['wheel', t('tip.wheel.title', { key: cap(KEYS_P1.weapon) }), t('tip.wheel.body')],
+  ['world', t('tip.dest.title', { key: cap(KEYS_P1.dest) }), t('tip.dest.body')],
+  ['users', t('tip.coop.title', { key: cap(COOP_KEY) }), t('tip.coop.body')],
 ];
+const TIP_COUNT = 3;
 
 /** Dusk over the cul-de-sac: two rows of rooftops, a water tower and a dome on the hill. */
 function skyline(): string {
@@ -1099,23 +1132,38 @@ const SAUCER = `<svg class="wh-saucer" viewBox="0 0 74 34" aria-hidden="true"><p
 
 /** The "who plays with what" card: both players' devices, the controllers found, and how joining works. */
 function playersHtml(p: PlayersInfo, full: boolean): string {
-  const device = (text: string): string => `${icon(/keyboard/i.test(text) ? 'keyboard' : 'pad')}${esc(text)}`;
+  const keyboard = (text: string): boolean => text.startsWith(t('input.keyboard_mouse')) || text.startsWith(t('input.keyboard_p2'));
+  const device = (text: string): string => `${icon(keyboard(text) ? 'keyboard' : 'pad')}${esc(text)}`;
   // What player two would get if they joined right now.
-  const would = p.pads.length ? p.pads[Math.min(1, p.pads.length - 1)]! : 'the keyboard, on I J K L';
-  const one = `<div class="pc" style="--acc:${ACCENTS.Bram}"><i class="wh-face">${icon('face:bram')}</i><div><small>Player 1 · ${p.coop ? 'Bram, left half' : 'Bram and Pip'}</small><b>${device(p.p1)}</b><span>${p.coop ? 'The mouse is always player one’s' : `${KEYS_P1.swap} swaps between the two heroes`}</span></div></div>`;
+  const would = p.pads.length ? p.pads[Math.min(1, p.pads.length - 1)]! : t('players.would_keys');
+  const one = `<div class="pc" style="--acc:${ACCENTS.Bram}"><i class="wh-face">${icon('face:bram')}</i><div><small>${t(p.coop ? 'players.p1_coop' : 'players.p1_solo')}</small><b>${device(p.p1)}</b><span>${p.coop ? t('players.mouse_p1') : t('players.swap', { key: KEYS_P1.swap })}</span></div></div>`;
   const two = p.coop
-    ? `<div class="pc" style="--acc:${ACCENTS.Pip}"><i class="wh-face">${icon('face:pip')}</i><div><small>Player 2 · Pip, right half</small><b>${device(p.p2 || 'Keyboard: I J K L')}</b><span>${/keyboard/i.test(p.p2 || 'keyboard') ? 'I J K L move · U O turn · Enter fires' : 'Left stick moves, right stick looks'}</span></div></div>`
-    : `<div class="pc idle" style="--acc:${ACCENTS.Pip}"><i class="wh-face">${icon('face:pip')}</i><div><small>Player 2 · not playing yet</small><b>Press ${cap(COOP_KEY)} to join</b><span>Would play on ${esc(would)}</span></div></div>`;
+    ? `<div class="pc" style="--acc:${ACCENTS.Pip}"><i class="wh-face">${icon('face:pip')}</i><div><small>${t('players.p2_coop')}</small><b>${device(p.p2 || t('input.keyboard_p2'))}</b><span>${keyboard(p.p2 || t('input.keyboard_p2')) ? t('players.p2_keys') : t('players.p2_pad')}</span></div></div>`
+    : `<div class="pc idle" style="--acc:${ACCENTS.Pip}"><i class="wh-face">${icon('face:pip')}</i><div><small>${t('players.p2_idle')}</small><b>${t('players.press_to_join', { key: cap(COOP_KEY) })}</b><span>${t('players.would', { device: esc(would) })}</span></div></div>`;
   const found = p.pads.length
-    ? `${icon('pad')}<span>Controllers found:</span>${p.pads.map((n) => `<b>${esc(n)}</b>`).join('')}`
-    : `${icon('pad')}<em>No controller found yet.</em><span>Plug one in or pair it, then press any button on it.</span>`;
+    ? `${icon('pad')}<span>${t('players.found')}</span>${p.pads.map((n) => `<b>${esc(n)}</b>`).join('')}`
+    : `${icon('pad')}<em>${t('players.none')}</em><span>${t('players.none_how')}</span>`;
   const how = full
-    ? `<ul><li><b>Any standard gamepad works</b>, PlayStation and Xbox pads included, over USB or Bluetooth. Press a button on it once so the browser can see it.</li>
-        <li><b>One gamepad:</b> player one keeps keyboard and mouse, player two takes the pad.</li>
-        <li><b>No gamepad:</b> player two shares the keyboard: <span class="nw">${keyCaps(KEYS_P2.move)} move</span>, <span class="nw">${keyCaps('U O')} turn</span>.</li>
-        <li><b>Two gamepads:</b> one each. The mouse only ever controls player one.</li></ul>`
-    : `<p><b>No gamepad needed:</b> player two can share the keyboard (<span class="nw">${keyCaps(KEYS_P2.move)}</span>). Any PlayStation or Xbox pad works too, over USB or Bluetooth: press a button on it once. The mouse only ever controls player one.</p>`;
-  return `<div class="wh-h">${icon('users')}Who plays with what</div><div class="two">${one}${two}</div><div class="found">${found}</div>${how}`;
+    ? `<ul><li>${t('players.how_any')}</li>
+        <li>${t('players.how_one')}</li>
+        <li>${t('players.how_none', { move: `<span class="nw">${keyCaps(KEYS_P2.move)} ${t('players.move')}</span>`, turn: `<span class="nw">${keyCaps('U O')} ${t('players.turn')}</span>` })}</li>
+        <li>${t('players.how_two')}</li></ul>`
+    : `<p>${t('players.short', { keys: `<span class="nw">${keyCaps(KEYS_P2.move)}</span>` })}</p>`;
+  return `<div class="wh-h">${icon('users')}${t('players.title')}</div><div class="two">${one}${two}</div><div class="found">${found}</div>${how}`;
+}
+
+/** How each language names itself on the title screen's buttons (not translated: a German player looks for "Deutsch"). */
+const LANG_NAMES: Record<Lang, string> = { en: 'English', de: 'Deutsch' };
+
+/** The compass strip's marks and winds, bearings -180 to 540 degrees, so any 120 degree window around a heading of 0..360 is on it. */
+function compassTape(): string {
+  let tape = '';
+  const winds = t('hud.winds').split(' ');
+  for (let b = -180; b <= 540; b += 15) {
+    const at = `left:${(((b + 180) / 720) * 100).toFixed(3)}%`, at8 = (((b % 360) + 360) % 360) / 45, wind = winds[at8];
+    tape += wind ? `<b class="${at8 % 2 === 0 ? 'c' : ''}${at8 === 0 ? ' n' : ''}" style="${at}">${wind}</b>` : `<i style="${at}"></i>`;
+  }
+  return tape;
 }
 
 /** Title screen, pause menu, first tips and the split-screen divider. */
@@ -1136,71 +1184,96 @@ export class Shell {
   /** Set once the game has told us who holds what; until then the card works it out from the browser's own list of pads. */
   private told: PlayersInfo | null = null;
 
-  constructor(parent: HTMLElement, onStart: (coop: boolean) => void, hooks: PauseHooks, volume: number, initial: { outfit?: string; paint?: string } = {}) {
+  /** What the pause menu shows, kept so a redraw in another language shows the same. */
+  private vol: number;
+  private music = true;
+  private outfit: string;
+  private paint: string;
+
+  constructor(parent: HTMLElement, private readonly onStart: (coop: boolean) => void, private readonly hooks: PauseHooks, volume: number, initial: { outfit?: string; paint?: string } = {}) {
     ensureStyle();
     this.root = parent;
     parent.classList.add('wh-ui');
-    const vol = Math.round(volume * 100);
-    const hot = /wheel|Two players/;
-    parent.innerHTML = `
-      <div class="wh-box wh-tips" style="display:none"><header>${icon('tip')}<span>Good to know</span>${TIPS.map(() => '<i></i>').join('')}</header><div class="wh-tip"></div><div class="wh-quick">${HELP.split(' · ').slice(0, 6).join(' · ')}</div></div>
-      <div class="wh-seats"></div><div class="wh-split"></div>
-      <div class="wh-pause" style="display:none" data-testid="pause"><div class="wh-box wh-sheet" role="dialog" aria-modal="true" aria-label="Paused">
-        <header><i>${icon('pause')}</i><h2>Paused</h2><p>The town will wait. ${keyCaps('Esc / P')} opens and closes this menu.</p><span class="padnav">${glyph('pad:dpad-ud')} move <s>·</s> ${glyph('pad:south')} choose <s>·</s> ${glyph('pad:start')} close</span></header>
-        <div class="wh-cols"><div class="wh-set">
-          <button class="wh-btn" data-a="resume">${icon('play')}Resume</button>
-          <button class="wh-row" data-a="coop" data-testid="coop" aria-pressed="false">${icon('users')}<span>Two players</span><em>off</em><i class="sw"></i></button>
-          <label class="wh-row">${icon('volume')}<span>Volume</span><input type="range" min="0" max="100" value="${vol}" data-a="volume" aria-label="Volume"><output>${vol}</output></label>
-          <button class="wh-row on" data-a="music" aria-pressed="true">${icon('music')}<span>Music</span><em>on</em><i class="sw"></i></button>
-          <button class="wh-row" data-a="outfit" title="Next outfit">${icon('user')}<span>Outfit</span><em>${esc(initial.outfit ?? 'default')}</em><b aria-hidden="true">›</b></button>
-          <button class="wh-row" data-a="paint" title="Next paint job">${icon('saucer')}<span>Saucer paint</span><em>${esc(initial.paint ?? 'default')}</em><b aria-hidden="true">›</b></button>
-          <button class="wh-row danger" data-a="reset">${icon('cross')}<span>Start over</span></button>
-        </div><div class="wh-mid2"><div class="wh-pl" data-testid="players"></div></div>
-        <div class="wh-keys"><div class="wh-h">${icon('keyboard')}Controls</div>
-          <table><thead><tr><th>Action</th><th>${icon('keyboard')}Player 1</th><th>${icon('pad')}Gamepad</th><th>${icon('keyboard')}Player 2</th></tr></thead>
-          <tbody>${CONTROLS.map(([a, k, p, k2]) => `<tr${hot.test(a) ? ' class="hot"' : ''}><td>${a}</td><td>${keyCaps(k)}</td><td>${padCaps(p)}</td><td>${k2 ? keyCaps(k2) : '<em>–</em>'}</td></tr>`).join('')}</tbody></table>
-          <p class="legend">Gamepad buttons are drawn by where they sit: the bottom one is A on an Xbox pad, Cross on a PlayStation pad. L1 and R1 are the bumpers, L2 and R2 the triggers.</p>
-        </div></div></div></div>
-      <div class="wh-start">
-        <div class="wh-sky"><div class="wh-stars"></div><div class="wh-rift"></div>${SAUCER}${skyline()}</div>
-        <div class="wh-title"><div class="wh-kick">Now leasing · a planned community</div>
-          <h1 class="wh-logo" aria-label="Wormhole Heights">${logo()}</h1>
-          <p class="wh-tag">Quiet streets. Good schools. A manageable number of rifts.<small>Homeowners' association fees do not cover damage from other dimensions.</small></p>
-          <div class="wh-go"><button class="wh-btn" type="button" data-testid="start"><span>${icon('play')}Start</span><small>One player, two heroes</small></button>
-            <button class="wh-btn alt" type="button" data-testid="start-coop"><span>${icon('users')}2 players</span><small>Split-screen, one screen</small></button></div>
-          <div class="wh-box wh-pl" data-testid="players-title"></div>
-          <p class="wh-keysline">${HELP}</p></div>
-      </div>`;
+    this.vol = Math.round(volume * 100);
+    this.outfit = initial.outfit ?? 'default';
+    this.paint = initial.paint ?? 'default';
+    parent.innerHTML = `<div class="wh-box wh-tips" style="display:none"></div><div class="wh-seats"></div><div class="wh-split"></div>
+      <div class="wh-pause" style="display:none" data-testid="pause"></div><div class="wh-start"></div>`;
     const q = (s: string): HTMLElement => parent.querySelector(s)!;
     this.seats = q('.wh-seats'); this.pause = q('.wh-pause'); this.split = q('.wh-split'); this.start = q('.wh-start'); this.tips = q('.wh-tips');
-    const go = (coop: boolean): void => { if (this.started) return; this.start.style.display = 'none'; onStart(coop); };
-    q('[data-testid="start"]').addEventListener('click', (e) => { e.stopPropagation(); go(false); });
-    q('[data-testid="start-coop"]').addEventListener('click', (e) => { e.stopPropagation(); go(true); });
-    // A click on the sky starts a solo game too; one on the cards is just someone reading them.
-    this.start.addEventListener('click', (e) => { if (!(e.target as Element).closest('.wh-pl, .wh-keysline')) go(false); });
+    // A click on the sky starts a solo game too; one on the cards or the language buttons is just someone reading them.
+    this.start.addEventListener('click', (e) => { if (!(e.target as Element).closest('.wh-pl, .wh-keysline, .wh-lang')) this.go(false); });
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.started && !this.paused) hooks.onPause?.(); });
+    // The browser only lists a pad once a button on it has been pressed: redraw the card the moment one shows up.
+    window.addEventListener('gamepadconnected', () => this.players());
+    window.addEventListener('gamepaddisconnected', () => this.players());
+    document.documentElement.lang = getLang();
+    this.draw();
+    onLang(() => this.draw());
+  }
+
+  private go(coop: boolean): void { if (this.started) return; this.start.style.display = 'none'; this.onStart(coop); }
+
+  /** Writes the title, the pause menu and the tips in the current language and wires their buttons. */
+  private draw(): void {
+    const hooks = this.hooks, vol = this.vol, onOff = (on: boolean): string => t(on ? 'pause.on' : 'pause.off'), look = (id: string): string => tk(`look.${id}`);
+    const hot = (a: string): boolean => HOT_ROWS.some((k) => t(k) === a);
+    this.tips.innerHTML = `<header>${icon('tip')}<span>${t('tips.title')}</span>${tips().map(() => '<i></i>').join('')}</header><div class="wh-tip"></div><div class="wh-quick">${help().split(' · ').slice(0, 6).join(' · ')}</div>`;
+    this.pause.innerHTML = `<div class="wh-box wh-sheet" role="dialog" aria-modal="true" aria-label="${esc(t('pause.title'))}">
+        <header><i>${icon('pause')}</i><h2>${t('pause.title')}</h2><p>${t('pause.wait', { keys: keyCaps('Esc / P') })}</p><span class="padnav">${glyph('pad:dpad-ud')} ${t('pause.pad_move')} <s>·</s> ${glyph('pad:south')} ${t('pause.pad_choose')} <s>·</s> ${glyph('pad:start')} ${t('pause.pad_close')}</span></header>
+        <div class="wh-cols"><div class="wh-set">
+          <button class="wh-btn" data-a="resume">${icon('play')}${t('pause.resume')}</button>
+          <button class="wh-row${this.coop ? ' on' : ''}" data-a="coop" data-testid="coop" aria-pressed="${this.coop}">${icon('users')}<span>${t('pause.coop')}</span><em>${onOff(this.coop)}</em><i class="sw"></i></button>
+          <label class="wh-row">${icon('volume')}<span>${t('pause.volume')}</span><input type="range" min="0" max="100" value="${vol}" data-a="volume" aria-label="${esc(t('pause.volume'))}"><output>${vol}</output></label>
+          <button class="wh-row${this.music ? ' on' : ''}" data-a="music" aria-pressed="${this.music}">${icon('music')}<span>${t('pause.music')}</span><em>${onOff(this.music)}</em><i class="sw"></i></button>
+          <button class="wh-row" data-a="outfit" title="${esc(t('pause.outfit_next'))}">${icon('user')}<span>${t('pause.outfit')}</span><em>${esc(look(this.outfit))}</em><b aria-hidden="true">›</b></button>
+          <button class="wh-row" data-a="paint" title="${esc(t('pause.paint_next'))}">${icon('saucer')}<span>${t('pause.paint')}</span><em>${esc(look(this.paint))}</em><b aria-hidden="true">›</b></button>
+          <button class="wh-row danger" data-a="reset">${icon('cross')}<span>${t('pause.reset')}</span></button>
+        </div><div class="wh-mid2"><div class="wh-pl" data-testid="players"></div></div>
+        <div class="wh-keys"><div class="wh-h">${icon('keyboard')}${t('pause.controls')}</div>
+          <table><thead><tr><th>${t('pause.col.action')}</th><th>${icon('keyboard')}${t('pause.col.p1')}</th><th>${icon('pad')}${t('pause.col.pad')}</th><th>${icon('keyboard')}${t('pause.col.p2')}</th></tr></thead>
+          <tbody>${controls().map(([a, k, p, k2]) => `<tr${hot(a) ? ' class="hot"' : ''}><td>${a}</td><td>${keyCaps(k)}</td><td>${padCaps(p)}</td><td>${k2 ? keyCaps(k2) : '<em>–</em>'}</td></tr>`).join('')}</tbody></table>
+          <p class="legend">${t('pause.legend')}</p>
+        </div></div></div>`;
+    this.start.innerHTML = `
+        <div class="wh-sky"><div class="wh-stars"></div><div class="wh-rift"></div>${SAUCER}${skyline()}</div>
+        <div class="wh-title"><div class="wh-kick">${t('title.kicker')}</div>
+          <h1 class="wh-logo" aria-label="Wormhole Heights">${logo()}</h1>
+          <p class="wh-tag">${t('title.tagline')}<small>${t('title.small')}</small></p>
+          <div class="wh-lang" role="group" aria-label="${esc(t('title.language'))}">${LANGS.map((l) => `<button class="wh-btn" type="button" data-testid="lang-${l}" data-lang="${l}" aria-pressed="${l === getLang()}" lang="${l}">${LANG_NAMES[l]}</button>`).join('')}</div>
+          <div class="wh-go"><button class="wh-btn" type="button" data-testid="start"><span>${icon('play')}${t('title.start')}</span><small>${t('title.start_sub')}</small></button>
+            <button class="wh-btn alt" type="button" data-testid="start-coop"><span>${icon('users')}${t('title.coop')}</span><small>${t('title.coop_sub')}</small></button></div>
+          <div class="wh-box wh-pl" data-testid="players-title"></div>
+          <p class="wh-keysline">${help()}</p></div>`;
+    const q = (s: string): HTMLElement => this.root.querySelector(s)!;
+    q('[data-testid="start"]').addEventListener('click', (e) => { e.stopPropagation(); this.go(false); });
+    q('[data-testid="start-coop"]').addEventListener('click', (e) => { e.stopPropagation(); this.go(true); });
+    this.start.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); if (b.dataset.lang === getLang()) return;
+      // The title redraws at once; the page then reloads (about 1.5 s back to this screen) because the signs painted
+      // round the world are built out of blocks when it loads, and only a fresh build letters them in the new language.
+      setLang(b.dataset.lang as Lang);
+      window.setTimeout(() => location.reload(), 60);
+    }));
     const btn = (a: string): HTMLElement => this.pause.querySelector(`[data-a="${a}"]`)!;
     const val = (a: string, text: string): void => { btn(a).querySelector('em')!.textContent = text; };
     btn('resume').onclick = hooks.onResume;
     btn('coop').onclick = () => this.setSplit(hooks.onCoop());
-    btn('music').onclick = () => { const on = hooks.onMusic(); val('music', on ? 'on' : 'off'); btn('music').classList.toggle('on', on); btn('music').setAttribute('aria-pressed', String(on)); };
-    btn('outfit').onclick = () => val('outfit', hooks.onOutfit());
-    btn('paint').onclick = () => val('paint', hooks.onPaint());
+    btn('music').onclick = () => { const on = (this.music = hooks.onMusic()); val('music', onOff(on)); btn('music').classList.toggle('on', on); btn('music').setAttribute('aria-pressed', String(on)); };
+    btn('outfit').onclick = () => val('outfit', look((this.outfit = hooks.onOutfit())));
+    btn('paint').onclick = () => val('paint', look((this.paint = hooks.onPaint())));
     // Wiping the save takes a second click, so a slip of the mouse costs nothing.
     let armed = 0;
     btn('reset').onclick = () => {
       if (armed) { hooks.onReset(); return; }
       const label = btn('reset').querySelector('span')!;
-      label.textContent = 'Erase all progress? Click again';
-      armed = window.setTimeout(() => { armed = 0; label.textContent = 'Start over'; }, 3000);
+      label.textContent = t('pause.reset_confirm');
+      armed = window.setTimeout(() => { armed = 0; label.textContent = t('pause.reset'); }, 3000);
     };
     const slider = btn('volume') as HTMLInputElement;
-    slider.oninput = () => { slider.nextElementSibling!.textContent = slider.value; hooks.onVolume(Number(slider.value) / 100); };
-    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.started && !this.paused) hooks.onPause?.(); });
-    // The browser only lists a pad once a button on it has been pressed: redraw the card the moment one shows up.
-    window.addEventListener('gamepadconnected', () => this.players());
-    window.addEventListener('gamepaddisconnected', () => this.players());
+    slider.oninput = () => { slider.nextElementSibling!.textContent = slider.value; this.vol = Number(slider.value); hooks.onVolume(Number(slider.value) / 100); };
+    delete this.root.dataset.players;
     this.players();
-    this.showTip(0, false);
+    this.showTip(this.tip, false);
   }
 
   get started(): boolean { return this.start.style.display === 'none'; }
@@ -1245,12 +1318,12 @@ export class Shell {
     this.tips.style.display = want;
     this.root.classList.toggle('has-tips', on);
     clearInterval(this.tipTimer);
-    if (on) this.tipTimer = window.setInterval(() => this.showTip((this.tip + 1) % TIPS.length, true), 8000);
+    if (on) this.tipTimer = window.setInterval(() => this.showTip((this.tip + 1) % TIP_COUNT, true), 8000);
   }
 
   private showTip(i: number, move: boolean): void {
     this.tip = i;
-    const [pic, title, body] = TIPS[i]!;
+    const [pic, title, body] = tips()[i]!;
     const el = this.tips.querySelector<HTMLElement>('.wh-tip')!;
     el.innerHTML = `<i class="ti">${icon(pic)}</i><div><b>${title}</b><span>${body}</span></div>`;
     this.tips.querySelectorAll('header i').forEach((d, k) => d.classList.toggle('on', k === i));
@@ -1265,7 +1338,7 @@ export class Shell {
     const b = this.pause.querySelector<HTMLElement>('[data-a="coop"]')!;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
-    b.querySelector('em')!.textContent = on ? 'on' : 'off';
+    b.querySelector('em')!.textContent = t(on ? 'pause.on' : 'pause.off');
     this.players();
   }
 

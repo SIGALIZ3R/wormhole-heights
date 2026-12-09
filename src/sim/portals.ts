@@ -1,3 +1,4 @@
+import { t, placeName } from '../i18n';
 import type { Body } from './collide';
 
 export interface Portal {
@@ -101,11 +102,12 @@ const DEST_COLORS = { pair: 0x8cff3a, home: 0x2fa69f, world: 0xec80ae, place: 0x
 export function listDestinations(home: Arrival, worlds: readonly Arrival[], places: readonly Arrival[]): Destination[] {
   const spot = (a: Arrival): Destination['at'] => ({ x: a.x, y: a.y, z: a.z, yaw: a.yaw ?? 0 });
   const out: Destination[] = [
-    { id: PAIR_ID, kind: 'pair', name: 'Linked pair', blurb: 'Two doors you place yourself', color: DEST_COLORS.pair, at: null },
-    { id: HOME_ID, kind: 'home', name: home.name, blurb: home.blurb ?? 'Back to the driveway', color: home.color ?? DEST_COLORS.home, at: spot(home) },
+    { id: PAIR_ID, kind: 'pair', get name() { return t('dest.pair.name'); }, get blurb() { return t('dest.pair.blurb'); }, color: DEST_COLORS.pair, at: null },
+    { id: HOME_ID, kind: 'home', get name() { return home.name; }, get blurb() { return home.blurb ?? t('dest.home.fallback'); }, color: home.color ?? DEST_COLORS.home, at: spot(home) },
   ];
-  for (const w of worlds) out.push({ id: worldId(w.name), kind: 'world', name: w.name, blurb: w.blurb ?? 'Another world', color: w.color ?? DEST_COLORS.world, at: spot(w) });
-  for (const p of places) out.push({ id: placeId(p.name), kind: 'place', name: p.name, blurb: p.blurb ?? 'Across town', color: p.color ?? DEST_COLORS.place, at: spot(p) });
+  // Names and blurbs are read from the arrival each time (it may give them as getters, in the player's language).
+  for (const w of worlds) out.push({ id: worldId(w.name), kind: 'world', get name() { return placeName(w.name); }, get blurb() { return w.blurb ?? t('dest.world.fallback'); }, color: w.color ?? DEST_COLORS.world, at: spot(w) });
+  for (const p of places) out.push({ id: placeId(p.name), kind: 'place', get name() { return placeName(p.name); }, get blurb() { return p.blurb ?? t('dest.place.fallback'); }, color: p.color ?? DEST_COLORS.place, at: spot(p) });
   return out.filter((d, i) => out.findIndex((o) => o.id === d.id) === i);
 }
 

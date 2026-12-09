@@ -14,6 +14,9 @@ import { CASTLE } from '../world/castle';
 import { C } from '../world/palette';
 import type { Spot } from '../world/kit';
 import type { GameCtx, Hero, Noise, System } from './system';
+// Imported as tr: this file's loops already use t for time.
+// Imported as tr: this file's loops already use t for time.
+import { t as tr, tk, type Key } from '../i18n';
 
 /**
  * Life at the academy. The castle is data (CASTLE: seats, work posts, lessons, walks, flight loops, rings) and this file
@@ -175,15 +178,15 @@ function board(lines: [string, number][], w: number, h: number, bg: string, fg: 
 }
 
 /** What the staff say to a hero who walks up, by job. */
-const GREETINGS: [RegExp, string[]][] = [
-  [/cook|scullion/i, ['Cook: "Out of my kitchen, unless you can peel."', 'Cook: "Soup is at the bell and not before."']],
-  [/guard|porter/i, ['Porter: "Visitors sign the book. There is no book."', 'Guard: "Nothing to see down here. Officially."']],
-  [/matron/i, ['Matron: "If it glows, do not lick it."']],
-  [/garden|paddock/i, ['Gardener: "Mind the thistles. They mind you."']],
-  [/master|coach|flying/i, ['Coach: "Elbows in, chin up, and do not look down!"', 'Coach: "A broom knows when you are nervous."']],
-  [/owl/i, ['Owl keeper: "No post for you. The owls checked twice."']],
-  [/quarter|armour/i, ['Quartermaster: "Bring it back in one piece. Or in a bag."']],
-  [/./, ['Professor: "Late! Find a seat or become one."', 'Professor: "Questions at the end. There is no end."', 'Professor: "Wands away, please, we have guests."']],
+const GREETINGS: [RegExp, Key[]][] = [
+  [/cook|scullion/i, ['wizards.greet.cook1', 'wizards.greet.cook2']],
+  [/guard|porter/i, ['wizards.greet.porter1', 'wizards.greet.porter2']],
+  [/matron/i, ['wizards.greet.matron1']],
+  [/garden|paddock/i, ['wizards.greet.gardener1']],
+  [/master|coach|flying/i, ['wizards.greet.coach1', 'wizards.greet.coach2']],
+  [/owl/i, ['wizards.greet.owl1']],
+  [/quarter|armour/i, ['wizards.greet.quarter1']],
+  [/./, ['wizards.greet.professor1', 'wizards.greet.professor2', 'wizards.greet.professor3']],
 ];
 
 export function createWizards(ctx: GameCtx): System {
@@ -405,7 +408,7 @@ export function createWizards(ctx: GameCtx): System {
         const h = heroes.find((q) => Math.hypot(q.x - b.x, q.z - b.z) < 4.5 && Math.abs(q.y - b.y) < 2);
         if (h && a.greet <= 0) {
           a.greet = rng.range(14, 24); a.waveT = 2.2;
-          if (sayCd <= 0) { sayCd = 22; ctx.say(rng.pick(GREETINGS.find(([re]) => re.test(st.room))![1]), 3.6); }
+          if (sayCd <= 0) { sayCd = 22; ctx.say(tr(rng.pick(GREETINGS.find(([re]) => re.test(st.room))![1])), 3.6); }
         }
         if (a.waveT > 0) { a.waveT -= dt; if (h) face(n, h.x, h.z); n.pose = 'wave'; continue; }
       }
@@ -603,7 +606,7 @@ export function createWizards(ctx: GameCtx): System {
   const ringBell = (heroes: Hero[]): void => {
     fillOcc();
     const close = heroes.some((h) => Math.hypot(h.x - cx, h.z - cz) < cr + 40);
-    if (close) { ctx.play('bell'); ctx.say(`The academy bell: ${TIMETABLE[period]!.name.toLowerCase()}`, 3.5); }
+    if (close) { ctx.play('bell'); ctx.say(tr('wizards.bell', { period: tk(`period.${TIMETABLE[period]!.name.toLowerCase().replace(/ /g, '_')}`) }), 3.5); }
     for (const w of walkers) {
       if (w.role === 'keeper' || w.role === 'warden' || w.n.dead || w.mood === 'startle' || w.mood === 'flee') continue;
       if (w.mate) { w.mate.mate = null; w.mate = null; }
@@ -799,8 +802,8 @@ export function createWizards(ctx: GameCtx): System {
     parts.push(paint(new THREE.BoxGeometry(3.3, 0.16, 0.5).translate(0, 3, 0).rotateY(syaw).translate(signX, sg, signZ), C.roofSlate));
     ctx.index.add(box(signX, sg + 1.5, signZ, Math.abs(Math.cos(syaw)) * 2.7 + 0.3, 3, Math.abs(Math.sin(syaw)) * 2.7 + 0.3, C.wood, { tag: 'ring-sign' }));
     ringGroup.add(new THREE.Mesh(mergeGeometries(parts)!, toonVertex()));
-    const words = board([['RING RACE', 92], ['Borrow a broom.', 50], ['Fly through the golden ring', 50], [`and take all ${rings.length} against the clock.`, 44]], 768, 432, '#f3e9c8', '#3d2a5c');
-    const flag = board([['START', 150]], 1024, 160, '#5b3f9e', '#ffe9a0');
+    const words = board([[tr('wizards.sign.title'), 92], [tr('wizards.sign.borrow'), 50], [tr('wizards.sign.fly'), 50], [tr('wizards.sign.all', { n: rings.length }), 44]], 768, 432, '#f3e9c8', '#3d2a5c');
+    const flag = board([[tr('wizards.sign.start'), 150]], 1024, 160, '#5b3f9e', '#ffe9a0');
     if (words) {
       const face = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.55), new THREE.MeshBasicMaterial({ map: words }));
       face.userData.noInk = true;
@@ -837,29 +840,29 @@ export function createWizards(ctx: GameCtx): System {
         ringMeshes[e.ring]!.flash = 1;
         ctx.play('sparkle');
         ctx.fx.puff(r.x, r.y, r.z, RING.next, 1.6);
-        if (e.ring + 1 < N) { ctx.say(e.ring === 0 ? `Ring race! Ring 1 of ${N}: follow the bright ring` : `Ring ${e.ring + 1} of ${N} · ${secs(race.time)}`, 2); tick = 1.6; }
+        if (e.ring + 1 < N) { ctx.say(e.ring === 0 ? tr('wizards.ring_first', { n: N }) : tr('wizards.ring_next', { i: e.ring + 1, n: N, time: secs(race.time) }), 2); tick = 1.6; }
       } else if (e.type === 'finish') {
         // The prize is stardust: game.ts adds `stars` when it hears of it.
         const stars = e.best ? 5 : 2;
-        ctx.say(N === 1 ? 'Through the ring!' : e.best ? (e.before === Infinity ? `All ${N} rings in ${secs(e.time)}! +${stars} stardust` : `All ${N} rings in ${secs(e.time)}: a new best! +${stars} stardust`) : `All ${N} rings in ${secs(e.time)} (best ${secs(e.before)}) +${stars} stardust`, 6);
+        ctx.say(N === 1 ? tr('wizards.ring_one') : tr(e.best ? (e.before === Infinity ? 'wizards.ring_first_time' : 'wizards.ring_best') : 'wizards.ring_done', { n: N, time: secs(e.time), best: e.before === Infinity ? '' : secs(e.before), stars }), 6);
         ctx.play('win');
         ctx.emit({ type: 'rings', stars } as never);
         ringMeshes.forEach((m) => (m.flash = 1));
         fireworks = 3.2; fireT = 0; fireAt = N - 1;
-      } else ctx.say(e.why === 'slow' ? 'Too slow: the rings went out' : 'Ring race abandoned', 3);
+      } else ctx.say(tr(e.why === 'slow' ? 'wizards.ring_slow' : 'wizards.ring_quit'), 3);
     }
     if (race.racer >= 0) {
       // The clock on screen, once a second between rings.
       tick -= dt;
-      if (tick <= 0) { tick = 1; ctx.say(`Ring ${race.next + 1} of ${N} · ${race.time.toFixed(0)} s`, 1.25); }
+      if (tick <= 0) { tick = 1; ctx.say(tr('wizards.ring_tick', { i: race.next + 1, n: N, s: race.time.toFixed(0) }), 1.25); }
     } else if (start && N > 1) {
       // Somebody near the start who is not racing is told what the rings are for, now and then.
       promptCd -= dt;
       if (promptCd <= 0) {
         promptCd = 1;
         for (const h of heroes) {
-          if (!h.riding && Math.min(Math.hypot(h.x - signX, h.z - signZ), Math.hypot(h.x - start.x, h.z - start.z)) < 14 && Math.abs(h.y - startG) < 5) { ctx.say('Ring race: borrow a broom and fly through the golden ring', 5); promptCd = 50; break; }
-          if (h.riding && Math.hypot(h.x - start.x, h.y - start.y, h.z - start.z) < 40) { ctx.say(`Ring race: fly through the golden ring to start the clock${race.best < Infinity ? ` (best ${secs(race.best)})` : ''}`, 4); promptCd = 35; break; }
+          if (!h.riding && Math.min(Math.hypot(h.x - signX, h.z - signZ), Math.hypot(h.x - start.x, h.z - start.z)) < 14 && Math.abs(h.y - startG) < 5) { ctx.say(tr('wizards.ring_hint'), 5); promptCd = 50; break; }
+          if (h.riding && Math.hypot(h.x - start.x, h.y - start.y, h.z - start.z) < 40) { ctx.say(race.best < Infinity ? tr('wizards.ring_hint_best', { best: secs(race.best) }) : tr('wizards.ring_hint_riding'), 4); promptCd = 35; break; }
         }
       }
     }

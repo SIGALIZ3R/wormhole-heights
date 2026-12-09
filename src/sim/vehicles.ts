@@ -1,5 +1,6 @@
 import { moveBody, type Body, type GroundFn } from './collide';
 import type { Block, BlockIndex } from '../world/blocks';
+import { localize } from '../i18n';
 
 /** The cars of the street, in the order the traffic models come in (TRAFFIC_KINDS in render/props.ts). */
 export const ROAD_KINDS = ['sedan', 'hatchback', 'pickup', 'van', 'taxi', 'police', 'bus', 'icecream'] as const;
@@ -69,6 +70,8 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   lorry: { ...road(0, 'the removals lorry', { maxSpeed: 19, accel: 7, steerRate: 1.4, brake: 18, lean: 1.5, r: 1, len: 7.6, wide: 1.9, h: 2.9, mass: 2.6, camDist: 12.5, camLift: 3.1, horn: 'airhorn' }), road: undefined },
   icecream: road(7, 'the ice-cream van', { maxSpeed: 17, accel: 7, steerRate: 1.5, brake: 20, lean: 1.6, len: 5.4, wide: 2.1, h: 2.6, mass: 1.7, camDist: 11, camLift: 2.3, horn: 'jingle' }),
 };
+// The name a prompt shows ("E: ride the glorp") is read from the text table each time, in the player's language.
+localize(VEHICLES, 'vehicle', ['label']);
 
 function road(model: number, label: string, over: Partial<VehicleSpec>): VehicleSpec {
   return { label, r: 0.95, h: 1.45, maxSpeed: 24, accel: 13, steers: true, jump: 0, flies: false, seats: 2, seatY: 0.5, camDist: 9, camShoulder: 0, camLift: 1.5, len: 4.4, wide: 1.8, road: model, closed: true, horn: 'honk', engine: 'car', ...over };
@@ -316,7 +319,7 @@ export function findParkedCars(blocks: readonly Block[]): ParkedCar[] {
       // The second block is the cab: it says which end is the front.
       const yaw = alongX ? (cab.x >= x ? Math.PI / 2 : -Math.PI / 2) : cab.z >= z ? 0 : Math.PI;
       const heavy = what === 'fireengine' || what === 'lorry';
-      out.push({ body, blocks: mine, x, y: y0, z, yaw, kind: heavy ? what : 'sedan', color: body.color, runs: true, own: heavy, note: what === 'tarped' ? 'Dust sheet off. It still runs' : undefined });
+      out.push({ body, blocks: mine, x, y: y0, z, yaw, kind: heavy ? what : 'sedan', color: body.color, runs: true, own: heavy, note: what === 'tarped' ? 'vehicle.note.tarped' : undefined });
       continue;
     }
     if (body.tag !== 'car') continue;

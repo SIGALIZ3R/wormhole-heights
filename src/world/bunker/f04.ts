@@ -2,6 +2,7 @@ import type { Rng } from '../../core/rng';
 import type { Block } from '../blocks';
 import { bench, drum, type Q } from '../kit';
 import { BK, G, LIT, P, barrel, ceilingLamp, crate, crates, digits, lightStrip, lockers, panel, partition, pipe, place, rack, railing, riser, stairs, tank, console as desk, type FloorContent, type FloorKit, type FloorPickup, type FloorSpawn } from './kit';
+import { signLines, signText } from '../../i18n';
 
 /**
  * B4, The Menagerie: a zoo for things that followed the heroes home.
@@ -128,10 +129,10 @@ const plush = (x: number, y0: number, z: number, s: number, c: number): Block[] 
 
 interface Pen { id: number; x0: number; x1: number; kind: Icon; color: number; ground: number; sky: number; danger: number; name: string; note: readonly string[] }
 const PENS: readonly Pen[] = [
-  { id: 1, x0: -35, x1: -17.5, kind: 'snow', color: M.frost, ground: M.ice, sky: M.frostSky, danger: 3, name: 'FROST SLUGS', note: ['DO NOT TAP THE BARS', 'THEY TAP BACK'] },
-  { id: 2, x0: -17.5, x1: 0, kind: 'sun', color: M.sun, ground: M.sand, sky: M.duskB, danger: 1, name: 'DUNE STALKERS', note: ['PLEASE DO NOT', 'LEND THEM MONEY'] },
-  { id: 3, x0: 0, x1: 17.5, kind: 'drop', color: M.spore, ground: M.mud, sky: M.swampSky, danger: 2, name: 'BOG BLOBS', note: ['THE EYES AT THE BACK', 'ARE PAINTED. MOSTLY'] },
-  { id: 4, x0: 17.5, x1: 35, kind: 'flame', color: M.lava, ground: M.basalt, sky: M.lavaSky, danger: 5, name: 'CINDER BOTS', note: ['KEEP ALL OF YOUR', 'ARMS OUTSIDE THE PEN'] },
+  { id: 1, x0: -35, x1: -17.5, kind: 'snow', color: M.frost, ground: M.ice, sky: M.frostSky, danger: 3, name: signText('sign.f04.frost_slugs'), note: signLines('sign.f04.do_not_tap_the_bars') },
+  { id: 2, x0: -17.5, x1: 0, kind: 'sun', color: M.sun, ground: M.sand, sky: M.duskB, danger: 1, name: signText('sign.f04.dune_stalkers'), note: signLines('sign.f04.please_do_not') },
+  { id: 3, x0: 0, x1: 17.5, kind: 'drop', color: M.spore, ground: M.mud, sky: M.swampSky, danger: 2, name: signText('sign.f04.bog_blobs'), note: signLines('sign.f04.the_eyes_at_the_back') },
+  { id: 4, x0: 17.5, x1: 35, kind: 'flame', color: M.lava, ground: M.basalt, sky: M.lavaSky, danger: 5, name: signText('sign.f04.cinder_bots'), note: signLines('sign.f04.keep_all_of_your') },
 ];
 
 /** What every big pen has: ground, a painted sky, bars, a header with its number, a rail to stand at with its plate, lamps of its colour. */
@@ -277,7 +278,7 @@ export function floor04(kit: FloorKit): FloorContent {
     const k: Block[] = [P(0, 0, -1.1, 3, 2.4, 0.16, 0x9a5a3c), P(-1.42, 0, 0, 0.16, 2.4, 2.2, 0x9a5a3c), P(1.42, 0, 0, 0.16, 2.4, 2.2, 0x9a5a3c), P(0, 0, 1.02, 3, 1.05, 0.3, 0x9a5a3c), P(0, 1.05, 1.06, 3.1, 0.06, 0.5, M.brass, G)];
     k.push(soft(0, 2.4, 0.2, 3.6, 0.34, 3.1, M.red), P(-1.42, 1.05, 1.02, 0.12, 1.35, 0.12, M.brass, G), P(1.42, 1.05, 1.02, 0.12, 1.35, 0.12, M.brass, G), P(0, 0.2, 1.18, 2.6, 0.6, 0.02, M.cream, G));
     for (let i = -3; i <= 3; i += 2) k.push(soft(i * 0.45, 2.41, 0.2, 0.45, 0.34, 3.12, M.cream, G));
-    k.push(...sign(['TICKETS', 'FREE TODAY', 'AND EVERY DAY'], 0.16, 0, 2.74, 1.5, 0, acc), ...place(icon('paw', 0.5, acc), 0, 1.2, 0, 0.25), P(-0.9, 1.11, 1.1, 0.5, 0.05, 0.3, BK.ink, G), P(-0.9, 1.16, 1.1, 0.3, 0.02, 0.16, 0x7dffb0, LIT));
+    k.push(...sign(signLines('sign.f04.tickets'), 0.16, 0, 2.74, 1.5, 0, acc), ...place(icon('paw', 0.5, acc), 0, 1.2, 0, 0.25), P(-0.9, 1.11, 1.1, 0.5, 0.05, 0.3, BK.ink, G), P(-0.9, 1.16, 1.1, 0.3, 0.02, 0.16, 0x7dffb0, LIT));
     for (let i = 0; i < 4; i++) k.push(P(0.5 + (i % 2) * 0.3, 1.11, 1.0 + Math.floor(i / 2) * 0.16, 0.2, 0.03 + i * 0.01, 0.12, ([M.pink, M.teal, M.amber, M.zero] as const)[i]!, G));
     add(place(k, 9.6, 3.4, 3));
     spawns.push({ kind: 'alien', variant: 0, x: 9.7, z: 3.4, pose: 'wave', yaw: -Math.PI / 2, color: 0x3fae9c });
@@ -310,7 +311,7 @@ export function floor04(kit: FloorKit): FloorContent {
     // The gravity desk, facing the tank: two screens and one large lever. Up is green. It is set to up.
     add(desk(0, 16.4, 2, 2.4, M.zero));
     b.push(P(1.6, 0, 16.4, 0.5, 1.0, 0.6, BK.steelDark), P(1.6, 1.0, 16.5, 0.08, 0.7, 0.08, BK.steelLight, G), ball(1.6, 1.64, 16.5, 0.22, 0.22, 0.22, M.red, LIT), P(1.6, 0.6, 16.09, 0.2, 0.2, 0.02, 0x7dffb0, { shape: 'prismZ', ghost: true, glow: true }), P(1.6, 0.26, 16.09, 0.2, 0.08, 0.02, M.dim, G));
-    add(plateOn(-3.2, 17.2, 5, 'ring', M.zero, 2), sign(['FLOATERS', 'GRAVITY: OFF', 'PATIENCE: LOW'], 0.1, -3.2, 2.2, 17.13, 2, M.zero));
+    add(plateOn(-3.2, 17.2, 5, 'ring', M.zero, 2), sign(signLines('sign.f04.floaters'), 0.1, -3.2, 2.2, 17.13, 2, M.zero));
     b.push(P(-3.2, 1.1, 17.2, 0.08, 1.2, 0.06, BK.steelDark, G));
     // Benches round the ring.
     for (const [x, z, q] of [[-8.6, 24, 1], [8.6, 24, 3], [-6.2, 30.4, 2], [6.2, 30.4, 2]] as const) add(place(bench(M.wood), x, z, q));
@@ -346,7 +347,7 @@ export function floor04(kit: FloorKit): FloorContent {
 
   // --- The feeding station on the right-hand wall, and the pipes that carry dinner to the pens --------------------------------
   {
-    add(sign(['FEEDING AT 2', '2 IS WHENEVER', 'THEY SAY IT IS'], 0.14, 34.9, 3.0, 18.6, 3, M.amber));
+    add(sign(signLines('sign.f04.feeding_at_2'), 0.14, 34.9, 3.0, 18.6, 3, M.amber));
     b.push(P(33.9, 0, 18.6, 1.1, 0.9, 9.6, BK.steelDark), P(33.86, 0.9, 18.6, 1.2, 0.06, 9.7, BK.steelLight), P(34.9, 1.3, 18.6, 0.06, 1.5, 9.6, M.cream, G));
     for (let z = 14.4; z < 23; z += 1.2) b.push(P(34.86, 1.3, z, 0.02, 1.5, 0.03, M.tileDark, G));
     // On the counter: a block and a cleaver, dinner (purple, with a bone in), a bucket of something that glows, scales.
@@ -379,7 +380,7 @@ export function floor04(kit: FloorKit): FloorContent {
   {
     add(partition('x', 33.0, 9.4, 17, 2.5, M.tileDark), panel(11.2, 1.0, 32.84, 2, 2.4, 1.2, acc, r));
     // Days since the last escape: 0. Under it, the numbers it has been, struck through.
-    b.push(P(14.9, 0.9, 32.82, 2.6, 1.5, 0.06, M.cream, G), ...place(digits(0, 0.8, M.red, LIT), 14.4, 32.78, 2, 1.45), ...sign(['DAYS SINCE', 'LAST ESCAPE'], 0.09, 14.4, 0.96, 32.8, 2, M.red, M.cream));
+    b.push(P(14.9, 0.9, 32.82, 2.6, 1.5, 0.06, M.cream, G), ...place(digits(0, 0.8, M.red, LIT), 14.4, 32.78, 2, 1.45), ...sign(signLines('sign.f04.days_since'), 0.09, 14.4, 0.96, 32.8, 2, M.red, M.cream));
     [3, 1, 2].forEach((n, i) => add(place(digits(n, 0.26, BK.ink, G), 15.9 - i * 0.02, 32.78, 2, 1.95 - i * 0.36), [P(15.9, 2.06 - i * 0.36, 32.76, 0.3, 0.03, 0.02, M.red, G)]));
     PENS.forEach((p, i) => b.push(P(12.9 + i * 0.16, 1.5, 32.82, 0.07, 0.2, 0.04, p.color, LIT)));
     b.push(P(13.14, 1.7, 32.83, 0.8, 0.05, 0.04, M.woodDark, G));
@@ -393,7 +394,7 @@ export function floor04(kit: FloorKit): FloorContent {
     for (const [z, y, c] of [[28.6, 0.8, M.cream], [29.4, 0.8, 0xbfa77a], [29, 1.53, 0x8fb0c8]] as const) b.push(P(10, y, z, 0.5, 0.36, 0.6, c, G));
     // Lost property: a crate, and what was handed in.
     add(crate(17.6, 31.8, 0.9));
-    b.push(soft(17.6, 0.9, 31.8, 0.2, 0.7, 0.2, M.pink, G), soft(17.78, 1.5, 31.8, 0.5, 0.18, 0.18, M.pink, G), ball(18.0, 1.5, 31.8, 0.24, 0.24, 0.24, M.pink), ball(18.08, 1.56, 31.72, 0.1, 0.1, 0.1, M.white), ...sign(['LOST', 'PROPERTY'], 0.07, 17.6, 0.3, 31.34, 2, BK.ink, M.cream));
+    b.push(soft(17.6, 0.9, 31.8, 0.2, 0.7, 0.2, M.pink, G), soft(17.78, 1.5, 31.8, 0.5, 0.18, 0.18, M.pink, G), ball(18.0, 1.5, 31.8, 0.24, 0.24, 0.24, M.pink), ball(18.08, 1.56, 31.72, 0.1, 0.1, 0.1, M.white), ...sign(signLines('sign.f04.lost'), 0.07, 17.6, 0.3, 31.34, 2, BK.ink, M.cream));
   }
 
   // --- PEN 6: the petting pen. Over the stile; count them on the way out --------------------------------------------------------
@@ -406,7 +407,7 @@ export function floor04(kit: FloorKit): FloorContent {
     // The stile: four steps up, four down, through the gap in the fence.
     [0.22, 0.44, 0.66, 0.88, 0.88, 0.66, 0.44, 0.22].forEach((h, i) => b.push(P(x1 + 1.4 - i * 0.4, 0, sz, 0.4, h, 1.2, i % 2 ? M.wood : M.woodDark)));
     for (const s of [-1, 1]) b.push(P(x1, 0, sz + s * 0.66, 0.12, 1.9, 0.12, M.woodDark), ball(x1, 1.9, sz + s * 0.66, 0.2, 0.2, 0.2, M.amber, LIT));
-    add(plateOn(x1 + 1.2, 21, 6, 'paw', M.pink, 0), sign(['PETTING PEN', 'COUNT THEM ON', 'THE WAY OUT'], 0.1, x1 + 1.2, 2.2, 20.93, 2, M.pink), [P(x1 + 1.2, 1.1, 21, 0.08, 1.2, 0.06, BK.steelDark, G)]);
+    add(plateOn(x1 + 1.2, 21, 6, 'paw', M.pink, 0), sign(signLines('sign.f04.petting_pen'), 0.1, x1 + 1.2, 2.2, 20.93, 2, M.pink), [P(x1 + 1.2, 1.1, 21, 0.08, 1.2, 0.06, BK.steelDark, G)]);
     // Inside: bales, a trough, a hutch with a round door, a ball, the pellet machine.
     for (const [x, z, y, q] of [[-32.6, 15, 0, 0], [-31.2, 14.8, 0, 0], [-31.9, 14.9, 0.6, 0], [-24, 22.8, 0, 1]] as const) b.push(soft(x, y, z, q ? 0.7 : 1.2, 0.6, q ? 1.2 : 0.7, M.straw), P(x, y + 0.2, z, q ? 0.72 : 0.06, 0.06, q ? 0.06 : 0.72, M.strawDark, G));
     b.push(P(-27.6, 0, 14.6, 2.2, 0.4, 0.7, M.woodDark), P(-27.6, 0.36, 14.6, 2.0, 0.05, 0.5, 0x61afd4, LIT));
@@ -440,7 +441,7 @@ export function floor04(kit: FloorKit): FloorContent {
     for (let k = 0; k < 9; k++) print(0, 0.6 + k * 0.72, 8.8 - k * 0.3 + (k % 2) * 0.24, true);
     b.push(P(-34.92, H - 5.2, 5.3, 0.05, 1.2, 1.6, BK.steel, G), P(-34.85, H - 3.96, 6.25, 0.04, 1.1, 2.2, 0x0c0c10, G), ball(-34.82, H - 3.6, 6.5, 0.03, 0.14, 0.14, M.spore, LIT), ball(-34.82, H - 3.6, 6.0, 0.03, 0.14, 0.14, M.spore, LIT));
     // Its plate and number face the hall (+z): that is where anybody looking at the gap stands.
-    add([P(-26.4, 0, 8.4, 0.1, 2.3, 0.1, BK.steelDark)], place(plate(7, 'skull', M.red, 5), -26.4, 8.47, 0, 1.1), sign(['PEN 7: EMPTY', 'SINCE THIS MORNING'], 0.1, -26.4, 2.2, 8.47, 0, M.red));
+    add([P(-26.4, 0, 8.4, 0.1, 2.3, 0.1, BK.steelDark)], place(plate(7, 'skull', M.red, 5), -26.4, 8.47, 0, 1.1), sign(signLines('sign.f04.pen_7_empty'), 0.1, -26.4, 2.2, 8.47, 0, M.red));
     b.push(...place(digits(7, 0.7, M.red, LIT), xm, z1 + 0.2, 0, 3.5), P(xm, 3.46, z1 + 0.16, 1.4, 0.9, 0.06, BK.ink, G));
     for (let x = -34; x < -27.6; x += 0.5) b.push(decal(x, 8.0, 0.25, 0.3, BK.hazard, 4));
     pickups.push({ kind: 'weapon', wid: 'freeze', x: -29.6, z: 3.2, y: 0.1 });
@@ -450,7 +451,7 @@ export function floor04(kit: FloorKit): FloorContent {
   {
     const x0 = 23, z1 = 10.6, wallC = 0x9a8a78;
     add(partition('x', z1, x0, 35, 3.2, wallC, [{ from: 27.2, to: 29.4, top: 2.5 }]), partition('z', x0, 0, z1, 3.2, wallC, [{ from: 3.6, to: 7.6, top: 2.4, bottom: 1.0 }]));
-    b.push(decal(29, 5.3, 11.6, 10.2, 0x8a6a58, 3), P(x0, 1.0, 5.6, 0.5, 0.06, 4.1, M.woodDark, G), ...sign(['HATCHERY', 'HUSH'], 0.13, 28.3, 2.6, z1 + 0.16, 0, M.sun), ...place(egg(0, 0, 0, 0.44, M.cream, M.pink), 27.3, z1 + 0.3, 2, 2.64), ...place(egg(0, 0, 0, 0.36, 0xd8d0ff, M.zero), 29.3, z1 + 0.3, 2, 2.66));
+    b.push(decal(29, 5.3, 11.6, 10.2, 0x8a6a58, 3), P(x0, 1.0, 5.6, 0.5, 0.06, 4.1, M.woodDark, G), ...sign(signLines('sign.f04.hatchery'), 0.13, 28.3, 2.6, z1 + 0.16, 0, M.sun), ...place(egg(0, 0, 0, 0.44, M.cream, M.pink), 27.3, z1 + 0.3, 2, 2.64), ...place(egg(0, 0, 0, 0.36, 0xd8d0ff, M.zero), 29.3, z1 + 0.3, 2, 2.66));
     // Three nests under heat lamps along the wall, eggs of three sorts; one has hatched and gone.
     ([[33.4, 5, 0xdff0c8, 0x6fbf5a], [33.4, 7, 0xffe0b0, M.mesa], [33.4, 9, 0xd8d0ff, M.zero]] as const).forEach(([x, z, c, s], i) => {
       b.push(cyl(x, 0, z, 1.9, 0.34, M.straw), cyl(x, 0.3, z, 1.4, 0.06, M.strawDark, G));
@@ -480,7 +481,7 @@ export function floor04(kit: FloorKit): FloorContent {
     b.push(P(x, 0.3, z, 2.6, 0.7, 1.2, 0x4f8a8c), P(x, 1.0, z, 2.7, 0.06, 1.3, M.cream, G), soft(x, 2.3, z, 3.2, 0.3, 1.9, M.pink, G));
     for (let i = -3; i <= 3; i += 2) b.push(soft(x + i * 0.4, 2.31, z, 0.4, 0.3, 1.92, M.cream, G));
     for (const sx of [-1, 1]) { b.push(P(x + sx * 1.24, 1.0, z - 0.54, 0.06, 1.3, 0.06, M.brass, G), P(x + sx * 1.24, 1.0, z + 0.54, 0.06, 1.3, 0.06, M.brass, G), cyl(x + sx * 0.9, 0, z - 0.66, 0.6, 0.6, BK.rubber, G)); }
-    b.push(P(x, 1.5, z + 0.3, 2.3, 0.04, 0.4, M.woodDark, G), ...sign(['GIFTS', 'MOSTLY HARMLESS'], 0.08, x, 0.44, z - 0.6, 2, M.cream, 0x3a6a6c));
+    b.push(P(x, 1.5, z + 0.3, 2.3, 0.04, 0.4, M.woodDark, G), ...sign(signLines('sign.f04.gifts'), 0.08, x, 0.44, z - 0.6, 2, M.cream, 0x3a6a6c));
     [M.pink, M.teal, M.amber, M.zero, M.lime].forEach((c, i) => add(plush(x - 0.9 + i * 0.45, i % 2 ? 1.54 : 1.06, z + (i % 2 ? 0.3 : -0.2), 0.3, c)));
     // Balloons with faces, tied to the cart.
     ([[x - 1.4, 3.9, M.pink], [x - 1.7, 4.5, M.teal], [x - 1.2, 4.9, M.amber], [x + 1.5, 4.2, M.zero]] as const).forEach(([bx, by, c]) => b.push(P(bx, 1.2, z - 0.4, 0.02, by - 1.2, 0.02, BK.ink, G), ball(bx, by, z - 0.4, 0.7, 0.8, 0.7, c, { ghost: true, detail: true }), ball(bx - 0.12, by + 0.44, z - 0.72, 0.1, 0.12, 0.06, BK.ink), ball(bx + 0.12, by + 0.44, z - 0.72, 0.1, 0.12, 0.06, BK.ink)));
@@ -491,7 +492,7 @@ export function floor04(kit: FloorKit): FloorContent {
   // "You must be this tall": the mark is at knee height and the top of the board has been bitten off.
   b.push(P(22.6, 0, 33.2, 0.7, 2.0, 0.1, M.cream), P(22.6, 0, 33.2, 0.8, 0.1, 0.3, BK.steelDark, G), P(22.6, 0.5, 33.13, 0.7, 0.07, 0.02, M.red, LIT), P(22.38, 2.0, 33.2, 0.26, 0.3, 0.1, M.cream, G), P(22.9, 2.0, 33.2, 0.1, 0.16, 0.1, M.cream, G));
   for (let k = 1; k < 10; k++) b.push(P(22.38, k * 0.2, 33.13, k % 5 ? 0.14 : 0.26, 0.02, 0.02, BK.ink, G));
-  add(sign(['YOU MUST BE', 'THIS TALL TO', 'BE A SNACK'], 0.05, 22.66, 0.62, 33.15, 2, BK.ink, M.cream), sign(['KEEPERS ONLY', 'AND WHOEVER ELSE', 'CLIMBS UP HERE'], 0.09, -27.5, 1.3, 28.0, 2, M.amber), [P(-27.5, 0, 28.06, 0.08, 1.3, 0.08, BK.steelDark)]);
+  add(sign(signLines('sign.f04.you_must_be'), 0.05, 22.66, 0.62, 33.15, 2, BK.ink, M.cream), sign(signLines('sign.f04.keepers_only'), 0.09, -27.5, 1.3, 28.0, 2, M.amber), [P(-27.5, 0, 28.06, 0.08, 1.3, 0.08, BK.steelDark)]);
   for (let k = 0; k < 4; k++) b.push(cone(22.56 + k * 0.1, 1.96, 33.14, 0.08, 0.1, M.bone));
   // Pictures on the walls, tubs with something spiky in, bins.
   ([[-34.94, 27.5, 1, M.frostSky, 0xcfeaff, 2], [-34.94, 30, 1, M.duskA, M.yellow, 3], [-34.94, 32.5, 1, M.swampSky, M.spore, 1], [34.94, 28, 3, M.lavaSky, M.lava, 2], [34.94, 30.5, 3, M.zeroDeep, M.pink, 4], [12.6, 0.06, 0, M.duskB, M.teal, 2], [16, 0.06, 0, M.frostSky, M.pink, 5], [-12.6, 0.06, 0, M.swampSky, M.amber, 1], [-16, 0.06, 0, M.lavaSky, 0xcfeaff, 3]] as const).forEach(([x, z, q, f, c, e]) => add(poster(x, 1.6, z, q, f, c, e)));
@@ -503,7 +504,7 @@ export function floor04(kit: FloorKit): FloorContent {
 
   return {
     blocks: b, spawns, pickups,
-    blurb: 'Seven pens. Six are occupied',
+    blurb: 'bunker.menagerie.blurb',
     light: { sky: 0x0e0a08, ambient: 0xefd9b6, ambientK: 0.8, bounce: 0x4a3626, key: 0xffe2b8, keyK: 0.48 },
   };
 }

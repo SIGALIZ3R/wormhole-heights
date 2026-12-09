@@ -2,6 +2,7 @@ import type { Rng } from '../../core/rng';
 import type { Block } from '../blocks';
 import { drum, type Q } from '../kit';
 import { BK, G, LIT, P, barrel, console as desk, crate, crates, lockers, partition, place, rack, railing, stairs, type FloorContent, type FloorKit, type FloorPickup, type FloorSpawn } from './kit';
+import { signLines, signText } from '../../i18n';
 
 /**
  * B9, THE VAULT. Dark green stone and gold light: what the heroes kept, and what they should not have built.
@@ -135,28 +136,28 @@ function showcase(x: number, z: number, q: Q, thing: Block[], lines: readonly st
 
 /** The failed inventions: each is built round the origin on y = 0 and fits a case (0.9 across, 1 m high). */
 const INVENTIONS: readonly [lines: readonly string[], make: () => Block[]][] = [
-  [['SELF-STIRRING', 'SPOON. STIRS', 'ITSELF ONLY'], () => [P(0, 0, 0, 0.36, 0.3, 0.36, 0xe8e2d6, { shape: 'cyl' }), P(0.2, 0.08, 0, 0.1, 0.16, 0.05, 0xe8e2d6), P(0.05, 0.2, 0.05, 0.05, 0.62, 0.05, V.steel), P(0.05, 0.8, 0.05, 0.2, 0.16, 0.2, V.steelDark, { shape: 'cyl' }), P(0.05, 0.96, 0.05, 0.08, 0.08, 0.08, V.laser, { shape: 'sphere', glow: true })]],
-  [['TOASTER', 'NINE SLICE', 'VERTICAL LAUNCH'], () => { const o = [P(0, 0, 0, 0.8, 0.34, 0.34, V.steel, { shape: 'round' }), P(0.42, 0.1, 0, 0.06, 0.2, 0.08, V.ink), P(0, 0.34, 0, 0.72, 0.02, 0.2, V.ink)]; for (let i = 0; i < 9; i++) o.push(P(-0.32 + i * 0.08, 0.3 + (i % 3) * 0.16 + (i === 4 ? 0.3 : 0), 0, 0.03, 0.2, 0.18, i === 4 ? 0x3a2a1a : 0xd9a55a)); return o; }],
-  [['UMBRELLA', 'FOR FISH'], () => [P(0, 0, 0, 0.5, 0.36, 0.5, 0x6ac8e8, { shape: 'sphere', glow: true }), P(0, 0.08, 0, 0.16, 0.1, 0.08, 0xff9a3a, { shape: 'round' }), P(0, 0.3, 0, 0.03, 0.5, 0.03, V.ink), P(0, 0.76, 0, 0.8, 0.2, 0.8, V.rope, { shape: 'cone' })]],
-  [['PERPETUAL', 'MOTION ENGINE', 'STOPPED 3 PM'], () => [P(0, 0, 0, 0.7, 0.1, 0.4, V.wood), P(-0.24, 0.1, 0, 0.06, 0.5, 0.06, V.brass), P(0.24, 0.1, 0, 0.06, 0.5, 0.06, V.brass), ...disc(0, 0.56, 0, 0.36, 0.06, V.goldDark, 7), ...dots(0, 0.56, 0.05, 0.28, 6, 0.1, V.steel), P(0, 0.52, 0.04, 0.1, 0.1, 0.1, V.ink, { shape: 'sphere' })]],
-  [['INVISIBLE HAT', 'DO NOT TOUCH', 'IF YOU FIND IT'], () => [P(0, 0, 0, 0.3, 0.02, 0.3, V.rope, { shape: 'cyl' }), P(0, 0.02, 0, 0.05, 0.4, 0.05, V.wood, { shape: 'cyl' }), P(0, 0.42, 0, 0.2, 0.2, 0.2, V.wood, { shape: 'sphere' })]],
-  [['CLOCK. ALWAYS', 'RIGHT ABOUT', 'YESTERDAY'], () => [P(0, 0, 0, 0.3, 0.16, 0.2, V.wood), ...disc(0, 0.5, 0, 0.36, 0.1, V.stone, 7), P(0, 0.48, 0.06, 0.04, 0.26, 0.02, V.ink), P(-0.1, 0.48, 0.06, 0.2, 0.04, 0.02, V.ink), ...dots(0, 0.5, 0.05, 0.3, 12, 0.04, V.ink)]],
-  [['SHRINK RAY', 'MARK ZERO', 'IT GREW THINGS'], () => [P(0, 0, 0, 0.1, 0.3, 0.1, V.steelDark), P(0, 0.3, 0, 0.7, 0.2, 0.2, V.sapphire, { shape: 'round' }), P(0.4, 0.3, 0, 0.14, 0.3, 0.3, V.steel, { shape: 'round' }), P(0.5, 0.36, 0, 0.1, 0.16, 0.16, V.green, { shape: 'sphere', glow: true }), P(-0.2, 0.5, 0, 0.3, 0.3, 0.3, 0xe84a3a, { shape: 'sphere' }), P(-0.2, 0.8, 0, 0.03, 0.08, 0.03, V.emerald)]],
-  [['ROCKET SKATE', 'LEFT FOOT ONLY'], () => [P(0, 0.12, 0, 0.6, 0.06, 0.24, V.steelDark), P(0.02, 0.18, 0, 0.5, 0.2, 0.22, V.rope, { shape: 'round' }), P(-0.14, 0.3, 0, 0.2, 0.26, 0.2, V.rope, { shape: 'round' }), ...[-0.2, 0.2].map((dx) => P(dx, 0, 0.1, 0.12, 0.12, 0.05, V.ink, { shape: 'sphere' })), ...[-0.2, 0.2].map((dx) => P(dx, 0, -0.1, 0.12, 0.12, 0.05, V.ink, { shape: 'sphere' })), P(-0.4, 0.2, 0, 0.24, 0.14, 0.14, V.steel, { shape: 'round' }), P(-0.6, 0.2, 0, 0.2, 0.12, 0.12, 0xffa030, { shape: 'sphere', glow: true })]],
-  [['DOORBELL', 'DETECTOR', 'RINGS WHEN RUNG'], () => [P(0, 0, 0, 0.4, 0.6, 0.12, V.wood), P(0, 0.34, 0.07, 0.14, 0.14, 0.04, V.brass, { shape: 'sphere' }), P(0, 0.6, 0, 0.03, 0.3, 0.03, V.steel), P(0, 0.86, 0, 0.3, 0.16, 0.3, V.gold, { shape: 'dome' }), P(0, 0.1, 0.07, 0.06, 0.06, 0.02, V.laser, { glow: true })]],
-  [['SOLAR TORCH', 'WORKS IN SUN'], () => [P(0, 0, 0, 0.16, 0.5, 0.16, V.gold, { shape: 'cyl' }), P(0, 0.5, 0, 0.26, 0.14, 0.26, V.steel, { shape: 'cyl' }), P(0, 0.64, 0, 0.2, 0.03, 0.2, BK.dim, { shape: 'cyl' }), P(0, 0.2, 0.09, 0.1, 0.2, 0.02, V.sapphire)]],
-  [['ANTI-GRAVITY', 'BRICK. PLEASE', 'LOOK UP'], () => [P(0, 0.76, 0, 0.44, 0.2, 0.22, 0xb8533a), P(0, 0.82, 0.115, 0.4, 0.02, 0.01, V.stone), P(0, 0, 0, 0.4, 0.02, 0.4, V.ink, { shape: 'cyl' })]],
-  [['BREAD HELMET', 'SAFE. STALE'], () => [P(0, 0, 0, 0.26, 0.3, 0.26, V.wood, { shape: 'cyl' }), P(0, 0.3, 0, 0.6, 0.4, 0.5, 0xc98a45, { shape: 'dome' }), P(0, 0.3, 0, 0.64, 0.06, 0.54, 0xa86c30, { shape: 'round' }), P(0.1, 0.62, 0, 0.2, 0.05, 0.04, 0xe8c58a), P(-0.1, 0.6, 0.1, 0.16, 0.05, 0.04, 0xe8c58a)]],
+  [signLines('sign.f09.self_stirring'), () => [P(0, 0, 0, 0.36, 0.3, 0.36, 0xe8e2d6, { shape: 'cyl' }), P(0.2, 0.08, 0, 0.1, 0.16, 0.05, 0xe8e2d6), P(0.05, 0.2, 0.05, 0.05, 0.62, 0.05, V.steel), P(0.05, 0.8, 0.05, 0.2, 0.16, 0.2, V.steelDark, { shape: 'cyl' }), P(0.05, 0.96, 0.05, 0.08, 0.08, 0.08, V.laser, { shape: 'sphere', glow: true })]],
+  [signLines('sign.f09.toaster'), () => { const o = [P(0, 0, 0, 0.8, 0.34, 0.34, V.steel, { shape: 'round' }), P(0.42, 0.1, 0, 0.06, 0.2, 0.08, V.ink), P(0, 0.34, 0, 0.72, 0.02, 0.2, V.ink)]; for (let i = 0; i < 9; i++) o.push(P(-0.32 + i * 0.08, 0.3 + (i % 3) * 0.16 + (i === 4 ? 0.3 : 0), 0, 0.03, 0.2, 0.18, i === 4 ? 0x3a2a1a : 0xd9a55a)); return o; }],
+  [signLines('sign.f09.umbrella'), () => [P(0, 0, 0, 0.5, 0.36, 0.5, 0x6ac8e8, { shape: 'sphere', glow: true }), P(0, 0.08, 0, 0.16, 0.1, 0.08, 0xff9a3a, { shape: 'round' }), P(0, 0.3, 0, 0.03, 0.5, 0.03, V.ink), P(0, 0.76, 0, 0.8, 0.2, 0.8, V.rope, { shape: 'cone' })]],
+  [signLines('sign.f09.perpetual'), () => [P(0, 0, 0, 0.7, 0.1, 0.4, V.wood), P(-0.24, 0.1, 0, 0.06, 0.5, 0.06, V.brass), P(0.24, 0.1, 0, 0.06, 0.5, 0.06, V.brass), ...disc(0, 0.56, 0, 0.36, 0.06, V.goldDark, 7), ...dots(0, 0.56, 0.05, 0.28, 6, 0.1, V.steel), P(0, 0.52, 0.04, 0.1, 0.1, 0.1, V.ink, { shape: 'sphere' })]],
+  [signLines('sign.f09.invisible_hat'), () => [P(0, 0, 0, 0.3, 0.02, 0.3, V.rope, { shape: 'cyl' }), P(0, 0.02, 0, 0.05, 0.4, 0.05, V.wood, { shape: 'cyl' }), P(0, 0.42, 0, 0.2, 0.2, 0.2, V.wood, { shape: 'sphere' })]],
+  [signLines('sign.f09.clock_always'), () => [P(0, 0, 0, 0.3, 0.16, 0.2, V.wood), ...disc(0, 0.5, 0, 0.36, 0.1, V.stone, 7), P(0, 0.48, 0.06, 0.04, 0.26, 0.02, V.ink), P(-0.1, 0.48, 0.06, 0.2, 0.04, 0.02, V.ink), ...dots(0, 0.5, 0.05, 0.3, 12, 0.04, V.ink)]],
+  [signLines('sign.f09.shrink_ray'), () => [P(0, 0, 0, 0.1, 0.3, 0.1, V.steelDark), P(0, 0.3, 0, 0.7, 0.2, 0.2, V.sapphire, { shape: 'round' }), P(0.4, 0.3, 0, 0.14, 0.3, 0.3, V.steel, { shape: 'round' }), P(0.5, 0.36, 0, 0.1, 0.16, 0.16, V.green, { shape: 'sphere', glow: true }), P(-0.2, 0.5, 0, 0.3, 0.3, 0.3, 0xe84a3a, { shape: 'sphere' }), P(-0.2, 0.8, 0, 0.03, 0.08, 0.03, V.emerald)]],
+  [signLines('sign.f09.rocket_skate'), () => [P(0, 0.12, 0, 0.6, 0.06, 0.24, V.steelDark), P(0.02, 0.18, 0, 0.5, 0.2, 0.22, V.rope, { shape: 'round' }), P(-0.14, 0.3, 0, 0.2, 0.26, 0.2, V.rope, { shape: 'round' }), ...[-0.2, 0.2].map((dx) => P(dx, 0, 0.1, 0.12, 0.12, 0.05, V.ink, { shape: 'sphere' })), ...[-0.2, 0.2].map((dx) => P(dx, 0, -0.1, 0.12, 0.12, 0.05, V.ink, { shape: 'sphere' })), P(-0.4, 0.2, 0, 0.24, 0.14, 0.14, V.steel, { shape: 'round' }), P(-0.6, 0.2, 0, 0.2, 0.12, 0.12, 0xffa030, { shape: 'sphere', glow: true })]],
+  [signLines('sign.f09.doorbell'), () => [P(0, 0, 0, 0.4, 0.6, 0.12, V.wood), P(0, 0.34, 0.07, 0.14, 0.14, 0.04, V.brass, { shape: 'sphere' }), P(0, 0.6, 0, 0.03, 0.3, 0.03, V.steel), P(0, 0.86, 0, 0.3, 0.16, 0.3, V.gold, { shape: 'dome' }), P(0, 0.1, 0.07, 0.06, 0.06, 0.02, V.laser, { glow: true })]],
+  [signLines('sign.f09.solar_torch'), () => [P(0, 0, 0, 0.16, 0.5, 0.16, V.gold, { shape: 'cyl' }), P(0, 0.5, 0, 0.26, 0.14, 0.26, V.steel, { shape: 'cyl' }), P(0, 0.64, 0, 0.2, 0.03, 0.2, BK.dim, { shape: 'cyl' }), P(0, 0.2, 0.09, 0.1, 0.2, 0.02, V.sapphire)]],
+  [signLines('sign.f09.anti_gravity'), () => [P(0, 0.76, 0, 0.44, 0.2, 0.22, 0xb8533a), P(0, 0.82, 0.115, 0.4, 0.02, 0.01, V.stone), P(0, 0, 0, 0.4, 0.02, 0.4, V.ink, { shape: 'cyl' })]],
+  [signLines('sign.f09.bread_helmet'), () => [P(0, 0, 0, 0.26, 0.3, 0.26, V.wood, { shape: 'cyl' }), P(0, 0.3, 0, 0.6, 0.4, 0.5, 0xc98a45, { shape: 'dome' }), P(0, 0.3, 0, 0.64, 0.06, 0.54, 0xa86c30, { shape: 'round' }), P(0.1, 0.62, 0, 0.2, 0.05, 0.04, 0xe8c58a), P(-0.1, 0.6, 0.1, 0.16, 0.05, 0.04, 0xe8c58a)]],
 ];
 
 /** The six trophies along the carpet, each on y = 0 of its plinth. */
 const TROPHIES: readonly [lines: readonly string[], make: () => Block[]][] = [
-  [['EGG. UNKNOWN', 'STILL WARM'], () => [P(0, 0, 0, 0.7, 0.14, 0.7, V.goldDark, { shape: 'cyl' }), P(0, 0.1, 0, 1.1, 1.6, 1.1, 0xd8e6c8, { shape: 'sphere' }), ...dots(0, 0.9, 0.5, 0.3, 5, 0.16, 0x7aa86a), ...place(dots(0, 0.9, 0.5, 0.32, 4, 0.14, 0x7aa86a), 0, 0, 2), P(0.3, 1.3, 0.3, 0.04, 0.3, 0.04, V.ink, G)]],
-  [['SINGING CRYSTAL', 'OFF KEY'], () => [P(0, 0, 0, 0.9, 0.2, 0.9, 0x4a4458, { shape: 'dome' }), P(0, 0.1, 0, 0.5, 1.7, 0.5, V.amethyst, { shape: 'cone', glow: true }), P(0.3, 0.1, 0.1, 0.34, 1.0, 0.34, 0xd09aff, { shape: 'cone', glow: true }), P(-0.26, 0.1, -0.1, 0.3, 1.2, 0.3, 0x9a5aff, { shape: 'cone', glow: true }), P(0.05, 0.1, -0.3, 0.26, 0.7, 0.26, 0xd09aff, { shape: 'cone', glow: true })]],
-  [['TOOTH OF A', 'POLITE GIANT'], () => [P(0, 0, 0, 0.8, 0.3, 0.8, 0xc85a6a, { shape: 'dome' }), P(0, 0.2, 0, 0.7, 1.7, 0.6, V.bone, { shape: 'cone' }), P(0, 0.2, 0, 0.72, 0.3, 0.62, 0xd8cfae, { shape: 'cyl' })]],
-  [['THE MONOLITH', 'HUMS ON TUESDAYS'], () => [P(0, 0, 0, 0.8, 2.0, 0.26, 0x16161c), P(0, 1.2, 0.135, 0.3, 0.3, 0.01, V.green, LIT), P(0, 1.0, 0.135, 0.06, 0.16, 0.01, V.green, LIT), P(0, 0.5, 0.135, 0.4, 0.04, 0.01, V.green, LIT), P(0, 1.2, -0.135, 0.3, 0.3, 0.01, V.green, LIT)]],
-  [['LEFT BOOT OF', 'AN EMPEROR'], () => [P(0, 0, 0.1, 0.6, 0.4, 1.1, V.gold, { shape: 'round' }), P(0, 0.3, -0.2, 0.56, 1.1, 0.56, V.gold, { shape: 'round' }), P(0, 1.3, -0.2, 0.64, 0.16, 0.64, V.rope, { shape: 'round' }), P(0, 0, 0.1, 0.64, 0.08, 1.14, V.goldDark), ...[0.5, 0.7, 0.9].map((y) => P(0, y, 0.09, 0.2, 0.05, 0.02, V.ink))]],
-  [['A SMALL MOON', 'RETURNED LATE'], () => [P(0, 0, 0, 0.5, 0.5, 0.5, V.steelDark, { shape: 'cone' }), P(0, 0.4, 0, 1.3, 1.3, 1.3, 0x8a8478, { shape: 'sphere' }), P(0.3, 1.0, 0.44, 0.3, 0.3, 0.12, 0x6a655c, { shape: 'sphere' }), P(-0.3, 0.7, 0.5, 0.2, 0.2, 0.1, 0x6a655c, { shape: 'sphere' }), P(0.1, 1.5, 0.2, 0.26, 0.1, 0.26, 0x6a655c, { shape: 'sphere' }), P(0.5, 1.5, 0, 0.05, 0.3, 0.05, V.steel), P(0.5, 1.7, 0.08, 0.02, 0.14, 0.2, V.rope)]],
+  [signLines('sign.f09.egg_unknown'), () => [P(0, 0, 0, 0.7, 0.14, 0.7, V.goldDark, { shape: 'cyl' }), P(0, 0.1, 0, 1.1, 1.6, 1.1, 0xd8e6c8, { shape: 'sphere' }), ...dots(0, 0.9, 0.5, 0.3, 5, 0.16, 0x7aa86a), ...place(dots(0, 0.9, 0.5, 0.32, 4, 0.14, 0x7aa86a), 0, 0, 2), P(0.3, 1.3, 0.3, 0.04, 0.3, 0.04, V.ink, G)]],
+  [signLines('sign.f09.singing_crystal'), () => [P(0, 0, 0, 0.9, 0.2, 0.9, 0x4a4458, { shape: 'dome' }), P(0, 0.1, 0, 0.5, 1.7, 0.5, V.amethyst, { shape: 'cone', glow: true }), P(0.3, 0.1, 0.1, 0.34, 1.0, 0.34, 0xd09aff, { shape: 'cone', glow: true }), P(-0.26, 0.1, -0.1, 0.3, 1.2, 0.3, 0x9a5aff, { shape: 'cone', glow: true }), P(0.05, 0.1, -0.3, 0.26, 0.7, 0.26, 0xd09aff, { shape: 'cone', glow: true })]],
+  [signLines('sign.f09.tooth_of_a'), () => [P(0, 0, 0, 0.8, 0.3, 0.8, 0xc85a6a, { shape: 'dome' }), P(0, 0.2, 0, 0.7, 1.7, 0.6, V.bone, { shape: 'cone' }), P(0, 0.2, 0, 0.72, 0.3, 0.62, 0xd8cfae, { shape: 'cyl' })]],
+  [signLines('sign.f09.the_monolith'), () => [P(0, 0, 0, 0.8, 2.0, 0.26, 0x16161c), P(0, 1.2, 0.135, 0.3, 0.3, 0.01, V.green, LIT), P(0, 1.0, 0.135, 0.06, 0.16, 0.01, V.green, LIT), P(0, 0.5, 0.135, 0.4, 0.04, 0.01, V.green, LIT), P(0, 1.2, -0.135, 0.3, 0.3, 0.01, V.green, LIT)]],
+  [signLines('sign.f09.left_boot_of'), () => [P(0, 0, 0.1, 0.6, 0.4, 1.1, V.gold, { shape: 'round' }), P(0, 0.3, -0.2, 0.56, 1.1, 0.56, V.gold, { shape: 'round' }), P(0, 1.3, -0.2, 0.64, 0.16, 0.64, V.rope, { shape: 'round' }), P(0, 0, 0.1, 0.64, 0.08, 1.14, V.goldDark), ...[0.5, 0.7, 0.9].map((y) => P(0, y, 0.09, 0.2, 0.05, 0.02, V.ink))]],
+  [signLines('sign.f09.a_small_moon'), () => [P(0, 0, 0, 0.5, 0.5, 0.5, V.steelDark, { shape: 'cone' }), P(0, 0.4, 0, 1.3, 1.3, 1.3, 0x8a8478, { shape: 'sphere' }), P(0.3, 1.0, 0.44, 0.3, 0.3, 0.12, 0x6a655c, { shape: 'sphere' }), P(-0.3, 0.7, 0.5, 0.2, 0.2, 0.1, 0x6a655c, { shape: 'sphere' }), P(0.1, 1.5, 0.2, 0.26, 0.1, 0.26, 0x6a655c, { shape: 'sphere' }), P(0.5, 1.5, 0, 0.05, 0.3, 0.05, V.steel), P(0.5, 1.7, 0.08, 0.02, 0.14, 0.2, V.rope)]],
 ];
 
 /** A heap of gold: a dome of it over solid tiers a hero can hop up (each as wide as the dome is at its middle, so nobody wades into the heap), loose coins and glints. */
@@ -228,8 +229,8 @@ export function floor09(kit: FloorKit): FloorContent {
     b.push(P(s * 4.9, 0, 9.6, 3.2, 1.0, 0.9, V.wood), P(s * 4.9, 1.0, 9.6, 3.4, 0.06, 1.0, V.stone, G), P(s * 4.9, 0.1, 9.14, 3, 0.7, 0.02, V.woodDark, G));
   }
   b.push(P(0, 3.4, 9.6, 6.4, 0.9, 0.6, V.steelDark, far), P(0, 3.38, 9.6, 5.2, 0.04, 0.3, V.gold, LIT));
-  add(place(letters('DECLARE ALL LOOT', 0.4, V.gold, { ...LIT, ...far }), 0, 9.28, 2, 3.65));
-  add(place(letters('THANK YOU FOR NOT STEALING', 0.22, V.gold, LIT), 0, 9.92, 0, 3.74));
+  add(place(letters(signText('sign.f09.declare_all_loot'), 0.4, V.gold, { ...LIT, ...far }), 0, 9.28, 2, 3.65));
+  add(place(letters(signText('sign.f09.thank_you_for_not_steali'), 0.22, V.gold, LIT), 0, 9.92, 0, 3.74));
   b.push(P(4.4, 1.06, 9.6, 0.9, 0.08, 0.6, V.steel, G), P(4.2, 1.14, 9.6, 0.24, 0.1, 0.12, V.gold, { shape: 'round', ghost: true }), P(4.6, 1.14, 9.5, 0.12, 0.2, 0.12, V.ruby, { shape: 'cone', ghost: true, glow: true }), P(5.6, 1.06, 9.6, 0.3, 0.36, 0.3, V.steelDark, G), P(5.6, 1.42, 9.6, 0.24, 0.04, 0.24, V.laser, LIT));
   b.push(P(-4.9, 1.06, 9.7, 0.5, 0.3, 0.4, V.steelDark, G), P(-4.9, 1.1, 9.49, 0.4, 0.22, 0.02, V.green, LIT), P(-3.8, 1.06, 9.6, 0.3, 0.02, 0.4, V.stone, G));
   spawns.push({ kind: 'human', variant: 2, color: 0x2f4a6a, x: 4.9, z: 10.7, pose: 'idle', yaw: Math.PI }, { kind: 'robot', variant: 1, color: V.brass, x: -4.9, z: 10.8, pose: 'idle', yaw: Math.PI });
@@ -248,9 +249,9 @@ export function floor09(kit: FloorKit): FloorContent {
   // The banner, hung where you see it from the lift.
   b.push(P(-20.5, 4.6, 10.2, 13, 1.5, 0.1, V.carpetDark, { ...G, ...far }), P(-20.5, 4.6, 10.2, 13.2, 0.1, 0.14, V.gold, { ...G, ...far }), P(-20.5, 6.0, 10.2, 13.2, 0.1, 0.14, V.gold, { ...G, ...far }));
   for (const x of [-26.5, -14.5]) b.push(P(x, 6.1, 10.2, 0.05, H - 6.1, 0.05, BK.ink, G));
-  add(place(letters('MUSEUM OF', 0.42, V.goldLight, { ...LIT, ...far }), -20.5, 10.14, 2, 5.4));
-  add(place(letters('FAILED INVENTIONS', 0.5, V.goldLight, { ...LIT, ...far }), -20.5, 10.14, 2, 4.76));
-  add(place(letters('MIND YOUR FINGERS', 0.3, V.goldLight, LIT), -20.5, 10.26, 0, 5.2));
+  add(place(letters(signText('sign.f09.museum_of'), 0.42, V.goldLight, { ...LIT, ...far }), -20.5, 10.14, 2, 5.4));
+  add(place(letters(signText('sign.f09.failed_inventions'), 0.5, V.goldLight, { ...LIT, ...far }), -20.5, 10.14, 2, 4.76));
+  add(place(letters(signText('sign.f09.mind_your_fingers'), 0.3, V.goldLight, LIT), -20.5, 10.26, 0, 5.2));
   // Twelve cases in three rows, plaques towards the lift.
   const spots: [number, number][] = [];
   for (const z of [13.4, 18.2, 23, 27.8]) for (const x of [-24.6, -17, -12.2]) spots.push([x, z]);
@@ -258,14 +259,14 @@ export function floor09(kit: FloorKit): FloorContent {
   // Too big for a case: the rocket armchair on its scorched dais, and the Big Magnet with what it caught.
   b.push(P(-25, 0, 31.2, 4, 0.2, 3, V.stoneDark), P(-25, 0.2, 31.2, 2.6, 0.012, 2, 0x1a1a1a, G), P(-25, 0.2, 31.4, 1.3, 0.5, 1.2, V.rope, { shape: 'round' }), P(-25, 0.7, 31.9, 1.3, 1.0, 0.3, V.rope, { shape: 'round' }));
   for (const s of [-1, 1]) b.push(P(-25 + s * 0.75, 0.5, 31.4, 0.24, 0.5, 1.2, V.carpetDark, { shape: 'round' }), P(-25 + s * 0.95, 0.3, 31.9, 0.3, 1.5, 0.3, V.steel, { shape: 'cyl' }), P(-25 + s * 0.95, 1.8, 31.9, 0.3, 0.4, 0.3, V.laser, { shape: 'cone', ghost: true }), P(-25 + s * 0.95, 0.2, 31.9, 0.4, 0.14, 0.4, V.ink, { shape: 'cone', ghost: true }));
-  add(place(plaque(['ROCKET ARMCHAIR', 'ONE FLIGHT. ONE', 'CEILING. SEE ABOVE'], 0.07), -22.4, 30.2, 2));
+  add(place(plaque(signLines('sign.f09.rocket_armchair'), 0.07), -22.4, 30.2, 2));
   b.push(P(-25, H - 0.06, 31.6, 2.4, 0.05, 2.4, 0x1a1a1a, { shape: 'cyl', ghost: true }), P(-25, H - 0.5, 31.6, 0.9, 0.5, 0.9, 0x2a2a2a, { shape: 'dome', ghost: true }));
   // The Big Magnet: a horseshoe on end, hung with everything iron that came too close.
   b.push(P(-14.5, 0, 31.4, 4.4, 0.2, 3, V.stoneDark));
   for (const s of [-1, 1]) b.push(P(-14.5 + s * 1.0, 0.2, 31.6, 0.8, 2.3, 0.8, V.laser), P(-14.5 + s * 1.0, 0.2, 31.6, 0.82, 0.6, 0.82, V.steel));
   b.push(P(-14.5, 2.5, 31.6, 2.8, 0.8, 0.8, V.laser, { shape: 'round' }));
   b.push(P(-15.9, 1.1, 31.6, 0.4, 0.06, 0.3, V.steel, { shape: 'round', ghost: true }), P(-13.1, 1.6, 31.2, 0.3, 0.3, 0.06, V.steelDark, G), P(-13.0, 0.9, 31.9, 0.16, 0.5, 0.16, V.steel, { shape: 'cyl', ghost: true }), P(-15.9, 1.9, 31.3, 0.2, 0.36, 0.2, BK.steel, { shape: 'cyl', ghost: true }), P(-14.5, 0.86, 31.18, 0.5, 0.5, 0.04, V.steelDark, { shape: 'sphere', ghost: true }), P(-14.5, 1.5, 31.16, 0.06, 0.5, 0.06, V.steel, G), P(-16.0, 0.5, 32.0, 0.5, 0.3, 0.3, 0x4a6a9a, { shape: 'round', ghost: true }));
-  add(place(plaque(['THE BIG MAGNET', 'REMOVE BELT', 'BEFORE VIEWING'], 0.07), -11.7, 30.2, 2));
+  add(place(plaque(signLines('sign.f09.the_big_magnet'), 0.07), -11.7, 30.2, 2));
   // The flapping machine, hung from the roof over the middle of the wing.
   {
     const x = -17, z = 20.6, y = 6.2;
@@ -276,7 +277,7 @@ export function floor09(kit: FloorKit): FloorContent {
       b.push(P(x + s * 2.4, y + 0.9, z + 0.2, 0.03, H - y - 0.9, 0.03, BK.ink, G));
     }
     b.push(P(x, y + 0.6, z - 2.2, 2.2, 0.06, 0.9, 0xe8dcb8, G), P(x, y + 0.6, z - 2.2, 0.06, 0.9, 0.9, V.rope, G), P(x, y - 0.4, z + 0.4, 0.5, 0.5, 0.08, V.ink, { shape: 'sphere', ghost: true }), P(x, y - 0.5, z - 0.6, 0.06, 0.5, 0.06, V.steel, G));
-    add(signboard(['FLAPPING MACHINE', 'IT FLAPPED'], 0.12, -21, 1.6, 24.44, 2, V.ink, V.brass, false));
+    add(signboard(signLines('sign.f09.flapping_machine'), 0.12, -21, 1.6, 24.44, 2, V.ink, V.brass, false));
   }
   // The gallery up the stair: deck at 3.2 along the west wall, a landing for the stair.
   const GY = 3.2;
@@ -290,14 +291,14 @@ export function floor09(kit: FloorKit): FloorContent {
   // On the gallery: bigger trophies. A sky-whale's ribs on the wall, masks, a spear rack, a jar with something in it.
   for (let k = 0; k < 7; k++) { const z = 14 + k * 1.3, r = 1.9 - Math.abs(k - 3) * 0.22; b.push(P(-34.6, GY + 2.2, z, 0.5, r, 0.16, V.bone, { shape: 'round', ghost: true }), P(-34.2, GY + 2.2 + r, z, 1.2, 0.16, 0.16, V.bone, { shape: 'round', ghost: true }), P(-34.2, GY + 2.1, z, 1.2, 0.16, 0.16, V.bone, { shape: 'round', ghost: true })); }
   b.push(P(-34.5, GY + 3.2, 18, 0.3, 0.3, 9.6, V.bone, { shape: 'round', ghost: true, detail: true }), P(-34.2, GY + 2.6, 24.2, 1.3, 1.5, 2.4, V.bone, { shape: 'round', ghost: true, detail: true }), P(-33.56, GY + 3.3, 24.8, 0.06, 0.4, 0.4, V.ink, { shape: 'sphere', ghost: true }), P(-34.1, GY + 2.5, 25.5, 1.1, 0.14, 0.9, 0xcfc8ae, G));
-  add(signboard(['RIBS OF A SKY-WHALE', 'IT SAT ON THE CAR'], 0.1, -34.9, GY + 0.9, 18, 1, V.ink, V.brass, false));
+  add(signboard(signLines('sign.f09.ribs_of_a_sky_whale'), 0.1, -34.9, GY + 0.9, 18, 1, V.ink, V.brass, false));
   const mask = (z: number, rows: string[], pal: Record<string, number>): void => { add(place(pixels(rows, 0.16, pal, G), -34.86, z, 1, GY + 1.5)); };
   mask(27.6, ['.#####.', '#######', '#o###o#', '#######', '##.#.##', '.#####.', '..#.#..'], { '#': 0x3a8a6a, o: V.gold });
   mask(29.6, ['#.....#', '##...##', '#######', '#x###x#', '###.###', '.#####.', '.#.#.#.'], { '#': 0xb8533a, x: V.goldLight });
   mask(31.4, ['..###..', '.#####.', '#o#.#o#', '#######', '.#...#.', '.#####.', '..###..'], { '#': 0x6a5ab8, o: V.green });
-  add(signboard(['MASKS', 'NOBODY CLAIMED'], 0.09, -34.9, GY + 0.75, 29.6, 1, V.ink, V.brass, false));
+  add(signboard(signLines('sign.f09.masks'), 0.09, -34.9, GY + 0.75, 29.6, 1, V.ink, V.brass, false));
   add(raise(plinth(-33, 12, 1.2, 0.8, [...drum(0, 0, 0, 0.8, 1.2, V.green, { glow: true }), P(0, 1.2, 0, 0.9, 0.12, 0.9, V.steelDark, { shape: 'cyl', ghost: true }), P(0, 0.3, 0, 0.36, 0.5, 0.36, 0x3a6a4a, { shape: 'sphere', ghost: true }), P(0.1, 0.66, 0.12, 0.1, 0.1, 0.1, 0xffffff, { shape: 'sphere', ghost: true })]), GY));
-  add(raise(place(plaque(['IT WINKS', 'WINK BACK'], 0.07), -31.9, 12, 1), GY));
+  add(raise(place(plaque(signLines('sign.f09.it_winks'), 0.07), -31.9, 12, 1), GY));
   b.push(P(-34.3, GY, 21.6, 0.5, 1.4, 1.8, V.wood));
   for (let k = 0; k < 4; k++) b.push(P(-34.2, GY + 0.1, 20.94 + k * 0.44, 0.06, 2.4 + (k % 2) * 0.3, 0.06, V.woodDark, G), P(-34.2, GY + 2.5 + (k % 2) * 0.3, 20.94 + k * 0.44, 0.1, 0.36, 0.1, [V.steel, V.green, V.amethyst, V.gold][k]!, { shape: 'cone', ghost: true, glow: k > 0 }));
   add(crate(-33.9, 31.9, 1.1, BK.crateDark, GY)); add(crate(-32.7, 32.1, 0.8, BK.crate, GY));
@@ -310,7 +311,7 @@ export function floor09(kit: FloorKit): FloorContent {
     b.push(P(-33.9 + rng.range(-0.05, 0.05), y, z - (n * 0.6) / 2 + 0.3 + i * 0.6, s, s * rng.range(0.6, 1.2), s, rng.pick([BK.crate, BK.crateDark, V.steel, V.sapphire, V.rope, V.gold]), { shape: rng.pick(['box', 'round', 'cyl'] as const), ghost: true }));
   }
   b.push(P(-31.2, 0, 23, 1, 1.0, 3, V.wood), P(-31.2, 1.0, 23, 1.14, 0.06, 3.14, V.stone, G), P(-31.2, 1.06, 22.2, 0.3, 0.2, 0.3, V.brass, { shape: 'dome', ghost: true }));
-  add(signboard(['RETURNS', 'NO REFUNDS'], 0.14, -30.66, 0.2, 23, 1, V.gold, V.woodDark, false));
+  add(signboard(signLines('sign.f09.returns'), 0.14, -30.66, 0.2, 23, 1, V.gold, V.woodDark, false));
   spawns.push({ kind: 'alien', variant: 1, color: 0x8a6ad8, x: -32.6, z: 23, pose: 'idle', yaw: Math.PI / 2 });
   add(crates(rng, -31.6, 30.6, 4));
   pickups.push({ kind: 'item', id: 'shrink', x: -32.6, z: 11.4 });
@@ -333,7 +334,7 @@ export function floor09(kit: FloorKit): FloorContent {
     // Each screen shows a corner of the floor: a floor line, a doorway or a heap, a blip.
     b.push(P(x, y + 0.2, 21.01, 1.8, 0.03, 0.02, c, LIT), P(x - 0.5 + (k % 3) * 0.4, y + 0.23, 21.01, 0.3 + (k % 2) * 0.2, 0.3 + (k % 3) * 0.12, 0.02, c, LIT), P(x + 0.6 - (k % 4) * 0.1, y + 0.7, 21.01, 0.1, 0.1, 0.02, k === 5 ? V.laser : V.goldLight, LIT));
   }
-  add(place(letters('ALL QUIET. TOO QUIET', 0.22, V.green, LIT), 15.5, 21.06, 2, 3.56));
+  add(place(letters(signText('sign.f09.all_quiet_too_quiet'), 0.22, V.green, LIT), 15.5, 21.06, 2, 3.56));
   for (const x of [12.6, 15.5, 18.4]) {
     add(place(desk(0, 0, 2, 2.2, V.green), x, 18.6, 0, 0.2));
     b.push(P(x, 0.2, 17.3, 0.5, 0.5, 0.5, V.steelDark, { shape: 'cyl' }), P(x, 0.7, 17.3, 0.6, 0.1, 0.6, V.carpet, { shape: 'cyl', ghost: true }));
@@ -342,7 +343,7 @@ export function floor09(kit: FloorKit): FloorContent {
   b.push(P(15.5, 0, 13.2, 9, 3.6, 0.3, V.steelDark), P(15.5, 3.6, 13.2, 9.1, 0.1, 0.4, V.gold, G), P(15.5, 0.5, 13.04, 9, 0.08, 0.02, V.gold, LIT));
   add(raise(lockers(12.5, 13.6, 0, 5, V.steelDark), 0.2)); add(raise(lockers(18, 13.6, 0, 4, V.goldDark), 0.2));
   b.push(P(15.4, 0.2, 14.3, 0.9, 0.8, 0.9, V.steel, { shape: 'cyl' }), P(15.4, 1.0, 14.3, 0.3, 0.3, 0.3, 0xffffff, { shape: 'cyl', ghost: true }), P(15.4, 1.0, 14.3, 0.6, 0.04, 0.6, V.stone, { shape: 'cyl', ghost: true }));
-  add(signboard(['GUARD STATION', 'KNOCK FIRST'], 0.2, 15.5, 2.3, 13.04, 2, V.gold, V.ink, true, true));
+  add(signboard(signLines('sign.f09.guard_station'), 0.2, 15.5, 2.3, 13.04, 2, V.gold, V.ink, true, true));
   // Robot docks on the back of the screen wall: two at home, one out.
   for (let k = 0; k < 3; k++) {
     const x = 12.3 + k * 3.2;
@@ -350,7 +351,7 @@ export function floor09(kit: FloorKit): FloorContent {
     for (const s of [-1, 1]) b.push(P(x + s * 1.1, 0, 21.8, 0.16, 3.3, 0.5, V.steelDark));
     add(place(letters(`G${k + 1}`, 0.3, V.gold, LIT), x, 21.52, 0, 3.4));
   }
-  add(signboard(['OUT', 'GUARDING'], 0.12, 18.7, 1.4, 21.52, 0, V.laser, V.ink, true));
+  add(signboard(signLines('sign.f09.out'), 0.12, 18.7, 1.4, 21.52, 0, V.laser, V.ink, true));
   spawns.push({ kind: 'robot', variant: 0, color: V.steel, x: 12.3, z: 22.2, y: 0.18, pose: 'idle', yaw: 0 }, { kind: 'robot', variant: 2, color: V.brass, x: 15.5, z: 22.2, y: 0.18, pose: 'idle', yaw: 0 });
   spawns.push({ kind: 'robot', variant: 3, color: V.steelDark, x: 14, z: 28.6 });
 
@@ -367,7 +368,7 @@ export function floor09(kit: FloorKit): FloorContent {
   }
   for (const x of [LX0 + 0.4, 27, LX1 - 0.4]) b.push(P(x, 3.3, 20.5, 0.04, 0.04, 18.6, V.laser, { ...LIT, ...far }));
   for (let i = 0; i < 6; i++) b.push(P(25.75 + i * 0.5, 0.004, 10.5, 0.5, 0.012, 0.5, i % 2 ? BK.ink : V.laser, G));
-  add(signboard(['LASER LANE', 'MOSTLY DECORATIVE'], 0.16, 23.4, 1.5, 10.86, 2, V.laser, V.ink, true, true));
+  add(signboard(signLines('sign.f09.laser_lane'), 0.16, 23.4, 1.5, 10.86, 2, V.laser, V.ink, true, true));
   b.push(P(23.4, 0, 10.9, 0.12, 1.5, 0.12, V.steelDark));
   spawns.push({ kind: 'alien', variant: 0, color: 0x3a3a4a, x: 27, z: 20.5, pose: 'cower', yaw: Math.PI });
   // The cage at the end of the lane: bars all round, the only way in is the lane.
@@ -377,7 +378,7 @@ export function floor09(kit: FloorKit): FloorContent {
   b.push(P(24.75, 1.7, 30.1, 1.2, 0.1, 0.12, V.brass), P(29.4, 1.7, 30.1, 1.3, 0.1, 0.12, V.brass));
   add(plinth(27.1, 32.8, 1.0, 0.7, [P(0, 0, 0, 0.8, 0.06, 0.8, V.carpet, { shape: 'cyl', ghost: true })]));
   pickups.push({ kind: 'weapon', wid: 'rocket', x: 27.1, z: 31.4 });
-  add(place(letters('TOP SHELF', 0.2, V.gold, LIT), 27.1, 33.9, 2, 2.6));
+  add(place(letters(signText('sign.f09.top_shelf'), 0.2, V.gold, LIT), 27.1, 33.9, 2, 2.6));
   // Deposit boxes along the east wall, a rolling ladder, a few boxes left open.
   for (let z = 10.6; z < 33.4; z += 1.14) {
     if (Math.abs(z - 12.5) < 0.9 || Math.abs(z - 25) < 0.9) continue;
@@ -388,7 +389,7 @@ export function floor09(kit: FloorKit): FloorContent {
   b.push(P(33.3, 0, 21, 0.8, 0.3, 0.9, V.wood), P(33.5, 0.3, 21, 0.4, 0.3, 0.9, V.wood), P(33.7, 0.6, 21, 0.3, 0.3, 0.9, V.wood));
   for (const s of [-1, 1]) b.push(P(33.9, 0.9, 21 + s * 0.4, 0.08, 3.2, 0.08, V.woodDark, G));
   for (let y = 1.2; y < 4; y += 0.4) b.push(P(33.9, y, 21, 0.06, 0.05, 0.8, V.woodDark, G));
-  add(signboard(['BOX 12 IS EMPTY', 'STOP ASKING'], 0.1, 34.7, 1.6, 12.5, 3, V.ink, V.brass, false));
+  add(signboard(signLines('sign.f09.box_12_is_empty'), 0.1, 34.7, 1.6, 12.5, 3, V.ink, V.brass, false));
   pickups.push({ kind: 'item', id: 'drops', x: 31.6, z: 17 }, { kind: 'health', x: 32, z: 31.6 });
   spawns.push({ kind: 'wizard', variant: 2, color: 0x3a6a5a, x: 32.6, z: 27, pose: 'idle', yaw: Math.PI / 2 }, { kind: 'human', variant: 7, color: 0x8a5ad8, x: 22.6, z: 27.5 });
   // Loot waiting to be filed, between the docks and the strongroom wall.
@@ -430,7 +431,7 @@ export function floor09(kit: FloorKit): FloorContent {
   for (const x of [DX - DR - 0.3, DX + DR + 0.3]) b.push(P(x, 0.08, DZ, 0.4, 0.4, 0.8, BK.hazard, { shape: 'prismZ' }));
   add(place(letters('THE VAULT', 0.9, V.goldLight, { ...LIT, ...far }, 0.06), 0, WZ - 0.64, 2, 8.4));
   b.push(P(0, 8.2, WZ - 0.62, 7.4, 0.08, 0.06, V.gold, { ...LIT, ...far }));
-  add(signboard(['OPEN', 'SINCE WE LOST', 'THE COMBINATION'], 0.13, -5.9, 1.3, WZ - 0.6, 2, V.ink, V.brass, false));
+  add(signboard(signLines('sign.f09.open'), 0.13, -5.9, 1.3, WZ - 0.6, 2, V.ink, V.brass, false));
   spawns.push({ kind: 'robot', variant: 1, color: V.goldDark, x: -8.2, z: 32.4, pose: 'idle', yaw: Math.PI });
 
   // --- The strongroom -----------------------------------------------------------------------------------------------
@@ -440,7 +441,7 @@ export function floor09(kit: FloorKit): FloorContent {
   add(goldHeap(rng, 0, 44.4, 12, 8, 3.3));
   b.push(P(0, 3.0, 44.4, 1.0, 0.5, 0.9, V.carpet, { shape: 'round' }), P(0, 3.5, 44.86, 1.0, 0.9, 0.2, V.carpet, { shape: 'round', ghost: true }), P(0.9, 3.0, 44.2, 0.5, 0.7, 0.4, V.wood, G), P(0.9, 3.7, 44.2, 0.56, 0.06, 0.46, 0xe8e2d6, G));
   spawns.push({ kind: 'wizard', variant: 0, color: 0x2f6a4a, x: 0, z: 44.3, y: 3.05, pose: 'sit', yaw: Math.PI });
-  add(signboard(['PLEASE COUNT', 'IT AGAIN'], 0.3, 0, 5.4, 49.46, 2, V.goldLight, V.ink, true, true));
+  add(signboard(signLines('sign.f09.please_count'), 0.3, 0, 5.4, 49.46, 2, V.goldLight, V.ink, true, true));
   // Smaller heaps, bar stacks, chests, coin towers.
   add(goldHeap(rng, -11.5, 39.6, 5, 4, 1.5)); add(goldHeap(rng, 12, 47, 6, 4.4, 1.9)); add(goldHeap(rng, -29, 39, 4.4, 4, 1.3));
   add(barStack(-9.6, 47.6, 0, 6)); add(barStack(8.4, 38.6, 1, 5)); add(barStack(17.2, 37.4, 0, 7, 4)); add(barStack(-17, 37.6, 0, 5, 3));
@@ -453,7 +454,7 @@ export function floor09(kit: FloorKit): FloorContent {
   // Crates of loot from other worlds, stencilled.
   add(crates(rng, -25.4, 37.4, 6)); add(crates(rng, 31.6, 37.6, 4));
   add(crate(21.6, 47.6, 1.6, BK.crateDark)); add(crate(23.4, 47.9, 1.2, BK.crate)); add(crate(21.8, 47.7, 1.0, BK.steel, 1.6));
-  add(place(letters('LOOT', 0.3, V.ink, G, 0.012), 21.6, 46.79, 2, 0.9));
+  add(place(letters(signText('sign.f09.loot'), 0.3, V.ink, G, 0.012), 21.6, 46.79, 2, 0.9));
   b.push(P(23.4, 1.2, 47.9, 0.8, 0.5, 0.8, V.emerald, { shape: 'dome', ghost: true, glow: true }));
   // The giant piggy bank, cracked, coins running out of it.
   {
@@ -464,7 +465,7 @@ export function floor09(kit: FloorKit): FloorContent {
     b.push(P(x + 0.2, 3.86, z, 1.0, 0.06, 0.2, V.ink, G), P(x + 0.2, 3.8, z, 0.7, 0.7, 0.08, V.gold, { shape: 'sphere', ghost: true }), P(x + 2.2, 2.3, z, 0.3, 0.3, 0.3, V.pig, { shape: 'sphere', ghost: true }));
     b.push(P(x + 0.6, 1.0, z - 1.5, 1.0, 1.1, 0.2, 0x3a1a24, { shape: 'sphere', ghost: true }));
     add(goldHeap(rng, x + 0.6, z - 2.7, 3, 2.4, 0.8));
-    add(signboard(['RAINY DAY FUND', 'IT RAINED'], 0.13, x - 1.8, 0.9, z - 2.2, 2, V.ink, V.brass, false));
+    add(signboard(signLines('sign.f09.rainy_day_fund'), 0.13, x - 1.8, 0.9, z - 2.2, 2, V.ink, V.brass, false));
     b.push(P(x - 1.8, 0, z - 2.16, 0.1, 0.9, 0.1, V.steelDark));
   }
   // The gallery of the big gem, up a stair in the west corner.
@@ -474,7 +475,7 @@ export function floor09(kit: FloorKit): FloorContent {
   add(stairs(-16.4, 47, 3, SY, 2.4, 0, V.goldDark));
   add(railing('x', 43.7, -35, -22, SY, V.gold)); add(railing('z', -22.05, 43.7, 45.7, SY, V.gold)); add(railing('z', -22.05, 48.3, 50, SY, V.gold));
   add(raise(plinth(-29, 47.4, 1.4, 1.0, [P(0, 0, 0, 0.9, 0.2, 0.9, V.carpet, { shape: 'round' }), P(0, 0.2, 0, 1.0, 0.7, 1.0, V.ruby, { shape: 'cone', glow: true }), P(0, 0.2, 0, 1.04, 0.3, 1.04, 0xff7a90, { shape: 'dome', ghost: true, glow: true })]), SY));
-  add(raise(place(plaque(['THE BIG RED ONE', 'PROBABLY GLASS'], 0.07), -27.6, 47.4, 1), SY));
+  add(raise(place(plaque(signLines('sign.f09.the_big_red_one'), 0.07), -27.6, 47.4, 1), SY));
   b.push(P(-29, H - 2.2, 47.4, 0.05, 1.34, 0.05, BK.ink, G), P(-29, H - 2.45, 47.4, 1.0, 0.36, 1.0, V.brass, { shape: 'cone', ghost: true }), P(-29, H - 2.5, 47.4, 0.7, 0.05, 0.7, V.ruby, { shape: 'cyl', ...LIT, ...far }));
   for (const [x, z] of [[-33.6, 45], [-33.8, 48.8], [-24.4, 49.2]] as const) add(raise(chest(x, z, x < -30 ? 1 : 2, rng.pick([V.gold, V.emerald, V.sapphire])), SY));
   pickups.push({ kind: 'health', x: -31.6, z: 47.4, y: SY });
@@ -486,7 +487,7 @@ export function floor09(kit: FloorKit): FloorContent {
   for (let k = 0; k < 9; k++) b.push(P(32.3, k * 0.3, 45.7, 2.7, 0.3, 0.7, k % 2 ? V.goldLight : V.gold));
   b.push(P(32.8, 2.7, 47.9, 3.8, 0.12, 4.4, V.goldDark));
   pickups.push({ kind: 'star', x: 32.8, z: 48 }, { kind: 'item', id: 'bulk', x: -9.6, z: 49.2 });
-  add(signboard(['NOTHING', 'IN HERE'], 0.12, 30.22, 1.2, 47.9, 3, V.ink, V.goldLight, false));
+  add(signboard(signLines('sign.f09.nothing'), 0.12, 30.22, 1.2, 47.9, 3, V.ink, V.goldLight, false));
   // Who is in the strongroom: a guard robot on its rounds, someone counting, a slug asleep on its own small heap.
   spawns.push(
     { kind: 'robot', variant: 0, color: V.goldDark, x: -8, z: 43 }, { kind: 'human', variant: 3, color: 0x4a4a5a, x: 9.6, z: 41.2, pose: 'talk', yaw: -Math.PI / 2 },
@@ -496,7 +497,7 @@ export function floor09(kit: FloorKit): FloorContent {
 
   return {
     blocks: b, spawns, pickups,
-    blurb: 'Gold, guards and failed inventions',
+    blurb: 'bunker.vault.blurb',
     light: { sky: 0x080b09, ambient: 0xe8d8a0, ambientK: 0.82, bounce: 0x4a4020, key: 0xffe6a8, keyK: 0.5 },
   };
 }

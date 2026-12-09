@@ -1,6 +1,7 @@
 import { wall, type Block } from '../blocks';
 import { drum, type Q } from '../kit';
 import { BK, G, LIT, P, place, type FloorContent, type FloorKit, type FloorPickup, type FloorSpawn } from './kit';
+import { signLines } from '../../i18n';
 
 /**
  * B7, The Sushi Counter: a quiet restaurant somebody built ten storeys under a garage.
@@ -282,7 +283,7 @@ export function floor07(kit: FloorKit): FloorContent {
   add(P(8.0, 0.92, 18.4, 1.0, 0.12, 0.12, K.bamboo, { shape: 'round', ghost: true }), P(8.3, 0.8, 18.65, 0.08, 0.08, 0.6, K.bambooDark, G), P(7.56, 0.42, 18.4, 0.03, 0.5, 0.03, K.waterLight, G));
   // Straight ahead of the gate, where the shore is: three big stones with a notice stuck among them. The walk bends right to the bridge.
   add(P(-0.35, 0, 18.7, 1.3, 1.1, 1.1, K.stoneDark, { shape: 'round' }), P(0.55, 0, 19, 0.9, 0.7, 0.9, K.stone, { shape: 'round' }), P(-1.3, 0, 19.1, 0.9, 0.6, 0.8, K.stone, { shape: 'round' }), P(-0.4, 1.06, 18.7, 0.8, 0.12, 0.7, K.moss, { shape: 'round', ghost: true }));
-  add(P(-0.3, 1.1, 18.5, 0.1, 0.9, 0.1, K.woodDeep, G), board(['KOI BITE', 'BACK'], 0.13, -0.3, 1.6, 18.44, 2, K.lacquer, K.hinoki, false));
+  add(P(-0.3, 1.1, 18.5, 0.1, 0.9, 0.1, K.woodDeep, G), board(signLines('sign.f07.koi_bite'), 0.13, -0.3, 1.6, 18.44, 2, K.lacquer, K.hinoki, false));
 
   // --- The counter (right) ---------------------------------------------------------------------------------------------
   const DY = 0.15;
@@ -330,7 +331,7 @@ export function floor07(kit: FloorKit): FloorContent {
   add(P(KX - 0.5, DY + 0.95, 15, 0.5, 0.36, 0.5, K.white, { shape: 'round', ghost: true }), P(KX - 0.5, DY + 1.31, 15, 0.14, 0.05, 0.14, K.lacquer, G), P(KX - 0.5, DY + 0.95, 18.6, 0.56, 0.03, 1.0, BK.steelDark, G), P(KX - 0.24, DY + 1.0, 18.6, 0.05, 0.3, 0.05, BK.steelLight, G));
   add(P(KX - 0.5, DY + 0.95, 25, 0.4, 0.4, 0.36, K.red, { shape: 'sphere', ghost: true }), P(KX - 0.69, DY + 1.1, 25, 0.03, 0.16, 0.22, K.white, G), P(KX - 0.71, DY + 1.16, 24.94, 0.02, 0.04, 0.04, K.lacquer, G));
   for (let i = 0; i < 5; i++) add(P(KX - 0.28, DY + 1.1, 27.4 + i * 0.16, 0.02, 0.36, 0.05, BK.steelLight, G), P(KX - 0.28, DY + 0.98, 27.4 + i * 0.16, 0.03, 0.12, 0.05, K.lacquer, G));
-  add(board(['TODAY: FISH'], 0.16, KX - 0.11, DY + 2.85, 16.6, 3, K.lacquer, K.hinoki, false), board(['ALSO: FISH'], 0.16, KX - 0.11, DY + 2.85, 25.2, 3, K.lacquer, K.hinoki, false), board(['NOT FISH:', 'ASK NICELY'], 0.13, KX - 0.11, DY + 2.78, 29.1, 3, K.redDark, K.paper, false));
+  add(board(signLines('sign.f07.today_fish'), 0.16, KX - 0.11, DY + 2.85, 16.6, 3, K.lacquer, K.hinoki, false), board(signLines('sign.f07.also_fish'), 0.16, KX - 0.11, DY + 2.85, 25.2, 3, K.lacquer, K.hinoki, false), board(signLines('sign.f07.not_fish'), 0.13, KX - 0.11, DY + 2.78, 29.1, 3, K.redDark, K.paper, false));
   // Roof over the stools and the counter: posts, eave, a tiled pitch, lanterns under the eave.
   for (const z of [11.2, 17, 22.8, 28.6, 32.8]) add(P(20.2, DY, z, 0.28, 3.35, 0.28, K.woodDeep), P(20.2, DY, z, 0.4, 0.12, 0.4, K.stone, G));
   add(P(20.2, DY + 3.35, 22, 0.34, 0.26, 22.6, K.woodDeep, G), P(25.6, DY + 3.3, 22, 11.1, 0.1, 22.8, K.woodDark, G), P(22.9, 3.62, 22, 6.4, 1.2, 23.2, K.roof, { shape: 'prismZ', ghost: true }), P(22.9, 4.78, 22, 0.3, 0.14, 23.4, K.roofDark, G));
@@ -357,7 +358,7 @@ export function floor07(kit: FloorKit): FloorContent {
   // A tank of tomorrow's specials against the far end, glowing.
   add(P(33.9, DY, 32.6, 1.9, 0.8, 0.9, K.woodDeep), P(33.9, DY + 0.8, 32.6, 1.8, 1.0, 0.8, 0x3fb0b8, { glow: true }), P(33.9, DY + 1.8, 32.6, 1.9, 0.08, 0.9, K.woodDeep, G));
   for (const [dx, dy, c] of [[-0.5, 1.1, K.koi], [0.2, 1.4, K.white], [0.6, 1.05, K.egg], [-0.2, 1.55, K.tuna]] as const) add(P(33.9 + dx, DY + dy, 32.19, 0.3, 0.12, 0.012, c, G), P(33.9 + dx - 0.19, DY + dy - 0.02, 32.19, 0.1, 0.16, 0.012, c, G));
-  add(P(31.6, DY, 12, 0.5, 0.4, 0.5, 0x4f8fd0, { shape: 'cyl' }), P(31.75, DY + 0.3, 12.1, 0.04, 1.1, 0.04, K.wood, G), board(['WASH HANDS', 'ALL OF THEM'], 0.1, KX + 0.11, DY + 1.7, 14.5, 1, K.lacquer, K.white, false));
+  add(P(31.6, DY, 12, 0.5, 0.4, 0.5, 0x4f8fd0, { shape: 'cyl' }), P(31.75, DY + 0.3, 12.1, 0.04, 1.1, 0.04, K.wood, G), board(signLines('sign.f07.wash_hands'), 0.1, KX + 0.11, DY + 1.7, 14.5, 1, K.lacquer, K.white, false));
   spawns.push({ kind: 'human', variant: 6, color: K.white, x: 33.2, z: 16.2, y: DY, pose: 'idle', yaw: Math.PI / 2 });
   pickups.push({ kind: 'item', id: 'turbo', x: 32.6, z: 29.4, y: DY });
 
@@ -389,7 +390,7 @@ export function floor07(kit: FloorKit): FloorContent {
   }
   add(P(-34.9, TY, 26, 0.12, 2.5, 29.8, K.plaster, G), P(-34.86, TY + 2.5, 26, 0.2, 0.2, 29.8, K.woodDeep, G));
   for (let z = 12.5; z < 41; z += 3) add(P(-25.5, TY + 2.72, z, 19.4, 0.22, 0.2, K.woodDeep, G));
-  add(board(['SHOES OFF.', 'FEET STAY ON.'], 0.12, -13.95, 1.5, 20.9, 1, K.lacquer, K.hinoki, false), P(-14, 0, 20.9, 0.1, 1.5, 0.1, K.woodDeep, G));
+  add(board(signLines('sign.f07.shoes_off'), 0.12, -13.95, 1.5, 20.9, 1, K.lacquer, K.hinoki, false), P(-14, 0, 20.9, 0.1, 1.5, 0.1, K.woodDeep, G));
 
   /** One room: mats, an alcove with a scroll, a twisted tree in a pot, paper floor lamps. */
   const room = (z0: number, z1: number, scroll: readonly string[], pal: Readonly<Record<string, number>>): void => {
@@ -484,7 +485,7 @@ export function floor07(kit: FloorKit): FloorContent {
   const FX0 = 6.6, FX1 = 13.6, FZ = 43;
   add(wall('x', FZ, FX0, FX1, 0, MY - 0.16, 0.3, K.steel, [{ from: 9.2, to: 10.8, top: 2.2 }]), P(FX0, 0, 46.5, 0.3, MY - 0.16, 7.3, K.steel), P(FX1, 0, 46.5, 0.3, MY - 0.16, 7.3, K.steel));
   for (let x = FX0 + 0.9; x < FX1; x += 0.9) if (x < 9 || x > 11) add(P(x, 0, FZ - 0.16, 0.04, MY - 0.2, 0.02, BK.steelDark, G));
-  add(P(11.15, 0, FZ - 0.9, 0.16, 2.2, 1.6, BK.steelLight), P(11.05, 1.0, FZ - 1.5, 0.06, 0.3, 0.06, BK.steelDark, G), board(['FISH NAP ROOM'], 0.14, 10, 2.36, FZ - 0.16, 2, K.ice, BK.ink, true));
+  add(P(11.15, 0, FZ - 0.9, 0.16, 2.2, 1.6, BK.steelLight), P(11.05, 1.0, FZ - 1.5, 0.06, 0.3, 0.06, BK.steelDark, G), board(signLines('sign.f07.fish_nap_room'), 0.14, 10, 2.36, FZ - 0.16, 2, K.ice, BK.ink, true));
   add(P(10.1, 0.002, 46.6, 6.7, 0.01, 6.6, 0xcfe4ee, G), P(10.1, MY - 0.24, 46.6, 5, 0.06, 0.3, K.ice, LIT), P(10.1, MY - 0.24, 48.6, 5, 0.06, 0.3, K.ice, LIT));
   // Inside: blocks of ice, three very large fish asleep on hooks, one in a nightcap.
   for (const [x, z, s] of [[7.4, 49, 1], [8.5, 49.2, 0.8], [7.3, 47.9, 0.7], [12.8, 49.1, 0.9], [7.5, 49, -0.8]] as const) add(P(x, s < 0 ? 1 : 0, z, Math.abs(s), Math.abs(s), Math.abs(s), K.ice, { ghost: s < 0 }));
@@ -501,7 +502,7 @@ export function floor07(kit: FloorKit): FloorContent {
     add(P(x, 0, z, 0.8, 0.5, 0.8, K.indigo, { shape: 'cyl' }));
     for (let k = 0; k < 4; k++) { const h = 2.6 + k * 0.5; add(P(x - 0.2 + (k % 2) * 0.4, 0.5, z - 0.2 + (k >> 1) * 0.4, 0.1, h, 0.1, k % 2 ? K.bamboo : K.bambooDark, { shape: 'cyl', ghost: true }), P(x - 0.2 + (k % 2) * 0.4, h, z - 0.2 + (k >> 1) * 0.4, 0.9, 0.9, 0.9, K.leaf, { shape: 'sphere', ghost: true })); }
   }
-  add(toro(-20.6, 43.4, 1.1), board(['RING ONCE', 'FOR SOUP'], 0.11, -28, 3.2, 47.6, 2, K.lacquer, K.hinoki, false));
+  add(toro(-20.6, 43.4, 1.1), board(signLines('sign.f07.ring_once'), 0.11, -28, 3.2, 47.6, 2, K.lacquer, K.hinoki, false));
 
   // --- The bamboo grove and the shrine (far right) -----------------------------------------------------------------------
   add(P(24.9, 0.006, 42, 19.8, 0.02, 15.4, K.mossDark, G));
@@ -522,7 +523,7 @@ export function floor07(kit: FloorKit): FloorContent {
   add(P(33.2, 0, 43.6, 1.1, 1.2, 1.0, K.white, { shape: 'round' }), P(33.2, 1.1, 43.6, 1.0, 0.9, 0.9, K.white, { shape: 'sphere', ghost: true }), P(32.86, 1.85, 43.6, 0.3, 0.34, 0.3, K.white, { shape: 'cone', ghost: true }), P(33.54, 1.85, 43.6, 0.3, 0.34, 0.3, K.white, { shape: 'cone', ghost: true }));
   add(P(32.72, 1.1, 43.5, 0.26, 0.9, 0.26, K.white, { shape: 'round', ghost: true }), P(33.2, 1.02, 43.6, 1.02, 0.12, 0.92, K.red, { shape: 'cyl', ghost: true }), P(33.2, 0.84, 43.08, 0.2, 0.2, 0.1, K.gold, { shape: 'sphere', ghost: true, glow: true }), P(33.2, 0.3, 43.09, 0.5, 0.46, 0.04, K.gold, { shape: 'sphere', ghost: true }));
   for (const s of [-1, 1]) add(P(33.2 + s * 0.2, 1.56, 43.17, 0.1, 0.12, 0.03, K.lacquer, G), P(33.2 + s * 0.3, 1.38, 43.18, 0.22, 0.02, 0.02, K.lacquer, G));
-  add(P(33.2, 1.44, 43.16, 0.1, 0.07, 0.03, K.blossomDeep, G), board(['ONE WISH', 'PER NIGIRI'], 0.1, 28.55, 0.9, 48.1, 3, K.lacquer, K.hinoki, false), P(28.6, 0, 48.1, 0.08, 0.9, 0.08, K.woodDeep));
+  add(P(33.2, 1.44, 43.16, 0.1, 0.07, 0.03, K.blossomDeep, G), board(signLines('sign.f07.one_wish'), 0.1, 28.55, 0.9, 48.1, 3, K.lacquer, K.hinoki, false), P(28.6, 0, 48.1, 0.08, 0.9, 0.08, K.woodDeep));
   pickups.push({ kind: 'star', x: 33.4, z: 48.4 });
   spawns.push({ kind: 'wizard', variant: 0, color: 0x6a4a9a, x: 26.5, z: 44 });
 
@@ -550,7 +551,7 @@ export function floor07(kit: FloorKit): FloorContent {
   // The tuna on the wall, in a party hat.
   add(P(14, 3.9, 0.3, 5.4, 2.2, 0.16, K.woodDeep, G), P(14, 4.3, 0.55, 3.6, 1.3, 0.5, 0x5f7fa8, { shape: 'round', ghost: true }), P(14, 4.3, 0.6, 3.2, 0.5, 0.46, 0xc8d4dc, { shape: 'round', ghost: true }), P(11.8, 4.35, 0.5, 0.8, 1.3, 0.12, 0x4f6f98, { shape: 'prismZ', ghost: true }));
   add(P(15.3, 5.0, 0.82, 0.22, 0.22, 0.04, K.white, { shape: 'sphere', ghost: true }), P(15.33, 5.06, 0.84, 0.1, 0.1, 0.03, K.lacquer, { shape: 'sphere', ghost: true }), P(15.2, 5.55, 0.56, 0.5, 0.7, 0.5, K.blossomDeep, { shape: 'cone', ghost: true }), P(15.2, 6.2, 0.56, 0.16, 0.16, 0.16, K.egg, { shape: 'sphere', ghost: true }), P(14.2, 5.55, 0.5, 0.9, 0.4, 0.1, 0x4f6f98, { shape: 'prismX', ghost: true }));
-  add(board(['EMPLOYEE OF THE MONTH'], 0.13, 14, 3.96, 0.39, 0, K.gold, K.lacquer, true));
+  add(board(signLines('sign.f07.employee_of_the_month'), 0.13, 14, 3.96, 0.39, 0, K.gold, K.lacquer, true));
   for (const x of [10.9, 17.1]) add(lantern(x, 4.4, 0.6, K.lanternRed, 0.45));
   pickups.push({ kind: 'item', id: 'drops', x: 30, z: 7.4 });
   // Felt-topped benches under paper parasols, banners along the fence, a stall of lucky cats under the tuna.
@@ -568,7 +569,7 @@ export function floor07(kit: FloorKit): FloorContent {
     const x = 12 + i * 0.5, big = i % 4 === 1 ? 1.4 : 1, up = i % 2 ? 0.91 : 1.55;
     add(P(x, up, i % 2 ? 1.6 : 1.1, 0.2 * big, 0.2 * big, 0.18 * big, i % 3 ? K.white : K.gold, { shape: 'round', ghost: true }), P(x, up + 0.18 * big, i % 2 ? 1.6 : 1.1, 0.18 * big, 0.17 * big, 0.17 * big, i % 3 ? K.white : K.gold, { shape: 'sphere', ghost: true }), P(x - 0.1 * big, up + 0.2 * big, i % 2 ? 1.6 : 1.1, 0.05, 0.16 * big, 0.05, i % 3 ? K.white : K.gold, G), P(x, up + 0.16 * big, (i % 2 ? 1.6 : 1.1) + 0.09 * big, 0.14 * big, 0.025, 0.02, K.red, G));
   }
-  add(board(['CATS: 1 COIN', 'COINS: 1 CAT'], 0.09, 14, 2.5, 0.4, 0, K.lacquer, K.hinoki, false));
+  add(board(signLines('sign.f07.cats_1_coin'), 0.09, 14, 2.5, 0.4, 0, K.lacquer, K.hinoki, false));
   // A big twisted pine in a pot by the wish wall.
   add(P(-29.8, 0, 4.6, 1.3, 0.7, 1.0, K.indigo), P(-29.8, 0.7, 4.6, 1.2, 0.04, 0.9, K.mossDark, G), P(-29.8, 0.7, 4.6, 0.22, 0.9, 0.22, K.bark), P(-29.4, 1.5, 4.6, 0.9, 0.16, 0.16, K.bark, G), P(-30.2, 1.2, 4.6, 0.7, 0.14, 0.14, K.bark, G));
   for (const [dx, dy, sz] of [[0.6, 1.6, 1.1], [-0.6, 1.25, 0.9], [0, 1.9, 0.8]] as const) add(P(-29.8 + dx, dy, 4.6, sz, sz * 0.45, sz * 0.8, K.mossDark, { shape: 'round', ghost: true }));
@@ -577,7 +578,7 @@ export function floor07(kit: FloorKit): FloorContent {
 
   return {
     blocks: b, spawns, pickups,
-    blurb: 'One chef, tatami, a koi pond',
+    blurb: 'bunker.sushi.blurb',
     light: { sky: 0x120c0a, ambient: 0xf2d2a4, ambientK: 0.86, bounce: 0x5a4636, key: 0xffe2b8, keyK: 0.42 },
   };
 }

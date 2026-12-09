@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /** Raw per-player controls, before the camera turns them into world directions. */
 export interface Controls {
   /** Stick-like move: x right, y forward, each -1..1. */
@@ -270,16 +271,16 @@ export class Keyboard {
 
 /** A readable name for a controller from the id the browser reports, without the vendor and product numbers. */
 export function padName(id: string): string {
-  if (/dualsense/i.test(id)) return 'DualSense controller';
-  if (/dualshock|playstation|\b054c\b/i.test(id)) return 'PlayStation controller';
-  if (/xbox|xinput|\b045e\b/i.test(id)) return 'Xbox controller';
-  if (/pro controller|joy-?con|nintendo|\b057e\b/i.test(id)) return 'Switch controller';
+  if (/dualsense/i.test(id)) return t('input.pad_brand', { brand: 'DualSense' });
+  if (/dualshock|playstation|\b054c\b/i.test(id)) return t('input.pad_brand', { brand: 'PlayStation' });
+  if (/xbox|xinput|\b045e\b/i.test(id)) return t('input.pad_brand', { brand: 'Xbox' });
+  if (/pro controller|joy-?con|nintendo|\b057e\b/i.test(id)) return t('input.pad_brand', { brand: 'Switch' });
   const plain = id
     .replace(/\([^)]*\)/g, ' ') // "(STANDARD GAMEPAD Vendor: 046d Product: c21d)"
     .replace(/\b[0-9a-f]{4}-[0-9a-f]{4}-?/gi, ' ') // "046d-c21d-" in front of the name
     .replace(/\b(vendor|product):?\s*[0-9a-f]{4}\b/gi, ' ')
     .replace(/\s+/g, ' ').trim();
-  return plain ? (plain.length > 28 ? `${plain.slice(0, 27).trimEnd()}…` : plain) : 'Controller';
+  return plain ? (plain.length > 28 ? `${plain.slice(0, 27).trimEnd()}…` : plain) : t('input.pad');
 }
 
 /** Who holds what. Pads are counted in the order they were connected. */
@@ -299,16 +300,16 @@ export interface Assignment {
  * `keep` is the pad already in player two's hands (its place in `pads`), which stays there when another one arrives.
  */
 export function assignPads(pads: readonly string[], coop: boolean, keep = -1): Assignment {
-  const keys = 'Keyboard and mouse';
-  if (!coop) return { pads: [pads.length ? 0 : -1, -1], sharedKeys: false, p1: pads.length ? `${keys}, or ${pads[0]}` : keys, p2: '' };
+  const keys = t('input.keyboard_mouse'), or = (pad: string): string => t('input.keys_or_pad', { keys, pad });
+  if (!coop) return { pads: [pads.length ? 0 : -1, -1], sharedKeys: false, p1: pads.length ? or(pads[0]!) : keys, p2: '' };
   if (pads.length >= 2) {
     const two = keep >= 0 && keep < pads.length ? keep : 1, one = two === 0 ? 1 : 0;
     // Two pads of one make would read the same in a menu: call the later one "second".
-    const name = (i: number, other: number): string => (pads[i] === pads[other] && i > other ? `second ${pads[i]}` : pads[i]!);
-    return { pads: [one, two], sharedKeys: false, p1: `${keys}, or ${name(one, two)}`, p2: name(two, one) };
+    const name = (i: number, other: number): string => (pads[i] === pads[other] && i > other ? t('input.second_pad', { pad: pads[i]! }) : pads[i]!);
+    return { pads: [one, two], sharedKeys: false, p1: or(name(one, two)), p2: name(two, one) };
   }
   if (pads.length === 1) return { pads: [-1, 0], sharedKeys: false, p1: keys, p2: pads[0]! };
-  return { pads: [-1, -1], sharedKeys: true, p1: keys, p2: 'Keyboard: I J K L' };
+  return { pads: [-1, -1], sharedKeys: true, p1: keys, p2: t('input.keyboard_p2') };
 }
 
 const DEAD = 0.18;

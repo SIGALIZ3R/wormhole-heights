@@ -1802,6 +1802,9 @@ function size(o: THREE.Object3D | undefined, x: number, y: number, z: number, k:
   if (o) o.scale.set(o.scale.x + (x - o.scale.x) * k, o.scale.y + (y - o.scale.y) * k, o.scale.z + (z - o.scale.z) * k);
 }
 
+/** Poses the biped plays out with act() (drum is sat, so it has its own branch). */
+const ACT_POSES = new Set<NpcPose>(['strum', 'sing', 'juggle', 'dance', 'statue', 'mime', 'fiddle', 'sketch', 'clap']);
+
 /** Two-legged figures: townsfolk, wizards, the taller aliens. */
 function biped(p: Puppet, pose: NpcPose, phase: number, t: number, k: number, jog: number): void {
   const st = p.stance, j = p.j, stride = st.stride ?? 1, stoop = st.stoop ?? 0, out = st.armOut ?? 0.1, bend = st.elbow ?? 0.15;
@@ -1812,6 +1815,67 @@ function biped(p: Puppet, pose: NpcPose, phase: number, t: number, k: number, jo
   const held = (i: number, swing: number): void => { const h = st.hold?.[i]; if (h) { arm[i] = h[0] + swing * 0.25; elb[i] = h[1]; if (h[2] !== undefined) armZ[i] = h[2]; } };
   const free = st.hold?.[0] ? (st.hold?.[1] ? -1 : 1) : 0;
   const look = (): void => { hdY = Math.sin(t * 0.53) * 0.32 + Math.sin(t * 0.21 + 1.3) * 0.22; hdX += Math.sin(t * 0.37 + 2) * 0.05; };
+  /** The standing acts (sim/acts.ts): arm 0 is the left, a negative arm angle swings it forward and up. */
+  const act = (a: NpcPose, t: number): void => {
+    const bob = Math.sin(t * 6);
+    knee[0] = knee[1] = 0.08 + Math.max(0, bob) * 0.08; hipY = -Math.max(0, bob) * 0.02 * st.hip;
+    if (a === 'strum') {
+      arm[0] = -1.0; armZ[0] = 0.55; elb[0] = -1.25;
+      arm[1] = -0.55; armZ[1] = 0.2; elb[1] = -1.35 + Math.sin(t * 12) * 0.28;
+      hdX = 0.1 + bob * 0.07; spZ = Math.sin(t * 3) * 0.05;
+    } else if (a === 'sing') {
+      arm[0] = -2.0; armZ[0] = 0.15; elb[0] = -1.95;
+      arm[1] = -0.7 + Math.sin(t * 1.7) * 0.5; armZ[1] = 0.6 + Math.sin(t * 2.3) * 0.3; elb[1] = -0.5;
+      hdX = -0.15 + Math.sin(t * 2.1) * 0.08; spY = Math.sin(t * 1.3) * 0.15; sway = Math.sin(t * 3) * 0.04;
+    } else if (a === 'juggle') {
+      // Hands low and forward, each tossing in turn as the balls come round (systems/acts.ts flies them).
+      for (const i of [0, 1]) { const toss = Math.max(0, Math.sin(t * 5 * Math.PI / 2.5 + i * Math.PI)); arm[i] = -0.75 - toss * 0.35; armZ[i] = 0.28; elb[i] = -1.0 - toss * 0.25; }
+      hdX = -0.35; hdY = Math.sin(t * 2) * 0.06;
+    } else if (a === 'dance') {
+      // A routine of three moves, four seconds each: the bounce, the kick and the spin-and-point.
+      const move = Math.floor(t / 4) % 3, beat = t * Math.PI * 2;
+      if (move === 0) {
+        hipY = -Math.abs(Math.sin(beat)) * 0.08 * st.hip; knee[0] = knee[1] = 0.25 + Math.abs(Math.sin(beat)) * 0.25; leg[0] = leg[1] = -0.12;
+        for (const i of [0, 1]) { arm[i] = -1.2 + Math.sin(beat + i * Math.PI) * 0.6; elb[i] = -1.4; armZ[i] = 0.4; }
+        spY = Math.sin(beat) * 0.2;
+      } else if (move === 1) {
+        const kick = Math.max(0, Math.sin(beat)), side = Math.sin(beat / 2) > 0 ? 0 : 1;
+        leg[side] = -kick * 1.1; knee[side] = kick * 0.3; knee[1 - side] = 0.15;
+        for (const i of [0, 1]) { armZ[i] = 1.3 + Math.sin(beat + i) * 0.3; elb[i] = -0.2; }
+        hdX = -0.1;
+      } else {
+        spY = Math.sin(t * 3) * 0.9; hipTurn = Math.sin(t * 3) * 0.4;
+        arm[0] = -2.6; armZ[0] = 0.3; elb[0] = 0; arm[1] = -0.3; armZ[1] = 1.1; elb[1] = -0.2;
+        hdY = -spY * 0.5;
+      }
+    } else if (a === 'statue') {
+      // Holds a pose without a breath; every few seconds snaps to another one, and now and then gives a wink.
+      knee[0] = knee[1] = 0; hipY = 0; sway = 0;
+      const which = Math.floor(t / 7) % 3, into = t % 7;
+      if (which === 0) { arm[1] = -2.9; armZ[1] = 0.2; elb[1] = 0; armZ[0] = 0.9; elb[0] = -1.8; }
+      else if (which === 1) { arm[0] = -1.5; armZ[0] = 0.1; elb[0] = 0; arm[1] = -0.2; armZ[1] = 0.25; elb[1] = -0.3; hdY = 0.4; }
+      else { arm[0] = arm[1] = -0.4; armZ[0] = armZ[1] = 0.9; elb[0] = elb[1] = -2; leg[0] = -0.35; hdX = -0.2; }
+      if (into > 4 && into < 4.35) { hdZ = 0.22; hdX -= 0.08; }
+    } else if (a === 'mime') {
+      // Palms flat on a wall nobody else can see, feeling along it; then the box, a hand on each side of it.
+      const box = Math.floor(t / 5) % 2 === 1, slide = Math.sin(t * 1.6);
+      if (!box) { for (const i of [0, 1]) { arm[i] = -1.45 + (i ? slide : -slide) * 0.18; armZ[i] = 0.25 + slide * (i ? 0.12 : -0.12); elb[i] = -0.55; } spY = slide * 0.12; }
+      else { arm[0] = -1.2; armZ[0] = 0.9; elb[0] = -0.4; arm[1] = -1.2 + Math.sin(t * 2) * 0.4; armZ[1] = 0.9; elb[1] = -0.4; hdY = Math.sin(t * 2) * 0.3; }
+      hdX = -0.1;
+    } else if (a === 'fiddle') {
+      arm[0] = -1.55; armZ[0] = 0.75; elb[0] = -1.75; hdZ = 0.32; hdX = 0.12;
+      const bow = Math.sin(t * 3.2);
+      arm[1] = -1.05; armZ[1] = 0.45 + bow * 0.38; elb[1] = -0.85 + bow * 0.45;
+      spZ = bow * 0.05;
+    } else if (a === 'sketch') {
+      arm[1] = -1.25 + Math.sin(t * 5) * 0.12; armZ[1] = 0.25 + Math.cos(t * 5) * 0.1; elb[1] = -0.55;
+      arm[0] = -0.6; armZ[0] = 0.3; elb[0] = -1.3;
+      hdY = Math.sin(t * 0.8) > 0.4 ? -0.5 : -0.1; hdX = -0.1;
+    } else if (a === 'clap') {
+      for (const i of [0, 1]) { arm[i] = -1.1; elb[i] = -1.25; armZ[i] = 0.08 + Math.abs(Math.sin(t * 7)) * 0.32; }
+      hdX = -0.08; hdY = Math.sin(t * 0.9) * 0.1;
+    }
+  };
   if (pose === 'walk' || pose === 'panic') {
     // A hurried walk turns into a jog: longer stride, knees up, a bounce, elbows bent and pumping.
     const run = pose === 'panic', a = (run ? 0.95 : 0.6 + jog * 0.28) * stride, lift = run ? 1.5 : 0.95 + jog * 0.6;
@@ -1861,6 +1925,14 @@ function biped(p: Puppet, pose: NpcPose, phase: number, t: number, k: number, jo
     spX = stoop * 0.5 + 0.12 + breath * 0.01; hdX = -0.42; hdY = Math.sin(t * 0.6) * 0.2;
     // The robe rides up over the knees; hat tips, scarves and tails stream behind.
     skirt = -0.75 + Math.sin(t * 9) * 0.05; skirtLen = 0.6; flap = 0; trail = 0.9 + Math.sin(t * 8) * 0.12;
+  } else if (pose === 'drum') {
+    // Sat on an upturned bucket (or the band's stool), both sticks going, head nodding to it.
+    hipY = 0.48 - st.hip;
+    leg[0] = leg[1] = -H + 0.06; knee[0] = knee[1] = H - 0.04; legZ[0] = legZ[1] = 0.16;
+    for (const i of [0, 1]) { const b = Math.sin(t * 10 + i * Math.PI); arm[i] = -0.95 + b * 0.32; elb[i] = -1.25 + b * 0.35; armZ[i] = 0.32; }
+    spX += 0.12; hdX = Math.sin(t * 10) * 0.08; skirt = -1.4; skirtLen = 0.62;
+  } else if (ACT_POSES.has(pose)) {
+    act(pose, t);
   } else {
     // idle, talk, wave: standing, breathing, shifting weight.
     // The weight drifts from one foot to the other and the knee of the idle leg goes soft.

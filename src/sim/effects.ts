@@ -1,18 +1,19 @@
+import { localize } from '../i18n';
 import type { Stats } from './player';
 
 export type ItemId = 'brew' | 'drops' | 'leaf' | 'bulk' | 'shrink' | 'turbo';
 
 export interface ItemSpec { name: string; seconds: number; color: number; blurb: string }
 
-/** The consumables. All are made-up cartoon concoctions from Bram's fabricator. */
-export const ITEMS: Record<ItemId, ItemSpec> = {
-  brew: { name: 'Moon Malt', seconds: 20, color: 0xffb347, blurb: 'Wobbly legs, swaying view, shots hit harder' },
-  drops: { name: 'Kaleido Drops', seconds: 25, color: 0xff6fb0, blurb: 'Colours melt, friends appear, hidden stardust shows' },
-  leaf: { name: 'Couch Leaf', seconds: 20, color: 0x58c98a, blurb: 'The world slows down and you float' },
-  bulk: { name: 'Bulk Pill', seconds: 18, color: 0xe5484d, blurb: 'Triple size: slow, heavy, smashes crates and fences' },
-  shrink: { name: 'Shrink Fizz', seconds: 18, color: 0x4a7dff, blurb: 'Tiny: fits through vents and under gaps' },
-  turbo: { name: 'Turbo Slush', seconds: 15, color: 0xb8f24a, blurb: 'Double speed and an extra air jump' },
-};
+/** The consumables. All are made-up cartoon concoctions from Bram's fabricator. Names and blurbs: item.<id>.* in i18n/en.ts. */
+export const ITEMS = localize<Omit<ItemSpec, 'name' | 'blurb'>, 'name' | 'blurb'>({
+  brew: { seconds: 20, color: 0xffb347 },
+  drops: { seconds: 25, color: 0xff6fb0 },
+  leaf: { seconds: 20, color: 0x58c98a },
+  bulk: { seconds: 18, color: 0xe5484d },
+  shrink: { seconds: 18, color: 0x4a7dff },
+  turbo: { seconds: 15, color: 0xb8f24a },
+}, 'item', ['name', 'blurb']) as Record<ItemId, ItemSpec>;
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 

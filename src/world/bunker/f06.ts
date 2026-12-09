@@ -3,6 +3,7 @@ import type { Block } from '../blocks';
 import { drum, type Q } from '../kit';
 import { board, text } from './f05';
 import { BK, G, LIT, P, column, console as desk, lockers, pipe, partition, place, rack, railing, stairs, tank, type FloorContent, type FloorKit, type FloorPickup, type FloorSpawn } from './kit';
+import { signLines, signText } from '../../i18n';
 
 /**
  * B6, COLD SLEEP: the hibernation hall. Long, cold and blue; everybody in it is asleep except the night shift.
@@ -158,7 +159,7 @@ export function floor06(kit: FloorKit): FloorContent {
   const steps: [number, number][] = [[10.3, oz], [9.6, oz - 0.3], [8.9, oz - 0.1], [8.1, oz - 0.5], [7.5, oz - 0.9], [7.2, oz - 1.7], [7.0, oz - 2.6], [7.2, oz - 3.5], [7.0, oz - 4.5], [7.2, oz - 5.5], [7.0, oz - 6.6], [7.3, oz - 7.7], [7.2, oz - 8.9], [7.5, oz - 10.1], [7.6, oz - 11.2], [8.4, oz - 11.6], [9.4, oz - 11.9], [10.4, oz - 11.6], [11.4, oz - 12.1], [12.2, oz - 12.5], [12.6, oz - 13.6], [12.7, oz - 14.6], [12.6, oz - 13.2], [13.0, oz - 12.4], [13.8, oz - 12.3]];
   steps.forEach(([x, z], i) => b.push(P(x, 0.003, z, 0.14, 0.008, 0.26, 0x1c2836, { shape: 'round', ghost: true }), P(x + (i % 2 ? 0.06 : -0.06), 0.003, z + 0.2, 0.13, 0.008, 0.1, 0x1c2836, { shape: 'round', ghost: true })));
   // HUSH, hung over the way in.
-  add(place(board(['HUSH'], 0.9, C.ice, C.deep, true, C.podDark), 0, 11.2, 2, 6.6));
+  add(place(board(signLines('sign.f06.hush'), 0.9, C.ice, C.deep, true, C.podDark), 0, 11.2, 2, 6.6));
   for (const x of [-1.6, 1.6]) b.push(P(x, 8.1, 11.26, 0.04, H - 8.3, 0.04, BK.ink, G));
   // Frost on the floor: drifts along the foot of the racks and across the nave.
   for (let i = 0; i < 34; i++) { const z = rng.range(9, 47), x = rng.range(-10.4, 10.4); b.push(drift(x, z, rng.range(1.6, 4.2), rng.range(1.2, 3), rng.range(0.07, 0.17))); }
@@ -197,8 +198,8 @@ export function floor06(kit: FloorKit): FloorContent {
   b.push(P(0, 0, 44.6, 0.9, 0.9, 0.9, C.podDark), P(0, 0.9, 44.6, 1.0, 0.08, 1.0, BK.hazard, G), P(0, 0.98, 44.6, 0.5, 0.18, 0.5, C.bad, { shape: 'dome', ...LIT, detail: true }));
   for (const [dx, dz] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]] as const) b.push(P(dx, 0.98, 44.6 + dz, 0.04, 0.5, 0.04, C.podLight, G));
   b.push(P(0, 1.48, 44.6, 0.92, 0.04, 0.92, C.podLight, G));
-  add(place(board(['SNOOZE'], 0.14, BK.ink, BK.hazard), 0, 44.14, 2, 0.3));
-  add(place(board(['DO NOT WAKE', 'HE IS NOT A', 'MORNING THING'], 0.2, C.ice, C.deep, true, C.pod), -3.6, 46.9, 2, 1.5));
+  add(place(board(signLines('sign.f06.snooze'), 0.14, BK.ink, BK.hazard), 0, 44.14, 2, 0.3));
+  add(place(board(signLines('sign.f06.do_not_wake'), 0.2, C.ice, C.deep, true, C.pod), -3.6, 46.9, 2, 1.5));
   b.push(P(-3.6, 0, 46.86, 0.1, 1.5, 0.1, C.podDark, G));
 
   // =================================================================================================================
@@ -222,7 +223,7 @@ export function floor06(kit: FloorKit): FloorContent {
     const v = rng.next(), col = r === 2 && c === 19 ? C.bad : v < 0.08 ? C.warn : v < 0.16 ? BK.dim : C.ok;
     b.push(P(-34.78, WF + 3.9 + r * 0.38, 0.9 + c * 0.355, 0.03, 0.24, 0.24, col, col === BK.dim ? G : { ...LIT, detail: true }));
   }
-  add(place(board(['ALL ASLEEP', 'ALL IS WELL'], 0.26, C.ok, C.deep, true), -34.93, 5.7, 1, WF + 6.1));
+  add(place(board(signLines('sign.f06.all_asleep'), 0.26, C.ok, C.deep, true), -34.93, 5.7, 1, WF + 6.1));
   // Clutter: mugs, a thermos, a pillow on the desk under the sleeping watchman, a potted fern that has frozen solid.
   b.push(P(-27.9, WF + 0.95, 5.2, 0.6, 0.16, 0.4, C.cream, { shape: 'round', ghost: true }), P(-22.0, WF + 0.95, 4.6, 0.1, 0.14, 0.1, C.cream, { shape: 'cyl', ghost: true }), P(-22.1, WF + 0.95, 6.9, 0.12, 0.34, 0.12, C.bad, { shape: 'cyl', ghost: true }), P(-28.0, WF + 0.95, 9.4, 0.1, 0.14, 0.1, C.cream, { shape: 'cyl', ghost: true }));
   b.push(P(-18.2, WF, 9.9, 0.6, 0.5, 0.6, 0x6a5a4a, { shape: 'cyl' }), P(-18.2, WF + 0.5, 9.9, 0.9, 1.1, 0.9, C.ice, { shape: 'cone', ghost: true }), P(-18.2, WF + 1.0, 9.9, 0.5, 0.9, 0.5, C.frost, { shape: 'cone', ghost: true }));
@@ -245,13 +246,13 @@ export function floor06(kit: FloorKit): FloorContent {
   // Heat lamps on a frame over the room.
   for (const z of [3, 7.5, 12]) { b.push(P(24.8, 3.3, z, 20, 0.12, 0.6, BK.ink, G), P(24.8, 3.24, z, 18, 0.06, 0.36, C.warm, { ...LIT, detail: true })); for (const x of [18, 24.8, 31.6]) b.push(P(x, 3.42, z, 0.05, H - 3.6, 0.05, BK.ink, G)); }
   // Signs: over the door towards the nave, and inside.
-  add(place(board(['THAW'], 0.44, C.warm, 0x2a1c14, true), DX - 0.16, 7.1, 3, 2.75), place(board(['WELCOME BACK', "IT'S LATER THAN", 'YOU THINK'], 0.2, C.cocoa, C.cream), 26.45, 14.84, 2, 1.4));
+  add(place(board(signLines('sign.f06.thaw'), 0.44, C.warm, 0x2a1c14, true), DX - 0.16, 7.1, 3, 2.75), place(board(signLines('sign.f06.welcome_back'), 0.2, C.cocoa, C.cream), 26.45, 14.84, 2, 1.4));
   // Cocoa: a counter on the lift wall with two urns, mugs steaming, tins.
   b.push(P(19.6, 0, 0.75, 7, 0.9, 0.9, C.cocoa), P(19.6, 0.9, 0.75, 7.2, 0.06, 1.0, C.cream));
   for (const x of [17.4, 19.2]) b.push(P(x, 0.96, 0.6, 0.6, 0.9, 0.6, BK.steelLight, { shape: 'cyl' }), P(x, 1.86, 0.6, 0.5, 0.2, 0.5, BK.steelDark, { shape: 'dome', ghost: true }), P(x, 1.1, 0.92, 0.1, 0.1, 0.1, BK.red, G), P(x + 0.2, 1.3, 0.9, 0.06, 0.4, 0.03, C.warm, LIT));
   for (const x of [20.4, 20.9, 21.5, 22.2]) b.push(P(x, 0.96, 0.8 + (x % 0.3), 0.14, 0.16, 0.14, C.cream, { shape: 'cyl', ghost: true }), P(x, 1.1, 0.8 + (x % 0.3), 0.11, 0.03, 0.11, C.cocoa, { shape: 'cyl', ghost: true }), P(x, 1.22, 0.8 + (x % 0.3), 0.14, 0.14, 0.14, 0xf0ece4, { shape: 'sphere', ghost: true }), P(x + 0.05, 1.42, 0.8 + (x % 0.3), 0.2, 0.18, 0.2, 0xf0ece4, { shape: 'sphere', ghost: true }));
   for (const [x, c] of [[16.4, C.bad], [16.75, 0x4a7ab0], [22.9, C.warn]] as const) b.push(P(x, 0.96, 0.45, 0.24, 0.34, 0.24, c, { shape: 'cyl', ghost: true }));
-  add(place(board(['COCOA'], 0.22, C.cream, C.cocoa), 19.6, 0.12, 0, 2.2));
+  add(place(board(signLines('sign.f06.cocoa'), 0.22, C.cream, C.cocoa), 19.6, 0.12, 0, 2.2));
   pickups.push({ kind: 'health', x: 21.2, z: 1.9 }, { kind: 'health', x: 30.4, z: 7.6 });
   // Recliners along the east wall, each with a blanket; two benches back to back in the middle; foot baths.
   [2.4, 5.2, 8.0, 10.8].forEach((z, i) => {
@@ -270,7 +271,7 @@ export function floor06(kit: FloorKit): FloorContent {
   for (let k = 0; k < 6; k++) for (const d of [-0.07, 0.07]) b.push(P(DX + 0.5, 0, 9 + k * 0.5 + d, 0.26, 0.08, 0.1, [0xc8504a, 0x4a7ab0, 0xd9a03a][k % 3]!, { shape: 'round', ghost: true }));
   // A clock that shows how long you were out (it has run out of digits), and a mirror nobody likes.
   b.push(P(34.92, 1.9, 13.2, 0.1, 0.9, 1.9, BK.ink, G));
-  add(place(text('99999', 0.4, C.bad, LIT), 34.86, 13.2, 3, 2.15), place(text('DAYS', 0.14, C.cream), 34.86, 13.2, 3, 1.95));
+  add(place(text('99999', 0.4, C.bad, LIT), 34.86, 13.2, 3, 2.15), place(text(signText('sign.f06.days'), 0.14, C.cream), 34.86, 13.2, 3, 1.95));
   b.push(P(26.5, 1.2, 0.12, 1.2, 1.6, 0.06, C.podLight, G), P(26.5, 1.26, 0.16, 1.06, 1.48, 0.03, 0xb8d0d8, G));
   spawns.push({ kind: 'human', variant: 0, color: 0xbfe6ff, x: 23.6, z: 7.2, y: 0.54, pose: 'cower', yaw: Math.PI }, { kind: 'human', variant: 4, color: 0xc8504a, x: 25.8, z: 8.1, y: 0.54, pose: 'sit', yaw: 0 }, { kind: 'alien', variant: 0, color: 0x9fd8f5, x: 32.4, z: 5.2, y: 0.5, pose: 'sit', yaw: -Math.PI / 2 });
   spawns.push({ kind: 'human', variant: 3, color: 0xf4e8d2, x: 19.6, z: 1.9, pose: 'idle', yaw: 0 }, { kind: 'human', variant: 5, color: 0x9fc8e0, x: 28, z: 11 });
@@ -321,7 +322,7 @@ export function floor06(kit: FloorKit): FloorContent {
   for (const [x, top, c] of cases) for (let y = 0; y < top - 0.01; y += 0.4) b.push(P(x, y, 44, 0.8, 0.4, 1.2, y + 0.4 >= top - 0.01 ? c : [0x6a4a36, 0x3d5a78, 0x8a6ab0][Math.round(y * 5 + x) % 3]!, { shape: 'round' }), P(x, y + 0.14, 44 - 0.61, 0.3, 0.1, 0.03, BK.ink, G), P(x, y + 0.02, 44, 0.82, 0.03, 1.22, BK.ink, G));
   pickups.push({ kind: 'star', x: 22.4, z: 44, y: 1.96 });
   for (const [x, z, c, s] of [[30.6, 41.6, 0x8a6ab0, 1], [31.4, 42.5, 0x6a4a36, 0.8], [30.4, 47.2, 0x4a7ab0, 0.9], [19, 46.8, 0xc8504a, 0.8], [16.4, 41.2, 0xd9a03a, 1.1]] as const) b.push(P(x, 0, z, 0.9 * s, 0.6 * s, 0.4 * s, c, { shape: 'round' }), P(x, 0.6 * s, z, 0.3 * s, 0.08, 0.06, BK.ink, G));
-  add(place(board(['LEFT LUGGAGE'], 0.22, C.ice, C.deep, true), 27.9, LZ - 0.14, 2, 1.9));
+  add(place(board(signLines('sign.f06.left_luggage'), 0.22, C.ice, C.deep, true), 27.9, LZ - 0.14, 2, 1.9));
   // A shelf of alarm clocks, every one of them confiscated, and the pets, napping free of charge.
   add(rack(34.3, 43, 3, 4.4, 2.2, 3));
   for (let k = 0; k < 3; k++) for (let i = 0; i < 6; i++) { if ((i * 3 + k) % 5 === 0) continue; const z = 41.2 + i * 0.72, y = (k === 0 ? 0.18 : (2.2 * k) / 3 + 0.06); b.push(P(34.3, y, z, 0.2, 0.34, 0.34, [C.bad, C.warn, C.coolant, C.cream][(i + k) % 4]!, { shape: 'sphere', ghost: true }), P(34.19, y + 0.07, z, 0.03, 0.2, 0.2, C.cream, { shape: 'sphere', ghost: true }), P(34.3, y + 0.32, z, 0.06, 0.08, 0.24, BK.steelLight, G)); }
@@ -335,8 +336,8 @@ export function floor06(kit: FloorKit): FloorContent {
     if (k === 3) b.push(P(x, 1.04, z, 0.26, 0.34, 0.03, C.shade, { shape: 'sphere', ...sh }), P(x, 1.34, z, 0.18, 0.18, 0.03, C.shade, { shape: 'sphere', ...sh }), P(x + 0.12, 1.4, z, 0.12, 0.05, 0.03, C.warn, sh));
     if (k === 4) b.push(P(x, 1.02, z, 0.5, 0.24, 0.03, C.shade, { shape: 'dome', ...sh }), P(x + 0.16, 1.2, z, 0.03, 0.2, 0.03, C.shade, sh), P(x + 0.24, 1.2, z, 0.03, 0.16, 0.03, C.shade, sh));
   });
-  add(place(board(['PETS NAP FREE'], 0.16, C.cream, C.podDark), 19.6, LZ + 0.14, 0, 2.0));
-  add(place(text('ROCK', 0.08, C.cream), 19.5, 39.96, 0, 0.84));
+  add(place(board(signLines('sign.f06.pets_nap_free'), 0.16, C.cream, C.podDark), 19.6, LZ + 0.14, 0, 2.0));
+  add(place(text(signText('sign.f06.rock'), 0.08, C.cream), 19.5, 39.96, 0, 0.84));
   for (const x of [20, 26]) b.push(P(x, H - 0.26, 44, 5.6, 0.14, 1.0, BK.ink, G), P(x, H - 0.3, 44, 5, 0.07, 0.5, C.glassPale, { ...LIT, detail: true }));
   spawns.push({ kind: 'human', variant: 4, color: 0x8a6ab0, x: 17.2, z: 41.2, pose: 'idle', yaw: Math.PI }, { kind: 'slug', variant: 0, color: 0x9fd8f5, x: 31, z: 45 });
   pickups.push({ kind: 'item', id: 'leaf', x: 33.2, z: 47.4 });
@@ -354,7 +355,7 @@ export function floor06(kit: FloorKit): FloorContent {
     for (const [dz, h] of [[-0.24, 0.7], [-0.06, 0.9], [0.14, 0.6], [0.3, 0.8]] as const) b.push(P(f, 1.56 - h, z + dz, 0.03, h, 0.07, C.shade, { shape: 'round', ...sh }));
     if (odd) b.push(P(f + 0.012, 2.52, z + 0.04, 0.02, 0.1, 0.12, C.warn, { shape: 'sphere', ...LIT }), P(f + 0.012, 2.52, z + 0.22, 0.02, 0.1, 0.12, C.warn, { shape: 'sphere', ...LIT }));
   }
-  add(desk(-16.2, 27.6, 3, 2.2, C.coolant), place(board(['DEEP TANKS', 'DO NOT TAP'], 0.2, C.ice, C.deep, true), -13.17, 21, 3, 2.2));
+  add(desk(-16.2, 27.6, 3, 2.2, C.coolant), place(board(signLines('sign.f06.deep_tanks'), 0.2, C.ice, C.deep, true), -13.17, 21, 3, 2.2));
   spawns.push({ kind: 'alien', variant: 2, color: 0x6ad0b0, x: -21, z: 27.4 }, { kind: 'human', variant: 6, color: 0x9fc8e0, x: -17.3, z: 27.6, pose: 'idle', yaw: Math.PI / 2 });
   // The coolant plant: three frosted tanks, two compressors with fans, a leak that has grown a little forest of ice.
   const PZ = 38.6;
@@ -378,7 +379,7 @@ export function floor06(kit: FloorKit): FloorContent {
   b.push(P(-17.2, 0.004, 44.6, 3.4, 0.02, 2.6, C.coolant, { shape: 'cyl', ...LIT }), P(-18.6, 0.004, 43.4, 1.4, 0.02, 1.2, C.coolant, { shape: 'cyl', ...LIT }), P(-17.4, 3.0, 45.6, 0.1, 3.4, 0.1, C.coolant, { shape: 'round', ...LIT }), P(-17.4, 6.4, 45.6, 0.3, 0.3, 0.3, C.podLight, { shape: 'sphere', ghost: true, detail: true }));
   for (let i = 0; i < 11; i++) { const a = i * 2.4, d = 0.5 + (i % 4) * 0.42, s = 0.3 + ((i * 7) % 5) * 0.16; b.push(P(-17.2 + Math.sin(a) * d * 1.2, 0, 44.6 + Math.cos(a) * d, s * 0.6, s * 2.2, s * 0.6, i % 3 ? C.ice : C.frost, { shape: 'cone', ghost: s < 0.6 })); }
   b.push(P(-15.2, 0, 42.2, 0.4, 0.05, 0.4, BK.ink, G), P(-15.2, 0.05, 42.2, 0.32, 0.6, 0.32, BK.hazard, { shape: 'cone' }));
-  add(place(board(['MIND THE', 'WINTER'], 0.2, BK.ink, BK.hazard), -15.4, PZ - 0.14, 2, 1.3));
+  add(place(board(signLines('sign.f06.mind_the'), 0.2, BK.ink, BK.hazard), -15.4, PZ - 0.14, 2, 1.3));
   add(frostPipe(rng, 'x', 44, -33.5, -13.4, 8.6, 0.46, H - 0.2), frostPipe(rng, 'z', -26.6, 39, 46, 9.3, 0.4, H - 0.2));
   for (let i = 0; i < 8; i++) b.push(drift(rng.range(-33, -16), rng.range(39.6, 44.4), rng.range(1.8, 3.6), rng.range(1.2, 2.4), rng.range(0.1, 0.2)));
   for (const x of [-30, -20]) b.push(P(x, H - 0.26, 43, 5.6, 0.14, 1.0, BK.ink, G), P(x, H - 0.3, 43, 5, 0.07, 0.5, C.coolant, { ...LIT, detail: true }));
@@ -387,7 +388,7 @@ export function floor06(kit: FloorKit): FloorContent {
 
   return {
     blocks: b, spawns, pickups,
-    blurb: 'Rows of frosted pods. Hush',
+    blurb: 'bunker.sleep.blurb',
     light: { sky: 0x060b14, ambient: 0x9cc0e8, ambientK: 0.74, bounce: 0x1c2c44, key: 0xcfe6ff, keyK: 0.36 },
   };
 }

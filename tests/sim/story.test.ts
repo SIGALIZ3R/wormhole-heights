@@ -28,12 +28,12 @@ describe('the prologue', () => {
     expect(feed(s, { type: 'home' })).toBe(false);
     expect(feed(s, { type: 'portal', via: 'pair' })).toBe(true);
 
-    expect(toGoal(s)).toBe('Hold Z and choose Candy Wasteland, fire once and walk in');
+    expect(toGoal(s)).toBe('Hold {dest} and choose Candy Wasteland, fire once and walk in');
     expect(feed(s, { type: 'portal', via: 'pair' })).toBe(false);
     expect(feed(s, { type: 'dimension', name: 'Low-Gravity Moon' })).toBe(false);
     expect(feed(s, { type: 'dimension', name: 'Candy Wasteland' })).toBe(true);
 
-    expect(toGoal(s)).toMatch(/Come home.*teal gate.*hold Z.*Home/i);
+    expect(toGoal(s)).toMatch(/Come home.*teal gate.*hold \{dest\}.*Home/i);
     expect(feed(s, { type: 'portal', via: 'dial' })).toBe(false);
     expect(feed(s, { type: 'home' })).toBe(true);
 
@@ -65,7 +65,7 @@ describe('the prologue', () => {
     const ask = beats.findIndex((b) => 'goal' in b && /Candy Wasteland/.test(b.goal));
     expect(ask).toBeGreaterThan(0);
     const before = beats[ask - 1]!;
-    expect('say' in before && /hold Z/i.test(before.say)).toBe(true);
+    expect('say' in before && /hold \{dest\}/i.test(before.say)).toBe(true);
   });
 
   it('only ever has Bram, Pip or the radio speak, in short lines', () => {
@@ -158,12 +158,17 @@ describe('side jobs', () => {
     expect(restoreMission(-4, -2, JOBS_REV)).toEqual({ index: 0, progress: 0, seen: [], skip: [] });
   });
 
+  it('a save that named finished jobs by their English title still passes over them', () => {
+    const s = restoreMission(0, 0, JOBS_REV, [], ['Stretch your legs', 'Breakfast run', 'saddle']);
+    expect(s.skip).toEqual(['stretch', 'breakfast', 'saddle']);
+  });
+
   it('a save from before the new jobs keeps what it finished and gets the new ones in turn', () => {
     // Old list: job 5 was "Scrap duty", with 2 robots down.
     const s = restoreMission(5, 2);
     expect(MISSIONS[s.index]!.title).toBe('Window shopping');
     expect(s.progress).toBe(0);
-    expect(s.skip).toEqual(['Stretch your legs', 'Breakfast run', 'Saddle up', 'Shortcut', 'Seeing things']);
+    expect(s.skip).toEqual(['stretch', 'breakfast', 'saddle', 'shortcut', 'seeing']);
 
     // Old list: job 9 was "Sugar rush"; everything before it is done, the three new jobs are not.
     const late = restoreMission(9, 0);

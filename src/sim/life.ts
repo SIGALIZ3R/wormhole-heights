@@ -473,6 +473,8 @@ export interface CrowdOptions {
   traffic?: (ax: number, az: number, bx: number, bz: number) => boolean;
   /** People farther than this from every hero stand still and think of nothing. Metres. */
   range?: number;
+  /** Is the standing place called `name` worth going to now? (An act's audience spots are only while the act is on.) */
+  open?: (name: string) => boolean;
 }
 
 type Step =
@@ -576,6 +578,7 @@ export class Crowd {
   private readonly floor: (x: number, z: number) => number;
   private readonly traffic?: (ax: number, az: number, bx: number, bz: number) => boolean;
   private readonly range: number;
+  private readonly open: (name: string) => boolean;
   private readonly events: CrowdEvent[] = [];
   private readonly cells = new Map<number, Person[]>();
   private readonly still: number[] = [];
@@ -585,7 +588,7 @@ export class Crowd {
   private tick = 0;
 
   constructor(readonly graph: WalkGraph, private readonly rng: Rng, opts: CrowdOptions = {}) {
-    this.clear = opts.clear; this.traffic = opts.traffic; this.floor = opts.floor ?? (() => 0); this.range = opts.range ?? 140;
+    this.clear = opts.clear; this.traffic = opts.traffic; this.floor = opts.floor ?? (() => 0); this.range = opts.range ?? 140; this.open = opts.open ?? (() => true);
     this.sellers = (opts.stalls ?? []).filter((s) => SELLER.test(s.name ?? ''));
     // Indoors is only reached through a door: nobody is sent there on an errand, but some people are simply found there.
     this.indoors = (opts.seats ?? []).filter((s) => s.inside && !SELLER.test(s.name ?? ''));
@@ -778,7 +781,9 @@ export class Crowd {
   private choose(p: Person): void {
     const r = this.rng, here = this.nodeOf(p);
     p.at = here;
-    const options: [Errand, number][] = [['shop', this.doors.length ? 3 : 0], ['sit', 3.4], ['queue', 1.7], ['stand', 1.5], ['browse', 2.4], ['jog', p.jogger ? 4 : 0.12], ['home', 1], ['stroll', 1.2]];
+    // A street act going on nearby draws people: stopping to watch is a lot likelier then.
+    const b = p.npc.body, show = this.stands.some((s) => !s.by && /^audience: /i.test(s.name) && Math.hypot(s.x - b.x, s.z - b.z) < 50 && this.open(s.name));
+    const options: [Errand, number][] = [['shop', this.doors.length ? 3 : 0], ['sit', 3.4], ['queue', 1.7], ['stand', show ? 6 : 1.5], ['browse', 2.4], ['jog', p.jogger ? 4 : 0.12], ['home', 1], ['stroll', 1.2]];
     for (let attempt = 0; attempt < 4; attempt++) {
       let k = r.next() * options.reduce((s, o) => s + o[1], 0), pick: Errand = 'stroll';
       for (const [name, w] of options) if ((k -= w) < 0) { pick = name; break; }
@@ -818,7 +823,7 @@ export class Crowd {
         return plan;
       }
       case 'stand': {
-        const i = this.near(this.stands, p, 120, (s) => !s.by);
+        const i = this.near(this.stands, p, 120, (s) => !s.by && this.open(s.name));
         if (i < 0) return null;
         const s = this.stands[i], bus = /^bus stop/i.test(s.name), plan = this.visit(s, [{ do: 'stand', at: i, t: bus ? r.range(12, 34) : /crossing/i.test(s.name) ? r.range(4, 8) : r.range(8, 20) }]);
         if (!plan) return null;
@@ -1028,10 +1033,13 @@ export class Crowd {
         const d = Math.hypot(st.spot.x - b.x, st.spot.z - b.z);
         if (d > 0.35 && p.sideT <= 0) { if (this.follow(p, b.x, b.z, st.spot.x, st.spot.z, dt, 'free', heroes, true) === 2) giveUp(); return; }
         haltNpc(n);
-        if (p.sideT <= 0) n.pose = 'idle';
+        // An act's audience claps now and then (a couple of seconds in every six), and drifts off if the act packs up.
+        const show = /^audience: /i.test(st.name);
+        if (p.sideT <= 0) n.pose = show && s.t % 6 < 1.6 ? 'clap' : 'idle';
+        if (show && !this.open(st.name)) s.t = Math.min(s.t, 0.5);
         this.face(p, p.odd ? st.spot.yaw + Math.PI : st.spot.yaw, dt);
         s.t -= dt;
-        if (/busker/i.test(st.name) && this.rng.next() < dt * 0.12) this.say(p, 'note');
+        if ((show || /busker/i.test(st.name)) && this.rng.next() < dt * 0.12) this.say(p, 'note');
         if (s.t <= 0) { st.by = null; p.stand = -1; next(); }
         return;
       }
