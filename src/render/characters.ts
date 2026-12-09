@@ -79,6 +79,11 @@ export interface ArmPose {
    * lowers the rig onto the seat: see rideDrop.
    */
   ride?: RideKind | (string & {}) | null;
+  /**
+   * On a wall (sim/climb.ts): hands reaching up in turn and feet pushing as `phase` (metres climbed) runs on, or, with
+   * `mantle` from 0 to 1, hauling up over the top edge. The weapon poses are ignored meanwhile.
+   */
+  climb?: { phase: number; mantle: number } | null;
 }
 
 export type RideKind = 'car' | 'saucer' | 'glorp' | 'broom' | 'board';
@@ -993,6 +998,56 @@ function rideCharacter(rig: CharacterRig, fx: CharacterFx, ride: string, time: n
   rig.head.rotation.set(-lean * 0.82 + breath * 0.01, glance * 0.2, 0);
 }
 
+/** On a wall, facing it: hand over hand and foot over foot, or (mantling) pushing up over the edge with a knee up. */
+function climbCharacter(rig: CharacterRig, fx: CharacterFx, climb: { phase: number; mantle: number }, time: number): void {
+  const seed = fx.seed, breath = Math.sin(time * fx.gait.breath + seed);
+  const curl = (joints: THREE.Object3D[], a: number, b: number): void => { joints[0]!.rotation.z = -a; joints[1]!.rotation.z = -b; };
+  rig.body.position.y = 0;
+  fx.hips.position.x = 0; fx.torso.position.x = 0;
+  fx.wristL.rotation.set(0, 0, 0); fx.wristR.rotation.set(0, 0, 0);
+  let lean: number;
+  if (climb.mantle < 0) {
+    // One full reach of each hand per 1.2 m climbed: the high hand is nearly straight up, the low one bent at the
+    // shoulder; the foot on the same side as the low hand is the one stepped up and pushing.
+    const p = (climb.phase / 1.2) * TAU, s = Math.sin(p), upL = Math.max(0, s), upR = Math.max(0, -s);
+    fx.hips.rotation.set(-0.06, 0, 0);
+    lean = 0.1 + breath * 0.01;
+    fx.torso.rotation.set(lean, 0, 0);
+    rig.armL.rotation.set(-2.5 - 0.45 * upL + 0.35 * upR, 0, 0.2);
+    rig.armR.rotation.set(-2.5 - 0.45 * upR + 0.35 * upL, 0, -0.2);
+    fx.elbowL.rotation.set(-0.25 - 0.9 * upR, 0, 0);
+    fx.elbowR.rotation.set(-0.25 - 0.9 * upL, 0, 0);
+    for (const [leg, knee, ankle, side, lift] of [[rig.legL, fx.kneeL, fx.ankleL, 1, upR], [rig.legR, fx.kneeR, fx.ankleR, -1, upL]] as const) {
+      leg.rotation.set(-0.25 - 0.95 * lift, 0, side * 0.14);
+      knee.rotation.x = 0.35 + 1.25 * lift;
+      ankle.rotation.x = -0.1 - 0.3 * lift;
+    }
+    curl(fx.fingersL, 1.1, 1.2); curl(fx.fingersR, 1.1, 1.2);
+    rig.head.rotation.set(-0.45 - lean * 0.5, Math.sin(time * 0.5 + seed) * 0.1, 0);
+  } else {
+    // The mantle: arms swing from overhead down to pushing on the edge, the body bends over it, a knee comes up onto it.
+    const m = climb.mantle, push = smooth(m, 0, 0.55), knee = smooth(m, 0.35, 0.8), stand = smooth(m, 0.75, 1);
+    lean = (0.15 + 0.65 * push) * (1 - stand * 0.8);
+    fx.hips.rotation.set(0.2 * push * (1 - stand), 0, 0);
+    fx.torso.rotation.set(lean, 0, 0);
+    for (const [arm, elbow, side] of [[rig.armL, fx.elbowL, 1], [rig.armR, fx.elbowR, -1]] as const) {
+      arm.rotation.set(-2.6 + 2.2 * push + 0.3 * stand, 0, side * (0.2 + 0.15 * push));
+      elbow.rotation.set(-0.3 - 0.9 * Math.sin(push * Math.PI) * (1 - stand), 0, 0);
+    }
+    rig.legL.rotation.set(-0.3 - 1.4 * knee * (1 - stand), 0, 0.12); fx.kneeL.rotation.x = 0.4 + 1.8 * knee * (1 - stand); fx.ankleL.rotation.x = -0.2;
+    rig.legR.rotation.set(0.15 * push * (1 - stand), 0, -0.12); fx.kneeR.rotation.x = 0.3 * (1 - stand); fx.ankleR.rotation.x = 0.2 * (1 - stand);
+    curl(fx.fingersL, 0.6, 0.7); curl(fx.fingersR, 0.6, 0.7);
+    rig.head.rotation.set(-lean * 0.7, 0, 0);
+  }
+  // Coat tails hang down the back.
+  fx.tails.forEach((tail, i) => {
+    const side = i % 2 ? -1 : 1, lower = tail.children[tail.children.length - 1]!;
+    tail.rotation.x = (i < 2 ? -0.15 : 0.15) - lean * 0.6;
+    tail.rotation.z = side * 0.1;
+    lower.rotation.x = 0.1; lower.rotation.z = 0;
+  });
+}
+
 /**
  * Poses the rig for this frame. `phase` advances by 2π per walk cycle, `speed` is horizontal speed, `air` whether
  * off the ground, `time` seconds. Feet are planted by reaching for steps on the ground, so the stride scales with speed.
@@ -1116,6 +1171,7 @@ export function animateCharacter(rig: CharacterRig, phase: number, speed: number
 
   if (!pose) return;
   if (pose.ride) { rideCharacter(rig, fx, pose.ride, time); return; }
+  if (pose.climb) { climbCharacter(rig, fx, pose.climb, time); return; }
   if (pose.swing > 0) {
     // Wind up over the shoulder, then chop down through the target.
     const t = pose.swing, hit = smooth(t, 0.25, 0.75);

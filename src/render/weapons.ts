@@ -300,6 +300,12 @@ function makeShot(id: WeaponId, color: number): THREE.Object3D {
       k.lit(new THREE.TorusGeometry(0.2, 0.024, 6, 24), color, 0, 0, 0, 0.5, 0.25).lit(new THREE.TorusGeometry(0.14, 0.018, 6, 20), white, 0, 0, 0, -0.45, -0.6);
       for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + 0.4; k.lit(ball(0.034, 1.9, 0.75, 0.75), color, Math.cos(a) * 0.115, Math.sin(a) * 0.115, 0, 0, 0, a + 1.15); }
       k.lit(ball(0.04), color, 0.07, 0.05, -0.2).lit(ball(0.028), white, -0.06, -0.04, -0.3).lit(ball(0.018), color, 0.02, 0.06, -0.39);
+      // Crackle: three little forks of lightning standing off the core.
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU + 1.1, c = Math.cos(a), s = Math.sin(a), pts: number[] = [];
+        for (let j = 0; j <= 4; j++) { const r = 0.07 + j * 0.05, w = (j % 2 ? 1 : -1) * 0.028 * (j ? 1 : 0); pts.push(c * r - s * w, s * r + c * w, -0.02 * j); }
+        k.lit(cable(pts, 0.009), i ? white : color);
+      }
       break;
     case 'wrench':
       // Nothing flies: just the sweep of the swing.

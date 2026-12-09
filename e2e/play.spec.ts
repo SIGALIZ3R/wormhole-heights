@@ -453,17 +453,38 @@ test('parked cars and benches are solid', async ({ page }) => {
 
 test('the heroes\' own parked car is solid', async ({ page }) => {
   await boot(page);
-  const car = await page.evaluate(() => __wh.rides.find((r) => r.kind === 'car')!);
-  // From five metres south of it, straight at it for long enough to come out the far side if it were air.
+  type Car = { x: number; y: number; z: number; yaw: number; len: number; wide: number; h: number };
+  const car = await page.evaluate(() => (__wh.rides as unknown as (Car & { kind: string })[]).find((r) => r.kind === 'car')!);
+  // Where a point is in the car's own frame: along its length (from its yaw) and across it.
+  const local = (x: number, z: number): { along: number; across: number } => {
+    const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw), dx = x - car.x, dz = z - car.z;
+    return { along: dx * fx + dz * fz, across: dx * fz - dz * fx };
+  };
+  const inFootprint = (x: number, z: number, pad: number): boolean => { const l = local(x, z); return Math.abs(l.along) < car.len / 2 + pad && Math.abs(l.across) < car.wide / 2 + pad; };
+  // From five metres south of it, straight at it.
   await warp(page, 0, car.x, 0.3, car.z + 5);
   await warp(page, 1, car.x + 6, 0.3, car.z + 8);
   await look(page, Math.PI, 0.2);
   await page.waitForTimeout(300);
-  await hold(page, 'KeyW', 1800);
+  // Pushing on into it, the hero is stopped or climbs it (sim/climb.ts); what never happens is being anywhere in the
+  // car's footprint at floor level. W is let go once the hero stands on top, so the case ends in front of it or up on it.
+  await page.keyboard.down('KeyW');
+  const from = await steps(page);
+  let reached = false;
+  for (;;) {
+    const p = (await peek(page)).players[0]!;
+    if (p.z < car.z + 4.5) reached = true;
+    if (inFootprint(p.x, p.z, 0.25)) expect(p.y, `inside the car at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}`).toBeGreaterThan(0.5);
+    if ((p.grounded && p.y > 0.5) || (await steps(page)) - from > 2500 * 0.06) break;
+    await page.waitForTimeout(30);
+  }
+  await page.keyboard.up('KeyW');
+  await page.waitForTimeout(300);
+  expect(reached, 'walked up to the car').toBe(true);
   const p = (await peek(page)).players[0]!;
-  expect(p.z, 'walked up to the car').toBeLessThan(car.z + 4.5);
-  expect(p.z, 'stopped by the car').toBeGreaterThan(car.z + 0.6);
-  expect(p.y, 'not standing on it').toBeLessThan(0.6);
+  const inFront = !inFootprint(p.x, p.z, 0.25) && local(p.x, p.z).along * Math.sign(local(car.x, car.z + 5).along) > 0 && p.y < 0.5;
+  const onTop = inFootprint(p.x, p.z, 0) && p.grounded && p.y > 0.5;
+  expect(inFront || onTop, `ends in front of the car or on top of it (at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})`).toBe(true);
   const after = await page.evaluate(() => __wh.rides.find((r) => r.kind === 'car')!);
   expect(Math.hypot(after.x - car.x, after.z - car.z), 'the car stayed put').toBeLessThan(0.05);
 });
@@ -730,4 +751,67 @@ test('the companion turns up beside a hero it cannot walk to (upstairs in the ho
   await expect.poll(async () => (await peek(page)).players[1]!.y, { timeout: 30_000, message: 'the companion caught up' }).toBeGreaterThan(3.4);
   const p = (await peek(page)).players;
   expect(Math.hypot(p[0]!.x - p[1]!.x, p[0]!.z - p[1]!.z)).toBeLessThan(3);
+});
+
+test('ride a small cat from its mat in Cat World and hop it up two cat-tree pads', async ({ page }) => {
+  await boot(page);
+  type Ride = { kind: string; x: number; y: number; z: number; riders: number };
+  const kitty = (): Promise<Ride> => page.evaluate(() => (__wh as unknown as { rides: Ride[] }).rides.find((r) => r.kind === 'kitty' && r.riders > 0) ?? (__wh as unknown as { rides: Ride[] }).rides.find((r) => r.kind === 'kitty')!);
+  const k0 = await kitty();
+  expect(Math.hypot(k0.x - 3986, k0.z - 54), 'the small cats wait on their mat').toBeLessThan(5);
+  await warp(page, 0, k0.x + 1, 0.3, k0.z);
+  await page.waitForTimeout(300);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await peek(page)).players[0]!.riding).toBe('kitty');
+  // The cat tree's spiral of pads (world/dimensions.ts): pad i is 2.2 m square, its top at 0.4 + i, at angle 1.6 + 0.75 i.
+  const pad = (i: number): { x: number; z: number; top: number } => ({ x: 4000 + Math.cos(1.6 + i * 0.75) * 3.6, z: -10 + Math.sin(1.6 + i * 0.75) * 3.6, top: 0.4 + i });
+  const p1 = pad(1), ax = Math.cos(1.6 + 0.75), az = Math.sin(1.6 + 0.75);
+  // Set down on the floor outside pad 1, facing the tree: pad 1 stands 1.4 m tall, as high as the water bowl's rim.
+  await page.evaluate(([x, z, yaw]) => (__wh as unknown as { warpRide(i: number, x: number, z: number, yaw: number): void }).warpRide(0, x!, z!, yaw!), [p1.x + ax * 3, p1.z + az * 3, Math.atan2(-ax, -az)]);
+  await page.waitForTimeout(400);
+  for (const i of [1, 2]) {
+    const target = pad(i);
+    for (let tries = 0; tries < 6 && (await kitty()).y < target.top - 0.1; tries++) {
+      const k = await kitty();
+      await look(page, Math.atan2(target.x - k.x, target.z - k.z), 0.3); // the camera looks from behind the cat at the pad
+      await page.waitForTimeout(150);
+      await page.keyboard.down('Space');
+      await page.keyboard.down('KeyW');
+      await page.waitForTimeout(Math.min(320, 90 * Math.hypot(k.x - target.x, k.z - target.z)));
+      await page.keyboard.up('KeyW');
+      await page.keyboard.up('Space');
+      await page.waitForTimeout(1100);
+    }
+    expect((await kitty()).y, `up on pad ${i}`).toBeGreaterThan(target.top - 0.1);
+  }
+  expect((await peek(page)).players[0]!.riding, 'still riding').toBe('kitty');
+});
+
+test('climb the garage wall and mantle onto its roof', async ({ page }) => {
+  await boot(page);
+  type Pc = P & { climbing: string | null };
+  const me = async (): Promise<Pc> => (await peek(page)).players[0] as Pc;
+  // In the side passage outside the garage's east wall (world/house.ts: its centre line at x 18.5; the fence is at x 20.5).
+  const z = await page.evaluate(() => [0, 1.5, -1.5, 3, -3].find((z) => __wh.solidAt(19.35, -0.4, z, 0.4, 2) === 0 && __wh.solidAt(18.7, 2, z, 0.2, 0.6) > 0));
+  expect(z, 'a clear stretch of the garage wall').not.toBeUndefined();
+  await warp(page, 0, 19.35, 0.2, z!);
+  await warp(page, 1, 19.35, 0.2, z! - 3);
+  await look(page, -Math.PI / 2, 0.2); // facing -x, at the wall
+  await page.waitForTimeout(300);
+  await page.keyboard.down('KeyW');
+  await expect.poll(async () => (await me()).climbing, { timeout: 5000, message: 'the hands take hold' }).toBe('wall');
+  await expect.poll(async () => (await me()).y, { timeout: 5000, message: 'climbing' }).toBeGreaterThan(1.5);
+  // Resting: let go of W and the hero stays put on the wall.
+  await page.keyboard.up('KeyW');
+  const rest = (await me()).y;
+  await page.waitForTimeout(800);
+  expect((await me()).y, 'no sliding').toBeCloseTo(rest, 1);
+  expect((await me()).climbing).toBe('wall');
+  await page.keyboard.down('KeyW');
+  await expect.poll(async () => { const p = await me(); return !p.climbing && p.grounded && p.y > 4 ? 'on the roof' : `${p.climbing} ${p.y.toFixed(2)} ${p.x.toFixed(2)}`; }, { timeout: 12_000 }).toBe('on the roof');
+  await page.keyboard.up('KeyW');
+  const top = await me();
+  expect(top.x, 'over the edge, not hanging off it').toBeLessThan(18.9);
+  await page.waitForTimeout(600);
+  expect((await me()).y, 'stays up there').toBeCloseTo(top.y, 1);
 });

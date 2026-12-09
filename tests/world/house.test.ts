@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_HEIGHT, moveBody, type Body } from '../../src/sim/collide';
 import { BODY_SIZE } from '../../src/sim/player';
 import { BlockIndex, type Block } from '../../src/world/blocks';
-import { HOUSE_FLOOR, HOUSE_LIFT, HOUSE_STAIRS, HOUSE_UPPER, SPAWN, buildHouse } from '../../src/world/house';
+import { HOUSE_FLOOR, HOUSE_LIFT, HOUSE_POOL, HOUSE_STAIRS, HOUSE_UPPER, SPAWN, buildHouse } from '../../src/world/house';
 
 const X0 = -14, Z0 = -16, X1 = 22, Z1 = 16;
 const R = Math.max(BODY_SIZE.bram.r, BODY_SIZE.pip.r);
@@ -68,7 +68,7 @@ function walkThroughProps(blocks: Block[], ground: (x: number, z: number) => num
   const round = new Set(['cyl', 'sphere', 'dome', 'cone']);
   const r = BODY_SIZE.pip.r, bad: string[] = [];
   for (const g of blocks) {
-    if (!g.ghost || [g.w, g.h, g.d].filter((v) => v > 0.4).length < 2) continue;
+    if (!g.ghost || g.tag === 'water' || [g.w, g.h, g.d].filter((v) => v > 0.4).length < 2) continue; // water is waded through
     const bot = g.y - g.h / 2, top = g.y + g.h / 2, isRound = round.has(g.shape ?? 'box');
     const grow = Math.min(0.12, g.w, g.d) - (isRound ? 0.04 * Math.max(g.w, g.d) : 0);
     const nx = Math.max(2, Math.ceil(g.w / 0.25) + 1), nz = Math.max(2, Math.ceil(g.d / 0.25) + 1);
@@ -109,7 +109,7 @@ const SPOTS: Record<string, [number, number]> = {
   'back hall': [-0.25, -2.5], 'downstairs bathroom': [-0.3, -6.5], 'dining room, by the garden door': [-5.5, -7.6], 'dining room, by the sideboard': [-7.3, -4.25],
   'living room, by the TV': [-3, 1.1], 'living room, behind the sofa': [-3, 4.8], 'living room, by the fire': [-7, 2.75], 'entry hall': [3.7, 2.7], 'foot of the stairs': [7.65, 4.8],
   'front porch': [2.5, 6.3], 'porch, west end': [-3, 6.3], 'front path': [2.5, 8.5], 'front lawn': [-5, 10], 'home gate spot': [0.5, 11.5],
-  patio: [-1, -10.5], 'back garden': [8, -11], 'shed door': [15, -9.3], 'behind the garage': [14, -7.5],
+  patio: [-1, -10.5], 'back garden, by the vegetable bed': [4.3, -12.4], 'foot of the pool steps': [4.4, -10.4], 'shed door': [16.4, -9.3], 'east side, by the bins': [17.6, -7.6],
 };
 /** Upper floor: places a hero must be able to walk to from the top of the stairs. */
 const UPSTAIRS: Record<string, [number, number]> = {
@@ -195,6 +195,38 @@ describe('the house', () => {
     walk(0, 3, 0.2); walk(3, 0, 4.5); walk(0, 3, 2.5); // off the wall, back east, and down
     expect(body.y).toBeCloseTo(HOUSE_FLOOR, 2);
     expect(body.z).toBeGreaterThan(S.foot);
+  });
+
+  it('has a pool you wade into: a water sheet over the basin, the lawn under it, steps at the shallow end', () => {
+    const P = HOUSE_POOL, water = blocks.filter((b) => b.tag === 'water' && b.w >= 6);
+    expect(water.length).toBe(1);
+    expect(water[0]!.ghost).toBe(true);
+    expect(water[0]!.y + water[0]!.h / 2).toBeCloseTo(P.water, 2);
+    const under = (x: number, z: number): number => Math.max(0, ...blocks.filter((b) => !b.ghost && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2 && b.y - b.h / 2 < 0.05).map((b) => b.y + b.h / 2));
+    for (let x = P.x0 + 0.2; x < P.x1 - 1.1; x += 0.4) for (let z = P.z0 + 0.2; z < P.z1; z += 0.4) expect(under(x, z), `basin at ${x},${z}`).toBe(0);
+    for (const z of [P.z0 + 0.3, P.z1 - 0.3]) expect(under(P.x0 - 0.3, z)).toBeCloseTo(P.deck, 6); // the deck round it
+    const rises = [P.x1 - 0.9, P.x1 - 0.5, P.x1 - 0.2, P.x1 + 0.2].map((x) => under(x, (P.z0 + P.z1) / 2));
+    for (let i = 1; i < rises.length; i++) expect(rises[i]! - rises[i - 1]!).toBeLessThanOrEqual(STEP_HEIGHT - 0.15);
+    expect(rises[rises.length - 1]).toBeCloseTo(P.deck, 6);
+  });
+
+  it.each(['bram', 'pip'] as const)('really is swum: %s climbs onto the deck, drops into the pool, wades across, climbs out and goes down by the shed', (id) => {
+    const index = new BlockIndex(blocks, 4), size = BODY_SIZE[id], P = HOUSE_POOL;
+    const body: Body = { x: 4.3, y: 0, z: -10.4, vx: 0, vy: 0, vz: 0, r: size.r, h: size.h, grounded: true };
+    const walk = (vx: number, vz: number, seconds: number): void => {
+      for (let t = 0; t < seconds * 120; t++) { body.vx = vx; body.vz = vz; body.vy -= 20 / 120; moveBody(body, 1 / 120, index, () => 0); }
+    };
+    walk(3, 0, 0.75);
+    expect(body.y, 'up the steps onto the deck').toBeCloseTo(P.deck, 2);
+    walk(3, 0, 1.0);
+    expect(body.y, 'in the water, on the bottom').toBeLessThan(0.05);
+    expect(body.x).toBeGreaterThan(P.x0);
+    walk(3, 0, 2.5);
+    expect(body.y, 'up the steps at the shallow end').toBeCloseTo(P.deck, 2);
+    expect(body.x).toBeGreaterThan(P.x1);
+    walk(0, 3, 1.2); walk(0, -3, 0.15); walk(3, 0, 1.2);
+    expect(body.y, 'down the steps by the shed').toBeLessThan(0.05);
+    expect(body.x).toBeGreaterThan(15.9);
   });
 
   const upper = blockedGrid(blocks, R, TALL, 0.125, true);

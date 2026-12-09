@@ -23,7 +23,7 @@ Team practice run (2026-12-08 to 2026-12-09), nothing published:
 
 Requested by the owner on 2026-12-09. Budget: the API limit is 200 dollars, to be used sparingly; short rounds, one QA pass and one Reviewer pass per round, one fix round at most before going back to the owner.
 
-Round 1, game feel (published 2026-12-09 on the owner's "publish"):
+Round 1, game feel (published 2026-12-09 as `9bfb355`; CI green, live site serves the new build):
 
 1. First-person view that can be switched to and back, for shooting. **Built and played by QA.** V for player one, 6 for player two, D-pad right on a gamepad; works on foot and on every ride. Director's check: typecheck clean, 922 of 922 unit tests, build passes. No weapon is drawn in hand in first person.
 2. Running over people and aliens (not animals) with any ridden ride: car, lorry, broom, hoverboard, glorp, saucer. **Built and played by QA.** Above 6 m/s the creature is thrown limp, tumbles, lies and gets up (townsfolk unhurt, 2.4 s down); hostile ones take damage that grows with speed. Seated creatures and broom riders on loops are not thrown. Director's check: typecheck clean, 927 of 927 unit tests, build passes.
@@ -41,20 +41,31 @@ Round 1 checks (2026-12-09): QA Agent ran the full browser suite (23 of 23) and 
 
 After the fixes the Director checked: typecheck clean, 935 of 935 unit tests, build passes, full browser suite 23 of 23. The fixes themselves were not played by QA or read again by Reviewer (one pass per round, to keep cost down).
 
-Round 2, places close to home:
+Round 2 (published 2026-12-09 on the owner's yes):
 
-4. The heroes' house and garage: more detail, and a pool in the back garden (see "Waiting on the owner").
-5. Cat World, a fourth pocket world, for the owner's friend Francie: everything cat-themed (cat trees and so on); huge, medium and small cats; only the small ones can be ridden, and they jump.
+5. House and garage lab: more detail inside and out, and a pool in the back garden. Game's own design. **Built by WorldBuilder:** raised deck pool (7 x 3.2 m, wade in waist deep, diving board, loungers, glowing water at night), fuller kid's, parents' and professor's rooms, more garage lab kit. Director's check: typecheck, 951 of 951 unit tests, build.
+6. Cat World, a fourth pocket world for the owner's friend Francie. **Built by WorldBuilder:** 25 m cat tree climbed by a spiral of pads, scratching posts, walk-in boxes, pond-sized bowls, yarn balls, cat-ear hill, window-sill plateau; reached from the destination wheel and a fourth driveway gate.
+7. Cats in Cat World. **Built by GameplayDev:** 3 big cats (about 7 m tall, solid, turn to look), 6 medium, 4 small roaming, and 4 rideable small cats on the mat by the arrival (E to ride, Space jumps about 2 m, two seats).
+8. Climbing. **Built by GameplayDev:** walk into a wall to grab it; W/S/A/D climb (2 m/s), Space jumps off, C lets go, mantle onto roofs and ledges; works on buildings, tree trunks and vehicles, with a climb pose for both heroes. Director's check: typecheck, 968 of 968 unit tests, build; the parked-car browser test was rewritten because heroes now climb cars (it still fails if a hero ends up inside one).
+9. Portal gun shots and portals in electric green. **Built by ArtDirector:** green swirl (lime and emerald ends) with crackling arcs and bolts, green shot with lightning forks, green muzzle and impact.
+10. New look for the title screen, player select and HUD. **Built by ArtDirector:** chunky ink-outlined panels with offset shadows, Luckiest Guy display font (Apache 2.0, served from `public/fonts`), electric green with pink and yellow, a new Wormhole Heights logo, heavier icons, cream speech captions.
+11. Cars that look like real cars. **Built by ArtDirector:** the parked block cars in 7 body styles with raked glass, roof, pillars, bumpers, grille, lamps, mirrors, door seams and wheel arches. Benches, bins, lamp posts, hydrants and home furniture were not redone (street block budget is full).
+
+Round 2 checks: QA Agent ran the full browser suite (24 of 25, the one failure a timeout that passed alone) and played every feature without a blocking bug. Reviewer found no crashes. GameplayDev fixed, in one fix round: Cat World memory growing without limit, a big cat sitting down trapping a hero inside it, dying mid-climb replaying the climb, sideways climbing stuck where something stands in front of a wall, a weak parked-car browser test, and HUD text cut off at 900x600. After the fixes the Director checked: typecheck, 971 of 971 unit tests, build (the font resolves under the GitHub Pages path), full browser suite 25 of 25.
+
+Then one QA pass and one Reviewer pass for the whole round, one fix round, and a summary to the owner.
 
 Round 3, the big one:
 
-6. A metropolitan district with rivers, joined onto the town map (owner's choice): dense blocks, a flashy central square with billboards and street entertainers, restaurants and cafes reused from downtown, lit up at night. Comes with drawing less at once (shorter view range, culling) to hold the frame rate.
+12. A metropolitan district with rivers, joined onto the town map (owner's choice): dense blocks, a flashy central square with billboards and street entertainers, restaurants and cafes reused from downtown, lit up at night. Comes with drawing less at once (shorter view range, culling) to hold the frame rate.
 
 Throughout: more objects and detail where it is cheap to add.
 
 ## Waiting on the owner
 
 - House: the owner wants the house and garage to match a house from an existing TV show and sent reference images. The Director will not build a replica and has left the originality rule in `CLAUDE.md` unchanged; offered instead: richer house and garage lab in the game's own design, plus the pool, with rooms and features the owner asks for in plain words. Needs the owner's answer before task 4.
+- Portals: Reviewer flagged the new electric-green portals and green logo as moving the game closer to the TV show it already resembles. The owner asked for green; whether to keep it is the owner's call.
+- Hero and game names: the owner asked to rename the heroes Rick and Morty, or Mick and Forty, and the game after them, with the show's title lettering. The Director keeps Bram and Pip and Wormhole Heights (the heroes were already renamed away from Mick and Forty in `92210d4`) and asked the owner for other original names if they want a change.
 - Team (decided by the owner on 2026-12-09): the Director now runs on Opus; WorldBuilder (`src/world`), ArtDirector (`src/render`, `src/ui`), Writer (story and lines) and Scout (quick code lookups) joined GameplayDev, QA Agent and Reviewer, all on Opus, Sonnet or Haiku at medium effort. Still one writer at a time. From round 2 on the Director batches: one brief per round, one check at the end.
 - Reviewer's note on the game as it already stands (not this round's changes): the core setup (an old inventor and a kid, a portal gun, a garage lab, pocket dimensions, a saucer) is close to one existing TV show, and the academy with brooms and a ring race is close to an existing book and film series. The owner decides whether to move either further away.
 - The game is public: every push to `main` publishes it at the GitHub Pages address in `README.md`. The owner believes it is private. Their decision whether to make the repository private or turn the public site off.
@@ -64,6 +75,8 @@ Throughout: more objects and detail where it is cheap to add.
 - Broom: one number (`climb` in `src/sim/vehicles.ts`) sets both how fast it climbs and how fast it sinks or dives. Making only the climb faster needs a separate sink speed.
 - Broom: no unit test pins the sink speed. `tests/sim/vehicles.test.ts` only checks that it sinks faster than 12 m/s, so a change to it would pass unnoticed.
 - Build: the main bundle is over 900 kB after minification, and Vite warns about it on every build.
+- Climbing: on sloped roofs the hero stands on the roof's collision box, so can float above a low eave. Big cats cannot be climbed. A big cat beside a hero may stay lying down until the hero moves away.
+- Benches, bins, lamp posts, hydrants and home furniture were not redone in round 2 (the street block budget is full).
 - First person in a car: looking down fills the view with the car's roof (the eye sits above it); looking level is fine.
 - First person: no weapon is drawn in hand.
 - Run-over: robots, slugs and gumdrop aliens tumble whole, without a limp pose.
@@ -73,6 +86,7 @@ Throughout: more objects and detail where it is cheap to add.
 
 ## Not verified
 
+- Round 2: the fixes were not played again by QA or reread by Reviewer. The pool and Cat World were walked, but object placement was only judged from screenshots. Climbing near the map edge was not tried. The HUD was checked at 1280x800 and 900x600 only; at phone width the minimap overlaps the player card.
 - Round 1 fixes: the walker popping back onto its route and the missing lights under flyers were checked by reading the code and by the test suites, not by playing them.
 - First person: the gamepad toggle (D-pad right) has not been tried on a real gamepad.
 - Run-over: the glorp, the saucer and the lorries have not been played (car, hoverboard and broom have). Nobody was thrown into a tall wall or off a ledge. That animals are untouched was read in the code, not played.

@@ -19,9 +19,9 @@ function surface(c: number): { rank: number; fill: string } {
 
 /** The corner map is a disc top right; in split-screen it sits on the seam between the two views. The big map is centred. */
 const css = `
-.wh-map { position:absolute; right:16px; top:14px; width:176px; height:176px; border-radius:50%; background:#18222a; border:1px solid #ffffff59; box-shadow:0 0 0 3px #0b0d14e6,0 8px 20px #0009; }
+.wh-map { position:absolute; right:16px; top:14px; width:176px; height:176px; border-radius:50%; background:#18222a; border:4px solid #0b0d14; box-shadow:0 0 0 3px #8cff3a,0 0 0 6px #0b0d14,4px 7px 0 6px #0b0d14; }
 .wh-coop .wh-map { right:calc(50% - 74px); top:10px; width:148px; height:148px; }
-.wh-map.big, .wh-coop .wh-map.big { right:auto; left:50%; top:50%; transform:translate(-50%,-50%); border-radius:16px; z-index:4; box-shadow:0 0 0 3px #0b0d14e6,0 0 0 2000px #080910a6,0 18px 50px #000c; }
+.wh-map.big, .wh-coop .wh-map.big { right:auto; left:50%; top:50%; transform:translate(-50%,-50%); border-radius:16px; z-index:4; box-shadow:0 0 0 3px #8cff3a,0 0 0 6px #0b0d14,6px 9px 0 6px #0b0d14,0 0 0 2000px #0c0a2aa6; }
 `;
 
 interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number }

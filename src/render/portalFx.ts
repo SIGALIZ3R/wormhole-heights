@@ -29,6 +29,7 @@ uniform vec3 uInk;
 uniform float uTime;
 uniform float uOpen;
 uniform float uSeed;
+uniform float uEnd;
 varying vec2 vPos;
 varying vec3 vEye;
 const vec2 AX = vec2(${PORTAL_HALF.x.toFixed(3)}, ${PORTAL_HALF.y.toFixed(3)});
@@ -95,10 +96,26 @@ void main() {
   float shape = min(body, drops);
   float aa = fwidth(shape) + 1e-4;
   float alpha = 1.0 - smoothstep(-aa, aa, shape);
+  // Bolts: a few jagged sparks of lightning jump off the rim, each in a new place every few frames.
+  float bolt = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i), tick = floor(t * (7.0 + 2.0 * fi) + fi * 0.37);
+    float live = step(0.3, hash(vec2(fi * 3.1, tick + uSeed * 19.0))) * k;
+    vec2 p = rot(-(hash(vec2(fi, tick * 1.7 + uSeed)) * TAU)) * q;
+    float along = p.x, reach = 1.12 + 0.22 * hash(vec2(tick, fi + 2.0));
+    float jag = (noise(vec2(along * 16.0, fi * 5.0 + tick)) - 0.5) * 0.22 * smoothstep(0.84, 1.0, along);
+    float wid = 0.03 * (1.0 - 0.8 * smoothstep(0.9, reach, along));
+    float d = max(abs(p.y - jag) - wid, max(0.84 - along, along - reach));
+    bolt = max(bolt, live * (1.0 - smoothstep(-aa, aa, d)));
+  }
+  alpha = max(alpha, bolt);
   if (alpha < 0.02) discard;
 
-  // Tones lean violet as they darken, so the depths never go muddy whatever the colour.
-  vec3 hi = mix(uColor, vec3(1.0), 0.42), rim = mix(uColor, vec3(1.0), 0.3), mid = uColor * 0.8, dusk = uColor * 0.5 + vec3(0.045, 0.0, 0.085), deep = uColor * 0.27 + vec3(0.045, 0.004, 0.095), pit = uColor * 0.09 + vec3(0.03, 0.008, 0.07);
+  // Always electric green: a lime core for one end, a cooler emerald for the other, sinking to a green-black throat.
+  // uColor (whose pair it is, or the world it leads to) is only the thin ring inside the rim.
+  vec3 g = mix(vec3(0.42, 1.0, 0.06), vec3(0.04, 0.92, 0.42), uEnd);
+  vec3 hi = mix(g, vec3(0.92, 1.0, 0.8), 0.55), rim = mix(g, vec3(1.0), 0.16), mid = g * 0.62 + vec3(0.0, 0.08, 0.04), dusk = vec3(0.0, 0.34, 0.14) + g * 0.12, deep = vec3(0.0, 0.13, 0.07), pit = vec3(0.004, 0.035, 0.03);
+  vec3 tag = mix(uColor, vec3(1.0), 0.12);
   // The same point seen on each sheet further in.
   vec2 q1 = q - par * 0.1, q2 = q - par * 0.24, q3 = q - par * 0.4;
   // Each sheet has a hole with a wandering lip; through it you see the next one down.
@@ -107,15 +124,15 @@ void main() {
   float hole2 = length(q2) - (0.23 + 0.03 * sin(atan(q2.y, q2.x) * 3.0 + t * 2.4));
   float ar = fwidth(r) + 1e-4;
 
-  vec3 sheet0 = paint(arms(q, 4.0, 5.5, t * 1.5, vec2(t * 0.2, uSeed * 3.0)), mid, uColor, hi);
-  vec3 sheet1 = paint(arms(q1, 3.0, 7.0, t * 2.4, vec2(5.0, -t * 0.25)), dusk, mid, uColor);
+  vec3 sheet0 = paint(arms(q, 4.0, 5.5, t * 1.5, vec2(t * 0.2, uSeed * 3.0)), mid, g, hi);
+  vec3 sheet1 = paint(arms(q1, 3.0, 7.0, t * 2.4, vec2(5.0, -t * 0.25)), dusk, mid, g);
   vec3 sheet2 = paint(arms(q2, 3.0, 9.0, t * 3.6, vec2(t * 0.3, 11.0)), deep, dusk, mid);
   vec3 col = paint(arms(q3, 2.0, 12.0, t * 5.2, vec2(17.0)), pit * 0.6, pit, deep);
   // Every lip is lit along its edge and throws a shadow on the sheet below it.
   col *= 1.0 - 0.45 * band(-0.07, hole2, ar);
   col = mix(col, mix(sheet2, mid, 1.0 - band(0.022, hole2, ar)), band(0.0, hole2, ar));
   col *= 1.0 - 0.4 * band(-0.08, hole1, ar) * (1.0 - band(0.0, hole1, ar));
-  col = mix(col, mix(sheet1, uColor, 1.0 - band(0.026, hole1, ar)), band(0.0, hole1, ar));
+  col = mix(col, mix(sheet1, g, 1.0 - band(0.026, hole1, ar)), band(0.0, hole1, ar));
   col *= 1.0 - 0.4 * band(-0.09, hole0, ar) * (1.0 - band(0.0, hole0, ar));
   col = mix(col, mix(sheet0, hi, 1.0 - band(0.03, hole0, ar)), band(0.0, hole0, ar));
 
@@ -133,15 +150,28 @@ void main() {
   }
   col = mix(col, mix(hi, vec3(1.0), 0.6), fleck);
 
+  // Crackle: short-lived jagged arcs running round inside the rim, each lit for a few frames in a new place.
+  float zap = 0.0;
+  float ang = atan(q.y, q.x);
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i), tick = floor(t * (9.0 + 3.0 * fi));
+    float on = step(0.52, noise(vec2(ang * 1.4 + fi * 3.7 + tick * 1.31, fi * 7.0 + tick * 0.73)));
+    float path = 0.72 + 0.1 * fi + 0.07 * (noise(vec2(ang * 9.0 + fi * 11.0, tick)) - 0.5) + 0.03 * (noise(vec2(ang * 31.0, tick + 4.0)) - 0.5);
+    float w = 0.011 + 0.006 * (1.0 - fi * 0.4);
+    zap = max(zap, on * (1.0 - band(w, abs(r - path), ar)));
+  }
+  col = mix(col, mix(hi, vec3(1.0), 0.75), zap * band(0.0, hole0, ar));
+
   // Rim: a bright roll round the outside with a broken hot line along it, its shadow on the surface, and one ink line closing every shape.
   float inside = min(-body, 0.88 - r);
-  col = mix(col, dusk, (1.0 - band(0.125, inside, aa)) * band(0.0, inside, aa));
+  col = mix(col, tag, (1.0 - band(0.125, inside, aa)) * band(0.0, inside, aa));
   col = mix(col, rim, 1.0 - band(0.095, inside, aa));
   float hot = (1.0 - band(0.07, -body, aa)) * band(0.04, -body, aa) * step(0.42, noise(dir * 2.6 + vec2(t * 0.35, uSeed * 9.0)));
   col = mix(col, vec3(1.0), hot * 0.92);
   col = mix(col, uInk, 1.0 - band(0.02, -shape, aa));
   col = mix(col, vec3(1.0), (1.0 - k) * (1.0 - k) * (1.0 - k));
 
+  col = mix(col, mix(g, vec3(1.0), 0.5), bolt);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -165,16 +195,17 @@ const state = (g: THREE.Group): PortalState => g.userData.portal as PortalState;
 /**
  * An upright oval whirlpool, centred on the group's origin in its local XY plane and facing local +Z
  * (so `lookAt` aims it; it is drawn the same from behind). It is opaque and hides whatever is behind it.
+ * The whirl is always electric green: `end` 0 is the lime end, 1 the cooler emerald one; `color` only paints the ring inside the rim.
  * The caller adds it to the scene, positions it and toggles `visible`; `updatePortals` plays the opening
  * whenever it appears or moves.
  */
-export function makePortal(color: number): THREE.Group {
+export function makePortal(color: number, end = 0): THREE.Group {
   const g = new THREE.Group();
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       uColor: { value: new THREE.Color(color) }, uInk: { value: new THREE.Color(0x1d1b2a) },
-      uTime: { value: 0 }, uOpen: { value: 0 }, uSeed: { value: (seeds++ * 0.381) % 1 },
+      uTime: { value: 0 }, uOpen: { value: 0 }, uSeed: { value: (seeds++ * 0.381) % 1 }, uEnd: { value: end },
     },
     vertexShader: VERT, fragmentShader: FRAG,
     // Solid: no blending, and it writes depth like any wall. The cut-out edge is smoothed by multisampling instead.
@@ -192,7 +223,7 @@ export function makePortal(color: number): THREE.Group {
     skin.userData.noInk = skin.userData.noOutline = true;
     g.add(skin);
   }
-  const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.42) }));
+  const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: end ? 0x0a5a34 : 0x2f6a0c }));
   core.userData.noInk = true;
   g.add(core);
   g.userData.portal = { mesh, mat, core, open: 0, target: 1, x: NaN, y: NaN, z: NaN } satisfies PortalState;
@@ -203,7 +234,6 @@ export function makePortal(color: number): THREE.Group {
 /** Recolours a portal in place. */
 export function setPortalColor(g: THREE.Group, color: number): void {
   (state(g).mat.uniforms.uColor!.value as THREE.Color).set(color);
-  (state(g).core.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(0.42);
 }
 
 /** Replays the opening, also making the portal visible. */

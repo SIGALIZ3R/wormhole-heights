@@ -7,18 +7,19 @@
     <meta name="description" content="Wormhole Heights: an original sci-fi cartoon sandbox set in a quiet suburb with a manageable number of rifts." />
     <meta name="theme-color" content="#141233" />
     <title>Wormhole Heights</title>
-    <!-- The rift from the logo, drawn inline: the game ships no image files. -->
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23141233'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='%23ff9a4d' stroke-width='9'/%3E%3Cpath d='M32 11a21 21 0 0 1 21 21' fill='none' stroke='%23ffd76a' stroke-width='9' stroke-linecap='round'/%3E%3Cpath d='M32 53a21 21 0 0 1-21-21' fill='none' stroke='%23b77dff' stroke-width='9' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%230b0d14'/%3E%3C/svg%3E" />
+    <!-- The rift from the logo, drawn inline: the game ships no image files (its one embedded file is the display font in public/fonts). -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23141233'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='%230b8a3e' stroke-width='9'/%3E%3Cpath d='M32 11a21 21 0 0 1 21 21' fill='none' stroke='%238cff3a' stroke-width='9' stroke-linecap='round'/%3E%3Cpath d='M32 53a21 21 0 0 1-21-21' fill='none' stroke='%232cf0a4' stroke-width='9' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%230b0d14'/%3E%3C/svg%3E" />
     <style>
+      @font-face { font-family: 'Luckiest Guy'; src: url(fonts/LuckiestGuy-Regular.ttf) format('truetype'); font-display: swap; }
       html, body { margin: 0; height: 100%; background: #141233; overflow: hidden; overscroll-behavior: none; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; -webkit-font-smoothing: antialiased; }
       #app { position: fixed; inset: 0; }
       #app canvas { display: block; width: 100%; height: 100%; }
       #ui { position: fixed; inset: 0; pointer-events: none; color: #f3f1ea; user-select: none; -webkit-user-select: none; }
       noscript { position: fixed; inset: 0; display: grid; place-items: center; color: #f3f1ea; font-size: 18px; }
       /* Shown until the game mounts its own interface over it (the title screen replaces everything inside #ui). */
-      .boot { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; text-align: center; background: linear-gradient(#141233 0%, #2c2157 55%, #7a3f6d 100%); }
-      .boot i { width: 64px; height: 64px; border-radius: 50%; border: 4px solid #0b0d14; box-shadow: 0 4px 0 #0b0d14; background: radial-gradient(circle, #0b0d14 0 22%, #0000 23%), conic-gradient(#ff9a4d, #ffd76a, #b77dff, #6c4bd8, #ff9a4d); animation: boot-spin 2.4s linear infinite; }
-      .boot b { font-size: 13px; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: #ffe9c4; }
+      .boot { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; text-align: center; background: linear-gradient(#0c0a2a 0%, #22145c 45%, #5b1b7a 80%, #b8327e 100%); }
+      .boot i { width: 64px; height: 64px; border-radius: 50%; border: 4px solid #0b0d14; box-shadow: 3px 5px 0 #0b0d14, 0 0 28px #8cff3a80; background: radial-gradient(circle, #03140a 0 22%, #0000 23%), conic-gradient(#0b8a3e, #8cff3a, #f2ffd8, #2cf0a4, #0b8a3e); animation: boot-spin 2.4s linear infinite; }
+      .boot b { font: 400 24px/1 'Luckiest Guy', 'Arial Rounded MT Bold', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #b8ff3c; -webkit-text-stroke: 2px #0b0d14; paint-order: stroke fill; text-shadow: 2px 3px 0 #0b0d14; }
       .boot p { margin: 0; max-width: 460px; font-size: 14px; line-height: 1.5; color: #d9d3e6; }
       .boot.failed i { animation: none; filter: grayscale(1) brightness(.7); }
       @keyframes boot-spin { to { transform: rotate(360deg); } }

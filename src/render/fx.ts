@@ -848,8 +848,10 @@ export function createFx(scene: THREE.Scene, ground: GroundFn, lite: boolean, fl
           sparks(6, ox, oy, oz, nx, ny, nz, 1, 3, pale, 0.4, 0.14, 0.035, 0);
           break;
         case 'portal':
+          // Electric: a crackle of lightning, a ring and a spray of green-white sparks.
+          glint(CRACKLE, ox, oy, oz, rr(0.5, 0.66), 0.14, color, 0.1);
           hoop(ox, oy, oz, 0.15, 0.7, 0.24, color);
-          sparks(6, ox, oy, oz, nx, ny, nz, 1, 3.5, pale, 0.4, 0.16, 0.035, 0);
+          sparks(8, ox, oy, oz, nx, ny, nz, 1, 4.5, 0xeaffd6, 0.4, 0.2, 0.03, 4);
           break;
         case 'wrench':
           glint(STAR, ox, oy, oz, 0.32, 0.14, 0xffd76a, 0.1);
@@ -913,8 +915,9 @@ export function createFx(scene: THREE.Scene, ground: GroundFn, lite: boolean, fl
           break;
         case 'portal':
           flash(x, y, z, dx, dy, dz, 0.5, 0.5, color, 0.08);
+          glint(CRACKLE, x + dx * 0.12, y + dy * 0.12, z + dz * 0.12, 0.3, 0.1, color, 0.05);
           hoop(x + dx * 0.15, y + dy * 0.15, z + dz * 0.15, 0.08, 0.36, 0.18, pale);
-          sparks(6, x, y, z, dx, dy, dz, 0.7, 5, pale, 0.3, 0.16, 0.035, 0);
+          sparks(6, x, y, z, dx, dy, dz, 0.7, 6, 0xeaffd6, 0.3, 0.2, 0.03, 4);
           break;
         default:
           flash(x, y, z, dx, dy, dz, 0.6, 0.34, color);
@@ -928,6 +931,8 @@ export function createFx(scene: THREE.Scene, ground: GroundFn, lite: boolean, fl
       bx = x; bz = z; bf = -1e9;
       glint(FLASH, x, y, z, 0.55, 0.045, 0xffffff, 0.4);
       glint(STAR, x, y, z, 0.75, 0.2, color, 0.35, 0.035);
+      glint(CRACKLE, x, y, z, 1.3, 0.2, color, 0.3, 0.02);
+      glint(CRACKLE, x, y, z, 0.9, 0.16, 0xeaffd6, 0.3, 0.12);
       hoop(x, y, z, 0.2, 1.9, 0.5, color);
       hoop(x, y, z, 0.1, 1.35, 0.45, pale, 0.12);
       // Motes rush in from all round and vanish into the middle.

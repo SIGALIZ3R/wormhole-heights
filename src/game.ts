@@ -8,7 +8,7 @@ import { OUTFITS, animateCharacter, buildCharacter, rideDrop, type CharacterRig 
 import { createFx } from './render/fx';
 import { buildShot, buildWeapon } from './render/weapons';
 import { DAY_LENGTH, applyTimeOfDay } from './render/daynight';
-import { NPC_VARIANTS, PAINTS, animateNpc, animateVehicle, buildNpc, buildTrafficCar, buildVehicle, type NpcRig, type VehicleRig } from './render/props';
+import { NPC_VARIANTS, PAINTS, animateAnimal, animateNpc, animateVehicle, buildAnimal, buildNpc, buildTrafficCar, buildVehicle, type AnimalRig, type NpcRig, type VehicleRig } from './render/props';
 import { InkPass } from './render/ink';
 import { buildLampGlow } from './render/lampGlow';
 import { buildCarLights, type Lit } from './render/carLights';
@@ -25,8 +25,9 @@ import { stepShots, volley, type Shot } from './sim/combat';
 import { ITEMS, ITEM_IDS, addEffect, has, modify, strength, tickEffects, type ActiveEffect, type ItemId, type Modified } from './sim/effects';
 import { WEAPONS, WEAPON_IDS, createInventory, grantWeapon, launchDirection, nextItem, nextWeapon, openWheel, selectWeapon, steerWheel, takeItem, tickInventory, tryFire, type Inventory, type WeaponId, type Wheel } from './sim/inventory';
 import { JOBS_REV, MISSIONS, advance, restoreMission, type GameEvent, type MissionState } from './sim/missions';
-import { NPC_SPEC, RUN_OVER, createNpc, hurtNpc, runOver, separate, stepNpc, type Npc, type NpcKind } from './sim/npc';
+import { NPC_SPEC, RUN_OVER, animalPhaseRate, createNpc, hurtNpc, runOver, separate, stepNpc, type Npc, type NpcKind } from './sim/npc';
 import { BASE_STATS, BODY_SIZE, createPlayer, followIntent, stepPlayer, type Intent, type Player } from './sim/player';
+import { climbFacing, findGrab, grab as takeHold, GRAB_AFTER, stepClimb } from './sim/climb';
 import { PAIR_ID, PORTAL_COOLDOWN, createHints, createPair, destinationIndex, exitPortal, farEnd, findDestination, findEntry, hintOnArrive, hintOnFire, listDestinations, nextDestination, opensBothEnds, place, tryTeleport, type Arrival, type HintState, type Portal, type PortalPair } from './sim/portals';
 import { CHAPTERS, STORY_REV, advanceStory, currentBeat, newStory, nextBeat, restoreStory, type StoryState } from './sim/story';
 import { onRoad } from './sim/life';
@@ -34,11 +35,12 @@ import { createLife } from './systems/life';
 import type { GameCtx, System } from './systems/system';
 import { createTraffic, type TrafficSystem } from './systems/traffic';
 import { createWizards } from './systems/wizards';
-import { ROAD_KINDS, VEHICLES, crashDamage, createVehicle, findParkedCars, lookLift, nearestVehicle, stepVehicle, type Drive, type HeavyKind, type ParkedCar, type Vehicle, type VehicleKind } from './sim/vehicles';
+import { createCats } from './systems/cats';
+import { KITTY_SCALE, ROAD_KINDS, VEHICLES, crashDamage, createVehicle, findParkedCars, lookLift, nearestVehicle, stepVehicle, type Drive, type HeavyKind, type ParkedCar, type Vehicle, type VehicleKind } from './sim/vehicles';
 import { BlockIndex, type Block } from './world/blocks';
 import { BUNKER, bunkerAt, bunkerContent, floorRect, liftAt, liftExit, liftStops, openLift, rideView, steerLift, stepRide, type LiftState } from './world/bunker';
 import { CASTLE } from './world/castle';
-import { DIMENSIONS, dimensionAt } from './world/dimensions';
+import { CAT_MAT, DIMENSIONS, dimensionAt } from './world/dimensions';
 import { HOUSE_FLOOR, SPAWN } from './world/house';
 import { C } from './world/palette';
 import { CRAG, HILL, LAKE, buildWorld } from './world/town';
@@ -51,7 +53,8 @@ const DT = 1 / 60;
 const INDOOR_LIGHT = new THREE.Color(0xfff0d6), INDOOR_BOUNCE = new THREE.Color(0x9a8c7c);
 const NAMES = { bram: 'Bram', pip: 'Pip' } as const;
 /** Each player's own portal colour, for a pair they place end by end. */
-const PORTAL_COLORS = [0xff8a3d, 0x9b6cff];
+/** Each player's Wormhole Dialler: electric lime for player one, a cooler emerald for player two (render/portalFx.ts keeps every whirl green). */
+const PORTAL_COLORS = [0x8cff3a, 0x2cf0a4];
 /** A door to a dialled place opens no further than this from the gun, metres: on whatever the shot hits first, else on the ground there. */
 const DOOR_REACH = 6;
 /** How far the crosshair reaches when nothing is under it, metres. */
@@ -63,9 +66,10 @@ const WORLD_LOOK: Record<string, { color: number; blurb: string }> = {
   'Candy Wasteland': { color: 0xff6fb0, blurb: 'Sugar dunes and a river of syrup' },
   'Topsy-Turvy Mall': { color: 0xf2b84b, blurb: 'Closed for ever. Mind the staff' },
   'Low-Gravity Moon': { color: 0x9fc4ff, blurb: 'Big jumps, slow falls' },
+  'Cat World': { color: 0xffa6c9, blurb: 'Cat trees, yarn, and bowls like ponds' },
 };
-/** The three standing gates on the home lot: a row down the east edge of the driveway, facing it, one per world. */
-const GATE_ROW = { x: 19.3, z: [8.1, 11.3, 14.5], yaw: -Math.PI / 2 } as const;
+/** The standing gates on the home lot, one per world: a row down the east edge of the driveway facing it, the fourth just behind it by the garage. */
+const GATE_ROW = { x: 19.3, z: [8.1, 11.3, 14.5, 4.9], yaw: -Math.PI / 2 } as const;
 /** Where "Home" on the destination wheel opens, and where a world's teal gate lets you out: the front lawn, looking at the street. */
 const HOME: Arrival = { name: 'Home', x: 0.5, y: 0, z: 11.5, yaw: 0, blurb: 'The front lawn', color: C.teal };
 
@@ -222,9 +226,20 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     createVehicle('broom', 9.4, 0, 10.8, 0.5),
     ...CASTLE.brooms.map((b) => createVehicle('broom', b.x, Math.max(b.y, world.ground(b.x, b.z)), b.z, b.yaw)),
     ...bunkerLife.rides.map((r) => createVehicle(r.kind, r.x, r.y, r.z, r.yaw ?? 0)),
+    // Small cats waiting to be ridden on their mat in Cat World, in a ring facing out.
+    ...[0, 1, 2, 3].map((i) => { const a = (i / 4) * Math.PI * 2 + 0.4, x = CAT_MAT.x + Math.sin(a) * 2.8, z = CAT_MAT.z + Math.cos(a) * 2.8; return createVehicle('kitty', x, world.ground(x, z), z, a); }),
   ];
   /** A ride's model: a car off the street wears its traffic model in its own paint, the rest are one of a kind. */
+  /** The cat rig under each ridden kitty (sim/vehicles.ts 'kitty'), by the ride rig's root. */
+  const kittyRigs = new Map<THREE.Object3D, AnimalRig>();
   const rigFor = (v: Vehicle): VehicleRig => {
+    if (v.kind === 'kitty') {
+      const cat = buildAnimal('cat', [0xe9a45c, 0x8d8d92, 0xf3efe5, 0x2c2b36][vehicles.indexOf(v) % 4], vehicles.indexOf(v), lite);
+      cat.inner.scale.setScalar(KITTY_SCALE);
+      cat.root.rotation.order = 'YXZ'; cat.root.name = 'ride:kitty';
+      kittyRigs.set(cat.root, cat);
+      return { root: cat.root, spin: [], legs: [], tint: cat.tint };
+    }
     if (v.blocks) {
       // Driven as it stood: the same blocks, drawn about the vehicle's own middle and turned back to face +z.
       const own = v.blocks, mesh = new WorldMesh(own.list.map((k) => ({ ...k, x: k.x - own.x, y: k.y - own.y, z: k.z - own.z, inside: false, detail: false, tag: undefined })), lite, false);
@@ -475,13 +490,13 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
   };
 
   // --- Portals: each gun's pair, and the standing gates -------------------
-  const makePortalMesh = (color: number): THREE.Group => {
-    const g = makePortal(color);
+  const makePortalMesh = (color: number, end = 0): THREE.Group => {
+    const g = makePortal(color, end);
     g.visible = false;
     scene.add(g);
     return g;
   };
-  const portalMeshes = actors.map((_, i) => ({ a: makePortalMesh(PORTAL_COLORS[i]!), b: makePortalMesh(PORTAL_COLORS[i]!) }));
+  const portalMeshes = actors.map((_, i) => ({ a: makePortalMesh(PORTAL_COLORS[i]!), b: makePortalMesh(PORTAL_COLORS[i]!, 1) }));
   const showPortal = (owner: number, end: 'a' | 'b', p: Portal, yaw: number, color: number): void => {
     const mesh = portalMeshes[owner]![end];
     setPortalColor(mesh, color);
@@ -831,7 +846,11 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     }
   }
   const streetLife = createLife(ctx), traffic: TrafficSystem = createTraffic(ctx);
-  const systems: System[] = [streetLife, traffic, createWizards(ctx)];
+  const cats = createCats(ctx);
+  const systems: System[] = [streetLife, traffic, createWizards(ctx), cats];
+  // What a hero cannot climb (sim/climb.ts): glass, furniture and fittings indoors, and the big cats (they move).
+  const GLASS = new Set<number>([C.glass, C.glassDark, 0x9cc3cf, 0x8fb1b5]);
+  const noClimb = (blk: Block): boolean => !!blk.inside || GLASS.has(blk.color) || blk.tag === 'cat';
   /** How many things have blown up so far (for the browser tests). */
   let blasts = 0;
   /** A creature that has just been finished comes apart where it stood: nobody simply vanishes. */
@@ -972,6 +991,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     const a = actors[i]!;
     if (a.riding >= 0) leave(i);
     a.transit = null;
+    a.p.climb = null; a.p.climbPush = 0; // dying mid-haul does not finish the haul after waking up in the lab
     a.lift = null; // a ride in the lift ends here too: nobody is carried off to a floor after waking up in the lab
     a.p.body.x = SPAWN.x + i * 1.5; a.p.body.y = SPAWN.y + 0.2; a.p.body.z = SPAWN.z;
     a.p.body.vx = a.p.body.vy = a.p.body.vz = 0;
@@ -992,7 +1012,9 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     if (v) { const sp = VEHICLES[v.kind]; seat.cam.update(v.body.x, v.body.y + sp.seatY + 0.9, v.body.z, dt, index, world.ground, sp.camDist, sp.camShoulder ?? 0.9, sp.camLift ?? 0.6); return; }
     // A taller hero gets a little more room; a shrunk or bulked one keeps the same picture at their size.
     const s = Math.max(0.6, Math.min(2.4, a.mod.stats.scale));
-    seat.cam.update(b.x, b.y + b.h, b.z, dt, index, world.ground, (3.6 + 1.1 * BODY_SIZE[a.p.id].h) * s, 0.55 * s, 0.25 * s);
+    // On a wall the view pulls back and up a little, to see the hero against it and the way up.
+    const cl = a.p.climb ? 1 : 0;
+    seat.cam.update(b.x, b.y + b.h, b.z, dt, index, world.ground, (3.6 + 1.1 * BODY_SIZE[a.p.id].h) * s * (1 + 0.35 * cl), 0.55 * s, (0.25 + 0.9 * cl) * s);
   };
 
   const aimDir = new THREE.Vector3();
@@ -1031,7 +1053,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       dx = aimDir.x * far; dy = aimDir.y * far; dz = aimDir.z * far; len = far;
     }
     const dir = launchDirection(dx, dy, dz, spec.speed, spec.gravity);
-    const color = id === 'portal' ? (opensBothEnds(a.dest) ? findDestination(dests, a.dest).color : PORTAL_COLORS[i]!) : spec.color;
+    const color = id === 'portal' ? PORTAL_COLORS[i]! : spec.color;
     for (const shot of volley(id, i, end, sx, sy, sz, dir.x, dir.y, dir.z, a.mod.damage, volleys++)) {
       // A dialled door opens right in front of whoever asked for it, never at the far end of the street.
       if (id === 'portal' && opensBothEnds(a.dest)) shot.life = Math.min(shot.life, DOOR_REACH / spec.speed);
@@ -1235,6 +1257,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
 
       if (a.riding >= 0) {
         const v = vehicles[a.riding]!;
+        a.p.climb = null;
         if (v.riders[0] === i && controlled(i)) drives[a.riding] = { mx: mine.mx, mz: mine.mz, throttle: c.moveY, steer: c.moveX, up: c.up, down: c.down, jump: c.jump, boost: c.sprint, lift: VEHICLES[v.kind].noseFly ? lookLift(c.moveY, seat.cam.pitch - 0.24) : 0 };
         if (v.riders[0] === i && controlled(i) && v.kind === 'saucer') beaming[a.riding] = c.fire;
         if (v.riders[0] === i && controlled(i) && VEHICLES[v.kind].steers) {
@@ -1270,9 +1293,30 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
         return;
       }
       if (a.transit) { a.transit.t += DT; if (a.transit.t >= TRANSIT_OUT) a.transit = null; }
+      if (a.p.climb && (a.transit || a.lift)) a.p.climb = null;
+      if (a.p.climb) {
+        // On a wall (sim/climb.ts): W/S up and down, A/D along it, Space kicks off backwards, C lets go. A hero who is
+        // not being steered (the companion, after a swap) lets go.
+        const cl = a.p.climb, on = controlled(i), pressed = c.jump && !a.p.jumpHeld;
+        a.p.jumpHeld = c.jump;
+        const r = stepClimb(b, cl, { up: on ? c.moveY : 0, side: on ? c.moveX : 0, jump: on && pressed, drop: !on || c.down }, DT, index, world.ground, noClimb);
+        a.p.facing = climbFacing(cl);
+        if (r !== 'climbing' && r !== 'mantling') {
+          a.p.climb = null;
+          a.p.airTime = 1; // no ground jump straight off the wall's foot
+          if (r === 'jumped') { a.p.facing += Math.PI; sound.play('jump'); }
+          if (r === 'mantled') sound.play('land');
+        }
+        a.wasGrounded = b.grounded; a.blocked = false;
+        return;
+      }
       const intent = controlled(i) ? mine : followIntent(a.p, actors[active]!.p, a.blocked, heelSpot());
       const res = stepPlayer(a.p, intent, a.mod.stats, DT, index, world.ground);
       a.blocked = res.hitWall;
+      // Pushing on into a wall too tall to step over, the hands take hold of it after a moment.
+      const grab = controlled(i) && !a.mod.stats.smash ? findGrab(b, intent.mx, intent.mz, index, noClimb) : null;
+      a.p.climbPush = grab ? a.p.climbPush + DT : 0;
+      if (grab && a.p.climbPush >= GRAB_AFTER) { a.p.climb = grab; a.p.climbPush = 0; takeHold(b, grab); a.p.facing = climbFacing(grab); }
       // Nobody is walked through: a body in the way stops a hero, and gives a little if it can.
       separate(b, npcs, index);
       if (a.mod.stats.smash) {
@@ -1340,9 +1384,9 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       v.riders.forEach((r, seatNo) => {
         const b = actors[r]!.p.body;
         // Side by side in a car or a saucer; one behind the other astride a glorp or a broom.
-        const tandem = v.kind === 'glorp' || v.kind === 'broom';
+        const tandem = v.kind === 'glorp' || v.kind === 'broom' || v.kind === 'kitty';
         const side = VEHICLES[v.kind].seats > 1 && !tandem ? (seatNo === 0 ? -0.45 : 0.45) : 0;
-        const back = v.kind === 'glorp' ? (seatNo === 0 ? 0.2 : -0.6) : v.kind === 'broom' ? (seatNo === 0 ? 0.28 : -0.42) : v.kind === 'car' ? 0.1 : 0;
+        const back = v.kind === 'glorp' || v.kind === 'kitty' ? (seatNo === 0 ? 0.2 : -0.6) : v.kind === 'broom' ? (seatNo === 0 ? 0.28 : -0.42) : v.kind === 'car' ? 0.1 : 0;
         b.x = v.body.x + Math.cos(v.yaw) * -side + Math.sin(v.yaw) * back;
         b.z = v.body.z + Math.sin(v.yaw) * side + Math.cos(v.yaw) * back;
         b.y = v.body.y + VEHICLES[v.kind].seatY + (VEHICLES[v.kind].flies ? Math.sin(v.pitch) * back : 0);
@@ -1681,7 +1725,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       rig.root.rotation.order = 'YXZ';
       rig.root.rotation.set(v ? -v.pitch * tilt : 0, a.p.facing, v ? v.roll * tilt : 0);
       rig.body.scale.setScalar(a.mod.stats.scale);
-      animateCharacter(rig, a.p.walkPhase, v ? 0 : Math.hypot(b.vx, b.vz), !v && !b.grounded, time, { aim: v ? 0 : a.aim, pitch: a.aimPitch, recoil: a.recoil, swing: v ? 0 : a.swing, ride: v ? v.kind : null });
+      animateCharacter(rig, a.p.walkPhase, v ? 0 : Math.hypot(b.vx, b.vz), !v && !b.grounded && !a.p.climb, time, { aim: v ? 0 : a.aim, pitch: a.aimPitch, recoil: a.recoil, swing: v ? 0 : a.swing, ride: v ? (v.kind === 'kitty' ? 'glorp' : v.kind) : null, climb: !v && a.p.climb ? { phase: a.p.climb.phase, mantle: a.p.climb.mantle } : null });
       // The weapon in hand follows the selection; it is drawn only while it is up or swinging, and always for the portal gun.
       if (rig.grip && (a.heldId !== a.inv.weapon || a.held?.parent !== rig.grip)) {
         a.held?.removeFromParent();
@@ -1698,7 +1742,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       if (v && v.kind !== 'board') {
         // Sitting: the body's feet are at the seat, so the model drops by the length of its own legs (Bram's are twice Pip's).
         // animateCharacter has already seated the limbs for this ride (the ride pose); rideDrop is how far down the seat is.
-        rig.root.position.y -= rideDrop(rig, v.kind);
+        rig.root.position.y -= rideDrop(rig, v.kind === 'kitty' ? 'glorp' : v.kind);
       }
       // Brew makes you lean; turbo makes you blur forward.
       rig.body.rotation.z = Math.sin(time * 2.3) * 0.25 * strength(a.effects, 'brew');
@@ -1712,6 +1756,12 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       rig.root.rotation.set(-v.pitch * tilt, v.yaw, v.roll * tilt + (v.kind === 'saucer' || v.kind === 'board' ? -Math.sin(time * 1.5) * 0.04 : 0));
       for (const w of rig.spin) w.rotation.x = v.phase / (VEHICLES[v.kind].road === undefined ? 0.48 : 0.34);
       animateVehicle(rig, time, v.speed);
+      const cat = kittyRigs.get(rig.root);
+      if (cat) {
+        // A ridden cat walks and runs by its speed (its stride is its own size's); left alone it sits and waits.
+        const sp = Math.hypot(v.body.vx, v.body.vz), mode = !v.body.grounded ? 'run' : sp > 7 ? 'run' : sp > 0.6 ? 'walk' : v.riders.length ? 'stand' : 'sit';
+        animateAnimal(cat, mode, (v.phase / KITTY_SCALE) * animalPhaseRate('cat', mode === 'run'), time);
+      }
       rig.legs.forEach((leg, k) => (leg.rotation.x = Math.sin(v.phase * 1.6 + (k % 2 ? Math.PI : 0) + Math.floor(k / 2)) * Math.min(0.8, v.speed / 6)));
       if (rig.beam) {
         rig.beam.visible = !!beaming[i];
@@ -1922,14 +1972,16 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     get story() { return { ...story }; },
     give(id: WeaponId) { for (const a of actors) grantWeapon(a.inv, id); selectWeapon(actors[active]!.inv, id); },
     get npcs() { return npcs.filter((n) => !n.dead).length; },
+    /** The cats roaming Cat World (systems/cats.ts). */
+    get cats() { return cats.list(); },
     /** Loose street props: how many still stand, how many rides have knocked flying, and where the standing ones are. */
     get props() { return { standing: props.size, knocked, list: [...props.entries()].map(([tag, g]) => ({ tag, kind: tag.split(':')[1]!, x: g[0]!.x, y: g[0]!.y - g[0]!.h / 2, z: g[0]!.z })) }; },
     /** Puts the ride hero i is on at (x, z), facing yaw, at rest (for tests). */
     warpRide(i: number, x: number, z: number, yaw: number) { const v = vehicles[actors[i]!.riding]; if (!v) return; v.body.x = x; v.body.z = z; v.body.y = world.ground(x, z); v.body.vx = v.body.vy = v.body.vz = 0; v.speed = 0; v.yaw = yaw; },
     /** Creatures lying or flying limp after being run over (sim/npc.ts Ragdoll). */
     get ragdolls() { return npcs.filter((n) => n.rag && !n.dead).map((n) => ({ kind: n.kind, x: n.body.x, y: n.body.y, z: n.body.z, rest: n.rag!.rest, angle: n.rag!.angle, health: n.health })); },
-    get players() { return actors.map((a) => ({ id: a.p.id, x: a.p.body.x, y: a.p.body.y, z: a.p.body.z, grounded: a.p.body.grounded, riding: vehicles[a.riding]?.kind ?? null, effects: a.effects.map((e) => e.id), dim: a.dim, portals: (a.pair.a ? 1 : 0) + (a.pair.b ? 1 : 0), weapon: a.inv.weapon, weapons: a.inv.weapons, transit: !!a.transit, dest: a.dest })); },
-    warp(i: number, x: number, y: number, z: number) { const b = actors[i]!.p.body; b.x = x; b.y = y; b.z = z; b.vx = b.vy = b.vz = 0; },
+    get players() { return actors.map((a) => ({ id: a.p.id, x: a.p.body.x, y: a.p.body.y, z: a.p.body.z, grounded: a.p.body.grounded, riding: vehicles[a.riding]?.kind ?? null, effects: a.effects.map((e) => e.id), dim: a.dim, portals: (a.pair.a ? 1 : 0) + (a.pair.b ? 1 : 0), weapon: a.inv.weapon, weapons: a.inv.weapons, transit: !!a.transit, dest: a.dest, climbing: a.p.climb ? (a.p.climb.mantle >= 0 ? 'mantle' : 'wall') : null })); },
+    warp(i: number, x: number, y: number, z: number) { actors[i]!.p.climb = null; const b = actors[i]!.p.body; b.x = x; b.y = y; b.z = z; b.vx = b.vy = b.vz = 0; },
     look(yaw: number, pitch: number) { seats[0]!.cam.yaw = yaw; seats[0]!.cam.pitch = pitch; },
     /** The active player's portal destination id, and every id the wheel offers. */
     get dest() { return actors[active]!.dest; },
@@ -1963,7 +2015,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
     /** The scene itself, for poking at from the console. */
     scene,
     get camera() { return seats[0]!.cam.camera; },
-    get rides() { return vehicles.filter((v) => !inLimbo(v)).map((v) => ({ kind: v.kind, x: v.body.x, y: v.body.y, z: v.body.z, yaw: v.yaw, speed: v.speed, health: v.health, riders: v.riders.length })); },
+    get rides() { return vehicles.filter((v) => !inLimbo(v)).map((v) => ({ kind: v.kind, x: v.body.x, y: v.body.y, z: v.body.z, yaw: v.yaw, speed: v.speed, health: v.health, riders: v.riders.length, len: VEHICLES[v.kind].len ?? v.body.r * 2, wide: VEHICLES[v.kind].wide ?? v.body.r * 2, h: v.body.h })); },
     /** The cars driving about (by id), the parked ones that can be driven off, and what the nearest car to player i would be called. */
     get cars() { return traffic.cars(); },
     get parkedCars() { return [...parkedByBody.values()].filter((p) => p.runs).map((p) => ({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, kind: p.kind })); },

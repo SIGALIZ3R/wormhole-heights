@@ -6,7 +6,7 @@ export const ROAD_KINDS = ['sedan', 'hatchback', 'pickup', 'van', 'taxi', 'polic
 export type RoadKind = (typeof ROAD_KINDS)[number];
 /** Working vehicles that stand about town as blocks and are driven as they stand (no traffic model): the fire engine, the removals lorry. */
 export type HeavyKind = 'fireengine' | 'lorry';
-export type VehicleKind = 'car' | 'board' | 'glorp' | 'saucer' | 'broom' | RoadKind | HeavyKind;
+export type VehicleKind = 'car' | 'board' | 'glorp' | 'saucer' | 'broom' | 'kitty' | RoadKind | HeavyKind;
 
 export interface VehicleSpec {
   label: string;
@@ -53,6 +53,9 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   saucer: { label: 'the saucer', r: 1.9, h: 1.6, maxSpeed: 30, accel: 20, steers: false, jump: 0, flies: true, seats: 2, seatY: 0.75, camDist: 12, camShoulder: 0, camLift: 2.6 },
   // Flies like the saucer but is quicker on the stick, in the turn and in the climb.
   broom: { label: 'broomstick', r: 0.5, h: 0.6, maxSpeed: 27, accel: 26, steers: false, jump: 0, flies: true, seats: 2, seatY: 0.38, camDist: 6.5, camShoulder: 0.95, camLift: 0.75, len: 2.3, wide: 0.6, climb: 16, turn: 12, hover: 1.1, noseFly: true },
+  // A small cat of Cat World, pony-sized, drawn with the cat rig (KITTY_SCALE times the town cat): quick, tight in the turn,
+  // and Space jumps it 2 m up, over the water bowl's rim and up the cat tree's pads.
+  kitty: { label: 'the kitty', r: 0.5, h: 1.1, maxSpeed: 15, accel: 30, steers: false, jump: 10, flies: false, seats: 2, seatY: 0.95, camDist: 6.5, camShoulder: 0.6, camLift: 1.1, len: 2, wide: 0.7, turn: 14, mass: 0.6 },
   // The street's own: every one of them can be taken. Quick ones turn and stop well, big ones do neither.
   sedan: road(0, 'the saloon', { maxSpeed: 26, accel: 13, len: 4.4, wide: 1.8, h: 1.45 }),
   hatchback: road(1, 'the hatchback', { maxSpeed: 24, accel: 14.5, steerRate: 2.5, len: 3.9, wide: 1.75, h: 1.45, mass: 0.85, horn: 'honk' }),
@@ -116,6 +119,8 @@ export interface Drive {
 }
 
 /** No flyer climbs past this: the academy's crag is 68 m high and its towers stand well above that. */
+/** How many times the town cat a rideable kitty is drawn. */
+export const KITTY_SCALE = 3.2;
 export const FLIGHT_CEILING = 230;
 /** Older name for FLIGHT_CEILING. */
 export const SAUCER_CEILING = FLIGHT_CEILING;

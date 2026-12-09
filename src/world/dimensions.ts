@@ -18,7 +18,11 @@ export const DIMENSIONS: Dimension[] = [
   { name: 'Candy Wasteland', x: 1000, z: 0, half: 90, groundColor: 0xe6c3bd, sky: 0xd9a48c, gravity: 1, arrive: { x: 1000, y: 0, z: 60 } },
   { name: 'Topsy-Turvy Mall', x: 2000, z: 0, half: 70, groundColor: 0x4a4458, sky: 0x17141f, gravity: 1, arrive: { x: 2000, y: 0.3, z: 50 } },
   { name: 'Low-Gravity Moon', x: 3000, z: 0, half: 100, groundColor: 0xb4b6c2, sky: 0x05060f, gravity: 0.28, arrive: { x: 3000, y: 0, z: 60 } },
+  { name: 'Cat World', x: 4000, z: 0, half: 90, groundColor: 0xefd3dc, sky: 0xbfe0ef, gravity: 1, arrive: { x: 4000, y: 0, z: 60 } },
 ];
+
+/** In Cat World: the mat by the arrival point where the small rideable cats wait (world x, z and how far round it is kept clear). */
+export const CAT_MAT = { x: 3986, z: 54, r: 5 } as const;
 
 /** Flat, slightly greyed colours of the pocket dimensions. */
 const K = {
@@ -918,11 +922,216 @@ function moonLife(put: Put, gy: (x: number, z: number) => number, keep: Spot[]):
   }
 }
 
+/** Soft cat-world pastels. */
+const P = {
+  pink: 0xf4b6c8, rose: 0xe58fab, lilac: 0xc9b6e8, mint: 0xb3e2cd, butter: 0xf5e2a0, peach: 0xf6c4a2, sky: 0x9fcbe6, cream: 0xfbf1e2,
+  box: 0xcf9f66, boxDark: 0xa57946, tape: 0xe3c48c, sisal: 0xd9c08c, sisalDark: 0xb39663, carpet: 0xa9a4d6, carpetDark: 0x8a85bd,
+  bowlBlue: 0x7ea8e2, bowlPink: 0xe7889f, milk: 0x8fd0ea, kibble: 0xb0743f, kibbleDark: 0x8a5530, rock: 0xb7c3d0, rockDark: 0x93a2b3,
+  grey: 0xa8a4b0, nose: 0xe57a98, leaf: 0x7fc79a, sun: 0xfff1b0, frame: 0xfbf6ee, curtain: 0xb9a6e0, ink: 0x3a3346,
+} as const;
+
+/**
+ * Cat World: everything a cat could want, at the size a cat sees it. A cat tree you climb by its spiral of pads to a bed at
+ * the top, scratching posts, cardboard boxes big enough to walk into, yarn balls, a water bowl you wade into and a food bowl
+ * you can stand on, fish-shaped rocks, paw prints leading everywhere, a hill with ears, and a sunny window sill to nap on.
+ * The arrival is at the south (+z) end; the mat west of it is where the small cats wait (CAT_MAT).
+ */
+function buildCat(b: Block[], rng: Rng): void {
+  const o = DIMENSIONS[3]!, put = putter(b, o);
+  const keep: Spot[] = [[0, 60, 9], [-6, 66, 3], [5, 56, 4], [CAT_MAT.x - o.x, CAT_MAT.z - o.z, CAT_MAT.r + 1]];
+  const wet = (): Partial<Block> => { const e = air('cyl'); e.tag = 'water'; return e; };
+  /** A ball you cannot walk into: a round skin and stacked discs just inside it. */
+  const ball = (cx: number, cz: number, dia: number, color: number, band: number): void => {
+    put(cx, 0, cz, dia, dia, dia, color, air('sphere'));
+    const n = Math.max(6, Math.ceil(dia / 0.4));
+    for (let k = 0; k < n; k++) {
+      const rr = Math.sqrt(Math.max(0, 1 - (2 * ((k + 0.5) / n) - 1) ** 2));
+      put(cx, (k / n) * dia, cz, dia * rr, dia / n, dia * rr, color, so('cyl'));
+    }
+    for (const t of [0.22, 0.4, 0.6, 0.78]) { const rr = Math.sqrt(1 - (2 * t - 1) ** 2); put(cx, t * dia - 0.12, cz, dia * rr + 0.06, 0.24, dia * rr + 0.06, band, air('cyl')); }
+  };
+  /** A cat's ear: a solid cone (it collides as its box, high on a hill where nobody stands at its corners). */
+  const peak = (cx: number, y0: number, cz: number, w: number, h: number, d: number, color: number): void => {
+    put(cx, y0, cz, w, h, d, color, so('cone'));
+  };
+  /** A paw print: the big pad and four toes, flat on the ground, pointing along (dx, dz). */
+  const paw = (x: number, z: number, dx: number, dz: number, s: number, color: number): void => {
+    put(x, 0.01, z, 1.0 * s, 0.02, 0.9 * s, color, air('sphere'));
+    for (const [u, v] of [[-0.55, 0.55], [-0.2, 0.85], [0.2, 0.85], [0.55, 0.55]] as const) put(x + (u * dz + v * dx) * s, 0.012, z + (-u * dx + v * dz) * s, 0.36 * s, 0.02, 0.36 * s, color, air('sphere'));
+  };
+  /** Paw prints walking from a to b, left and right in turn. */
+  const trail = (pts: readonly (readonly [number, number])[], color: number): void => {
+    along(pts, 2.3, (x, z, ux, uz, i) => { const side = i % 2 ? 0.55 : -0.55; paw(x + uz * side, z - ux * side, ux, uz, 1.1, color); });
+  };
+  /** A cardboard box big enough to walk into: open top with its flaps folded out, a doorway cut in the front. */
+  const cardboard = (cx: number, cz: number, fx: number, fz: number, w: number, d: number, h: number): void => {
+    const at = facing(put, cx, cz, fx, fz), t = 0.3, door = Math.min(3, w - 2), side = (w - door) / 2;
+    at(0, 0, -d / 2 + t / 2, w, h, t, P.box);
+    for (const s of [-1, 1]) at(s * (w / 2 - t / 2), 0, 0, t, h, d - 2 * t, P.box);
+    for (const s of [-1, 1]) at(s * (door / 2 + side / 2), 0, d / 2 - t / 2, side, h, t, P.box);
+    at(0, 3.2, d / 2 - t / 2, door, h - 3.2, t, P.box);
+    at(0, h, -d / 2 - d * 0.22, w, 0.1, d * 0.44, P.boxDark, so('box')); at(0, h, d / 2 + d * 0.22, w, 0.1, d * 0.44, P.boxDark, so('box'));
+    for (const s of [-1, 1]) at(s * (w / 2 + w * 0.2), h, 0, w * 0.4, 0.1, d, P.boxDark, so('box'));
+    at(0, h - 0.4, d / 2 + 0.01, door + 0.6, 0.5, 0.02, P.tape, air()); at(0, h - 0.6, -d / 2 - 0.01, 1.2, 0.8, 0.02, P.tape, air());
+    for (const s of [-1, 1]) at(s * w * 0.25, 0.02, 0, 1.6, 0.04, 1.1, s > 0 ? P.cream : P.pink, air('round')); // a blanket and somebody's sock inside
+    keep.push([cx, cz, Math.max(w, d) * 0.75]);
+  };
+  /** A bowl the size of a pond. Water: a rim of posts under a round skin you wade through. Food: solid, heaped with kibble. */
+  const bowl = (cx: number, cz: number, r: number, h: number, color: number, water: boolean): void => {
+    const skin = (): Partial<Block> => (water ? wet() : air('cyl'));
+    put(cx, 0, cz, 2 * r + 1.2, 0.2, 2 * r + 1.2, dim2(color), air('cyl')); // the foot ring
+    put(cx, 0, cz, 2 * r, h, 2 * r, color, skin());
+    put(cx, h - 0.32, cz, 2 * r + 0.1, 0.26, 2 * r + 0.1, P.cream, skin()); // the white band under the rim
+    const rr = r - 0.75, n = Math.ceil((2 * Math.PI * rr) / 0.9);
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; put(cx + Math.cos(a) * rr, 0, cz + Math.sin(a) * rr, 1.0, h, 1.0, color, so('box')); }
+    if (water) {
+      put(cx, h, cz, 2 * r - 1.0, 0.03, 2 * r - 1.0, P.milk, { ...wet(), glow: false });
+      put(cx - r + 2.2, 0, cz, 1.6, 0.7, 2.4, color, so('round')); // a ledge inside, to climb out by
+    } else {
+      mound(put, cx, h - 0.6, cz, 2 * r - 0.9, 1.4, 2 * r - 0.9, P.kibble);
+      for (let k = 0; k < 18; k++) { const a = k * 2.4, q = Math.sqrt((k + 0.5) / 18) * (r - 1.6); put(cx + Math.cos(a) * q, h + 0.55 - (q / r) * 0.6, cz + Math.sin(a) * q, 0.7, 0.4, 0.6, k % 3 ? P.kibble : P.kibbleDark, gh('round')); }
+    }
+    keep.push([cx, cz, r + 2]);
+  };
+  /** A round cat bed: a soft rim you hop over and a puffed cushion inside it. */
+  const bed = (cx: number, cz: number, r: number, rim: number, cushion: number): void => {
+    put(cx, 0, cz, 2 * r, 0.8, 2 * r, rim, air('cyl'));
+    put(cx, 0.5, cz, 2 * r + 0.08, 0.16, 2 * r + 0.08, dim2(rim), air('cyl'));
+    const rr = r - 0.6, n = Math.ceil((2 * Math.PI * rr) / 0.9);
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; put(cx + Math.cos(a) * rr, 0, cz + Math.sin(a) * rr, 0.9, 0.8, 0.9, rim, so('box')); }
+    mound(put, cx, 0, cz, 2 * r - 1.6, 1.0, 2 * r - 1.6, cushion);
+    keep.push([cx, cz, r + 1.5]);
+  };
+  /** A rock shaped like a fish, lying on its side: a body, a tail, a fin and one eye. Pointing along +x when fx is 1. */
+  const fish = (cx: number, cz: number, fx: 1 | -1, s: number): void => {
+    mound(put, cx, -0.2, cz, 6 * s, 2.6 * s, 3 * s, P.rock);
+    put(cx - fx * 3.4 * s, 0, cz, 1.6 * s, 2.4 * s, 0.7 * s, P.rockDark, so('prismZ'));
+    put(cx - fx * 0.4 * s, 2.0 * s, cz, 1.6 * s, 0.8 * s, 0.3 * s, P.rockDark, gh('prismZ'));
+    for (const e of [-1, 1]) put(cx + fx * 2.0 * s, 1.0 * s, cz + e * 1.18 * s, 0.4 * s, 0.4 * s, 0.1 * s, P.ink, air('sphere'));
+    for (const e of [-1, 1]) put(cx + fx * 1.2 * s, 0.6 * s, cz + e * 1.3 * s, 0.1 * s, 1.2 * s, 0.06 * s, P.rockDark, air()); // the gill line
+    keep.push([cx, cz, 4.5 * s]);
+  };
+
+  // --- The arrival: a cat-faced arch over the paw path, the waiting mat for the small cats to the west ------------------
+  for (const s of [-1, 1]) { put(s * 4.6, 0, 46, 0.9, 6.4, 0.9, P.sisal, so('cyl')); put(s * 4.6, 0, 46, 1.6, 0.4, 1.6, P.carpet, so('cyl')); }
+  put(0, 6.2, 46, 10.6, 1.1, 1.1, P.pink, so('round'));
+  put(0, 6.8, 46, 3.2, 2.8, 1.2, P.cream, so('sphere'));
+  for (const s of [-1, 1]) { put(s * 1.0, 8.6, 46, 1.2, 1.3, 0.5, P.cream, gh('cone')); put(s * 1.0, 8.7, 46.28, 0.6, 0.8, 0.1, P.pink, air('cone')); put(s * 0.6, 8.1, 46.62, 0.36, 0.5, 0.06, P.ink, air('sphere')); }
+  put(0, 7.6, 46.64, 0.4, 0.3, 0.06, P.nose, air('sphere'));
+  for (const s of [-1, 1]) for (const k of [-1, 1]) put(s * 1.7, 7.6 + k * 0.15, 46.64, 1.4, 0.05, 0.04, P.ink, air());
+  const mx = CAT_MAT.x - o.x, mz = CAT_MAT.z - o.z;
+  put(mx, 0.01, mz, 10, 0.03, 10, P.lilac, air('cyl')); put(mx, 0.02, mz, 8.4, 0.03, 8.4, P.cream, air('cyl'));
+  paw(mx, mz - 0.6, 0, -1, 3.2, P.lilac);
+  for (let k = 0; k < 6; k++) { const a = k * 1.047 + 0.5; put(mx + Math.cos(a) * 7.4, 0, mz + Math.sin(a) * 7.4, 1.8, 0.5, 1.4, [P.pink, P.mint, P.butter][k % 3]!, so('round')); } // cushions round the mat
+
+  // --- The cat tree: a sisal trunk, four carpeted decks, a spiral of pads up the outside, a bed at the top ------------
+  const tx = 0, tz = -10;
+  put(tx, 0, tz, 4.4, 0.6, 4.4, P.carpetDark, so('round'));
+  put(tx, 0, tz, 2.0, 24.4, 2.0, P.sisal, so('cyl'));
+  for (let y = 1; y < 24; y += 1.4) put(tx, y, tz, 2.06, 0.12, 2.06, P.sisalDark, air('cyl'));
+  for (const y of [6.4, 12.4, 18.4, 24.4]) { put(tx, y - 0.5, tz, 5, 0.5, 5, P.carpet, so('round')); put(tx, y - 0.56, tz, 5.1, 0.1, 5.1, P.carpetDark, air('round')); }
+  for (let i = 0; i < 24; i++) {
+    const a = 1.6 + i * 0.75, top = 0.4 + i;
+    put(tx + Math.cos(a) * 3.6, top - 0.4, tz + Math.sin(a) * 3.6, 2.2, 0.4, 2.2, i % 2 ? P.carpet : P.lilac, so('round'));
+    put(tx + Math.cos(a) * 2.6, top - 0.6, tz + Math.sin(a) * 2.6, 0.3, 0.3, 0.3, P.sisalDark, air('cyl'));
+  }
+  put(tx, 24.4, tz, 4.2, 0.9, 4.2, P.pink, so('round')); put(tx, 24.8, tz, 3.0, 0.2, 3.0, P.cream, air('cyl')); // the bed at the top, sunk in
+  put(tx + 2.2, 17.9, tz, 0.08, 3.4, 0.08, P.ink, air('cyl')); put(tx + 2.2, 16.6, tz, 1.0, 1.0, 1.0, P.rose, gh('sphere')); // a pompom on a string
+  put(tx - 2.2, 11.9, tz + 0.5, 0.08, 2.6, 0.08, P.ink, air('cyl')); put(tx - 2.2, 11.3, tz + 0.5, 0.8, 0.6, 0.8, P.butter, gh('sphere'));
+  keep.push([tx, tz, 7.5]);
+
+  // --- Scratching posts, the condo, and the window-sill plateau with the sun coming in ---------------------------------
+  for (const [x, z, h, c] of [[-24, 30, 8, P.mint], [24, 26, 10, P.pink], [-40, -36, 7, P.butter], [30, -54, 9, P.lilac]] as const) {
+    put(x, 0, z, 3.2, 0.4, 3.2, c, so('round')); put(x, 0.4, z, 1.3, h, 1.3, P.sisal, so('cyl'));
+    for (let y = 1; y < h; y += 0.9) put(x, y, z, 1.36, 0.1, 1.36, P.sisalDark, air('cyl'));
+    put(x, h + 0.4, z, 2.8, 0.45, 2.8, c, so('round'));
+    put(x + 1.0, h - 1.4, z, 0.06, 2.0, 0.06, P.ink, air('cyl')); put(x + 1.0, h - 1.9, z, 0.7, 0.7, 0.7, P.rose, air('sphere'));
+    keep.push([x, z, 3]);
+  }
+  // The sill: a long white plateau under a window as tall as a house, sun lying across it in squares.
+  const wx0 = 54, wx1 = 71, wz0 = -46, wz1 = -14, wh = 4;
+  put((wx0 + wx1) / 2, 0, (wz0 + wz1) / 2, wx1 - wx0, wh, wz1 - wz0, P.frame);
+  put((wx0 + wx1) / 2, wh - 0.3, wz1 + 0.06, wx1 - wx0, 0.3, 0.12, P.cream, air());
+  for (let k = 0; k < 10; k++) put(wx0 - 0.3 - k * 0.6, 0, -36, 0.6, wh - 0.4 - k * 0.4, 4, P.carpet, so('box')); // the steps up
+  put(wx1 + 0.4, wh, (wz0 + wz1) / 2, 0.6, 22, wz1 - wz0, P.sun, { glow: true });
+  for (const z of [wz0 + 0.5, (wz0 + wz1) / 2, wz1 - 0.5]) put(wx1, wh, z, 1.2, 22, 1.0, P.frame);
+  for (const y of [wh + 7, wh + 14.5, wh + 22]) put(wx1, y - 0.5, (wz0 + wz1) / 2, 1.2, 1.0, wz1 - wz0, P.frame);
+  for (const z of [wz0 - 1.4, wz1 + 1.4]) put(wx1 - 0.6, 0, z, 2.2, wh + 22, 1.6, P.curtain, so('round'));
+  for (const [x, z] of [[58, -40], [64, -32], [58, -24], [66, -20]] as const) put(x, wh + 0.01, z, 5.2, 0.02, 5.2, 0xfff6c8, air('box', true));
+  for (const [x, z] of [[48, -36], [46, -26]] as const) put(x, 0.012, z, 4, 0.02, 5, 0xfff6c8, air('box', true));
+  put(60, wh, -42, 4.4, 0.8, 3.2, P.peach, so('round')); put(60, wh + 0.8, -42, 3.6, 0.2, 2.4, P.cream, air('round')); // a bed in the sun
+  put(67, wh, -18, 1.6, 1.4, 1.6, P.bowlPink, so('cyl')); put(67, wh + 1.4, -18, 2.6, 2.2, 2.6, P.leaf, so('sphere')); // catnip in a pot
+  keep.push([62, -30, 20], [49, -36, 4]);
+
+  // --- The hill with ears, at the far end ---------------------------------------------------------------------------
+  mound(put, 0, -0.4, -72, 36, 7.4, 22, P.peach);
+  for (const s of [-1, 1]) { peak(s * 9.5, 4.2, -72, 9, 11, 5, P.peach); put(s * 9.5, 4.6, -69.4, 5, 7.2, 0.8, P.pink, gh('cone')); }
+  put(0, 2.2, -61.6, 2.4, 1.6, 1.2, P.nose, gh('sphere'));
+  for (const s of [-1, 1]) put(s * 6, 3.6, -62.6, 2.2, 2.4, 0.8, P.ink, gh('sphere'));
+  mound(put, -64, -0.4, -58, 18, 4, 12, P.butter);
+  for (const s of [-1, 1]) peak(-64 + s * 4.8, 2.2, -58, 5, 6, 3, P.butter);
+  keep.push([0, -72, 20], [-64, -58, 11]);
+
+  // --- Bowls, boxes, yarn, fish -----------------------------------------------------------------------------------------
+  bowl(-30, -14, 7, 1.4, P.bowlBlue, true);
+  bowl(-14, -26, 5.5, 1.3, P.bowlPink, false);
+  cardboard(-38, 16, 0, 1, 9, 6, 5);
+  cardboard(-54, 2, 1, 0, 6, 5, 4.2);
+  cardboard(36, 44, -1, 0, 7, 6, 4.6);
+  for (const [x, z, dia, c, band] of [[24, 6, 5, P.pink, P.rose], [-18, -46, 3.6, P.mint, P.leaf], [48, 60, 6, P.butter, P.peach], [-58, -30, 4.2, P.lilac, P.carpetDark], [14, -34, 3, P.sky, P.bowlBlue]] as const) {
+    ball(x, z, dia, c, band);
+    keep.push([x, z, dia * 0.6 + 1]);
+  }
+  trail([[24, 8.5], [20, 14], [15, 15], [11, 20]], P.rose); // a strand of the pink one, pulled out across the grass
+  for (const [x, z, r, rim, c] of [[-46, 46, 3.6, P.lilac, P.cream], [18, 64, 3, P.mint, P.pink], [44, 6, 4, P.peach, P.cream], [-70, -10, 3.4, P.sky, P.butter], [40, -70, 3.8, P.pink, P.cream], [-30, -64, 3.2, P.butter, P.lilac], [72, 52, 3.4, P.lilac, P.mint]] as const) bed(x, z, r, rim, c);
+  cardboard(-70, 64, 0, -1, 7, 5, 4.4); cardboard(56, -68, 0, 1, 8, 6, 5); cardboard(-22, -80, 0, 1, 6, 5, 4);
+  for (const [x, z, dia, c, band] of [[-76, 22, 5, P.peach, P.rose], [80, -2, 4.6, P.mint, P.leaf], [-36, 70, 3.4, P.pink, P.rose]] as const) { ball(x, z, dia, c, band); keep.push([x, z, dia * 0.6 + 1]); }
+  for (const [x, z, h, c] of [[-74, -78, 9, P.pink], [78, 78, 8, P.mint]] as const) {
+    put(x, 0, z, 3.2, 0.4, 3.2, c, so('round')); put(x, 0.4, z, 1.3, h, 1.3, P.sisal, so('cyl'));
+    for (let y = 1; y < h; y += 0.9) put(x, y, z, 1.36, 0.1, 1.36, P.sisalDark, air('cyl'));
+    put(x, h + 0.4, z, 2.8, 0.45, 2.8, c, so('round')); keep.push([x, z, 3]);
+  }
+  fish(16, -46, 1, 1); fish(-62, 36, -1, 1.2); fish(70, 22, -1, 0.9); fish(-8, 30, 1, 0.7);
+
+  // --- Paw prints from the arch to everything worth seeing -------------------------------------------------------------
+  trail([[0, 54], [0, 40], [1, 24], [2, 4]], P.rose);
+  trail([[3, -4], [16, -12], [32, -22], [44, -34]], P.lilac);
+  trail([[-4, -14], [-14, -16], [-21, -15]], P.bowlBlue);
+  trail([[-2, 4], [-14, 10], [-30, 14], [-36, 11]], P.carpetDark);
+  trail([[0, -16], [0, -40], [0, -58]], P.rose);
+
+  // --- What is lying about: cushions, toy mice, feather wands, bells, catnip, soft patches of colour --------------------
+  const soft = [P.pink, P.mint, P.butter, P.lilac, P.peach, P.sky];
+  scatter(rng, 14, 80, keep, 2.2, (x, z, i) => put(x, 0, z, 2.6, 0.7, 2.2, soft[i % soft.length]!, so('round')));
+  scatter(rng, 12, 80, keep, 1.6, (x, z, i) => {
+    const f = i % 2 ? 1 : -1;
+    put(x, 0, z, 1.6, 0.9, 1.0, P.grey, so('round')); put(x + f * 0.8, 0.3, z, 0.5, 0.4, 0.5, P.grey, gh('sphere'));
+    for (const e of [-0.3, 0.3]) put(x + f * 0.45, 0.8, z + e, 0.4, 0.4, 0.12, P.pink, air('sphere'));
+    put(x + f * 1.06, 0.45, z, 0.14, 0.12, 0.14, P.nose, air('sphere')); put(x - f * 1.4, 0.04, z, 1.4, 0.06, 0.06, P.ink, air());
+  });
+  scatter(rng, 7, 80, keep, 1.4, (x, z, i) => {
+    put(x, 0, z, 0.14, 4.2, 0.14, P.sisalDark, so('cyl')); put(x, 4.2, z, 0.06, 1.2, 0.06, P.ink, air('cyl'));
+    put(x, 3.4, z, 0.9, 1.1, 0.9, soft[(i + 2) % soft.length]!, gh('cone')); put(x, 3.0, z, 0.5, 0.6, 0.5, soft[(i + 4) % soft.length]!, gh('cone'));
+  });
+  scatter(rng, 10, 80, keep, 1.2, (x, z) => { put(x, 0, z, 1.0, 1.0, 1.0, P.butter, so('sphere')); put(x, 0.3, z, 1.04, 0.1, 1.04, P.sisalDark, air('cyl')); put(x, 0.08, z + 0.5, 0.2, 0.2, 0.06, P.ink, air('round')); });
+  scatter(rng, 26, 84, keep, 0.8, (x, z, i) => { for (let k = 0; k < 4; k++) put(x + Math.cos(k * 1.6) * 0.3, 0, z + Math.sin(k * 1.6) * 0.3, 0.24, 0.6 + (k % 2) * 0.3, 0.24, i % 3 ? P.leaf : 0x5fae80, air('cone')); });
+  scatter(rng, 30, 86, [], 0, (x, z, i) => put(x, 0.004, z, 9 + (i % 4) * 3, 0.012, 8 + (i % 3) * 3, [0xf4cfe0, 0xd9ccef, 0xd3ecdc, 0xf6e8c2][i % 4]!, air('cyl')));
+  // Clouds past the edge, for the horizon.
+  for (let k = 0; k < 9; k++) {
+    const a = k * 0.698 + 0.3, x = Math.cos(a) * 128, z = Math.sin(a) * 128, y = 10 + (k % 3) * 8;
+    for (const [dx, dy, s] of [[0, 0, 14], [9, -2, 10], [-9, -3, 9]] as const) put(x + dx * Math.sin(a), y + dy, z - dx * Math.cos(a), s, s * 0.6, s, k % 2 ? P.cream : 0xf8e1ea, air('sphere'));
+  }
+}
+
+/** A colour a little darker. */
+const dim2 = (c: number): number => (((c >> 16) & 255) * 0.85) << 16 | (((c >> 8) & 255) * 0.85) << 8 | ((c & 255) * 0.85);
+
 export function buildDimensions(): Block[] {
   const b: Block[] = [];
   const rng = new Rng(777);
   buildCandy(b, rng);
   buildMall(b, rng);
   buildMoon(b, rng);
+  buildCat(b, new Rng(778));
   return b;
 }

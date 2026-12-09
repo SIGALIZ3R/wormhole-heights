@@ -363,26 +363,54 @@ export const CAR_KINDS = 7;
 /**
  * A parked car around the origin, nose towards +z, of body type `kind` (0..CAR_KINDS-1). Without wheels it is a wreck sitting on its belly.
  * Body and cabin are solid; nothing is wider than 1.78 m, so one parked 3.5 m from a street's centre line stays out of the traffic.
+ * Drawn like a real car: a raked windscreen and rear window (gable prisms half sunk into the glass box), a roof panel, pillars,
+ * wheel arches, separate bumpers, grille, mirrors and door seams. sim/vehicles.ts findParkedCars reads it back: the body
+ * first, the cabin second, glowing headlamps low at the nose (the tail lamps must not glow), and four ghost spheres for tyres.
  */
 export function car(color: number, wheels = true, kind = 0): Block[] {
   const y = wheels ? 0.26 : 0, D = { detail: true } as const, T = { detail: true, ghost: true } as const;
-  // Per type: length, body height, cabin centre z, cabin length, cabin height, cabin width.
-  const [len, bh, cz, cl, ch, cw] = ([[4.3, 0.62, -0.25, 2.2, 0.56, 1.56], [3.8, 0.62, -0.42, 2.3, 0.58, 1.56], [4.5, 0.6, -0.55, 3, 0.58, 1.58], [4.8, 0.7, 0.4, 1.5, 0.6, 1.6], [4.5, 0.8, -0.35, 3.5, 0.95, 1.72], [3.3, 0.6, -0.1, 2, 0.68, 1.5], [4.4, 0.56, -0.6, 1.7, 0.48, 1.5]] as const)[kind % CAR_KINDS]!;
-  const nose = len / 2, top = y + bh, k = kind % CAR_KINDS;
+  const k = kind % CAR_KINDS;
+  // Per type: length, body height, glasshouse centre z, roof length, glass height, cabin width, windscreen and rear-window run.
+  const [len, bh, cz, rl, gh, cw, rf, rb] = ([
+    [4.3, 0.62, -0.3, 1.25, 0.5, 1.52, 0.6, 0.5], // saloon
+    [3.8, 0.62, -0.5, 1.45, 0.54, 1.52, 0.55, 0.26], // hatchback
+    [4.5, 0.6, -0.55, 2.15, 0.52, 1.54, 0.55, 0.14], // estate
+    [4.8, 0.7, 0.42, 1.05, 0.54, 1.56, 0.5, 0.1], // pickup
+    [4.5, 0.8, -0.35, 3.5, 0.95, 1.72, 0.3, 0], // van
+    [3.3, 0.6, -0.12, 1.2, 0.6, 1.46, 0.45, 0.32], // bubble car
+    [4.4, 0.56, -0.55, 0.85, 0.42, 1.46, 0.75, 0.6], // coupe
+  ] as const)[k]!;
+  const nose = len / 2, top = y + bh, front = cz + rl / 2, back = cz - rl / 2, axle = nose - 0.85;
   const o: Block[] = [P(0, y, 0, 1.76, bh, len, color, { shape: 'round', tag: 'car' })];
-  if (k === 4) { // van: a tall box behind a short bonnet, windscreen and side windows let into it
-    o.push(P(0, top - 0.25, cz, cw, ch + 0.25, cl, color, { shape: 'round' }), P(0, top + 0.1, cz + cl / 2 - 0.12, cw - 0.14, 0.5, 0.3, C.glassDark, { shape: 'round', ...T }));
-    for (const s of [-1, 1]) o.push(P(s * (cw / 2), top + 0.14, cz + cl / 2 - 0.75, 0.05, 0.42, 0.8, C.glassDark, T), P(s * (cw / 2 + 0.01), y + 0.5, cz - 0.2, 0.04, 0.14, cl - 0.5, C.trim, T));
+  if (k === 4) { // van: a tall box behind a short sloping bonnet, windscreen and side windows let into it
+    o.push(P(0, top - 0.25, cz, cw, gh + 0.25, rl, color, { shape: 'round' }), P(0, top + 0.1, front - 0.12, cw - 0.14, 0.52, 0.3, C.glassDark, { shape: 'round', ...T }));
+    o.push(P(0, top - 0.25, front, cw - 0.04, 0.3, 0.7, color, { shape: 'prismX', ...T })); // the bonnet sloping up into the screen
+    for (const s of [-1, 1]) o.push(P(s * (cw / 2), top + 0.14, front - 0.75, 0.05, 0.42, 0.8, C.glassDark, T), P(s * (cw / 2 + 0.01), y + 0.5, cz - 0.2, 0.04, 0.14, rl - 0.5, C.trim, T));
   } else {
-    o.push(P(0, top - 0.06, cz, cw, ch + 0.06, cl, C.glassDark, { shape: 'round' }), P(0, top + ch - 0.06, cz, cw - 0.1, 0.1, cl - 0.3, color, { shape: 'round', ...T }));
-    if (k === 2) for (const s of [-1, 1]) o.push(P(s * 0.6, top + ch + 0.04, cz, 0.05, 0.05, cl - 0.8, C.metalDark, T)); // roof rails
+    // The glass box (solid), the two raked screens (ghost prisms, their inner halves inside it), the roof panel and the pillars.
+    o.push(P(0, top, cz, cw, gh, rl, C.glassDark, { shape: 'round' }));
+    if (rf) o.push(P(0, top, front, cw - 0.06, gh, rf * 2, C.glassDark, { shape: 'prismX', ...T }));
+    if (rb) o.push(P(0, top, back, cw - 0.06, gh, rb * 2, C.glassDark, { shape: 'prismX', ...T }));
+    o.push(P(0, top + gh - 0.03, cz, cw + 0.04, 0.1, rl + 0.1, color, { shape: 'round', ...T }));
+    o.push(P(0, top, k === 2 ? cz + 0.25 : cz, cw + 0.02, gh - 0.02, 0.1, color, T)); // B pillar, both sides at once
+    if (k === 2) o.push(P(0, top, back + 0.5, cw + 0.02, gh - 0.02, 0.08, color, T)); // the estate's C pillar
+    if (k === 2) for (const s of [-1, 1]) o.push(P(s * 0.6, top + gh + 0.06, cz, 0.05, 0.05, rl - 0.4, C.metalDark, T)); // roof rails
     if (k === 3) o.push(P(0, top, -1.25, 1.5, 0.02, 1.9, C.black, T), P(0, top, -nose + 0.06, 1.76, 0.16, 0.12, color, D), P(-0.82, top, -1.25, 0.12, 0.16, 2, color, D), P(0.82, top, -1.25, 0.12, 0.16, 2, color, D)); // the bed and its sides
-    if (k === 6) o.push(P(0, top + 0.1, -nose + 0.2, 1.6, 0.05, 0.3, color, T), P(-0.7, top, -nose + 0.2, 0.06, 0.1, 0.1, color, T), P(0.7, top, -nose + 0.2, 0.06, 0.1, 0.1, color, T), P(0, top + 0.005, 0.9, 0.5, 0.012, 2.2, C.trim, T)); // spoiler and a stripe
+    if (k === 6) o.push(P(0, top + 0.12, -nose + 0.2, 1.6, 0.05, 0.3, color, T), P(-0.7, top, -nose + 0.2, 0.06, 0.12, 0.1, color, T), P(0.7, top, -nose + 0.2, 0.06, 0.12, 0.1, color, T), P(0, top + 0.005, nose - 0.9, 0.5, 0.012, 1.6, C.trim, T)); // spoiler and a bonnet stripe
+    o.push(P(0, top + 0.02, front + rf * 0.55, cw + 0.36, 0.1, 0.12, color, T)); // both wing mirrors: one bar, its middle hidden under the screen
   }
-  o.push(P(0, y - 0.02, 0, 1.6, 0.2, len + 0.14, C.metalDark, { shape: 'round', ...T })); // bumpers, as one bar under the body
-  o.push(P(-0.56, y + 0.3, nose, 0.34, 0.16, 0.06, C.lamp, { ghost: true, glow: true, detail: true }), P(0.56, y + 0.3, nose, 0.34, 0.16, 0.06, C.lamp, { ghost: true, glow: true, detail: true }), P(0, y + 0.28, nose + 0.005, 0.62, 0.16, 0.05, C.black, T));
-  o.push(P(0, y + 0.34, -nose, 1.5, 0.11, 0.06, C.red, T), P(0, y + 0.14, -nose - 0.01, 0.42, 0.13, 0.05, C.trim, T));
-  if (wheels) for (const sx of [-1, 1]) for (const sz of [-1, 1]) o.push(P(sx * 0.78, 0, sz * (nose - 0.85), 0.26, 0.66, 0.66, C.tyre, { shape: 'sphere', ...T }), P(sx * 0.9, 0.2, sz * (nose - 0.85), 0.04, 0.26, 0.26, C.metal, { shape: 'sphere', ...T }));
+  // Bumpers front and back, grille with its surround, headlamps (glowing, low at the nose), tail lamps, number plates.
+  for (const z of [nose + 0.04, -nose - 0.04]) o.push(P(0, y - 0.03, z, 1.74, 0.2, 0.16, C.metalDark, { shape: 'round', ...T }));
+  o.push(P(0, y + 0.2, nose + 0.015, 0.66, 0.21, 0.04, C.black, T));
+  o.push(P(-0.6, y + 0.26, nose, 0.34, 0.17, 0.06, C.lamp, { ghost: true, glow: true, detail: true }), P(0.6, y + 0.26, nose, 0.34, 0.17, 0.06, C.lamp, { ghost: true, glow: true, detail: true }));
+  o.push(P(0, y + 0.3, -nose, 1.6, 0.13, 0.06, C.red, T));
+  o.push(P(0, y + 0.14, -nose - 0.01, 0.42, 0.13, 0.05, C.trim, T));
+  // Sides: door seams and a dark wheel arch over each wheel, each one thin block right through the body so both sides show it.
+  // (findParkedCars reads at most 40 blocks per car, and the world's block budgets count every one: keep it lean.)
+  const doors = k === 1 || k === 5 || k === 6 ? [front + 0.05, back + 0.1] : k === 3 ? [front + 0.05, back - 0.02] : [front + 0.05, cz, back + 0.05];
+  for (const z of doors) o.push(P(0, y + 0.14, z, 1.79, bh - 0.3, 0.025, C.black, T));
+  if (wheels) for (const sz of [-1, 1]) o.push(P(0, 0.24, sz * axle, 1.768, 0.36, 0.92, C.black, { shape: 'round', ...T }));
+  if (wheels) for (const sx of [-1, 1]) for (const sz of [-1, 1]) o.push(P(sx * 0.78, 0, sz * axle, 0.26, 0.66, 0.66, C.tyre, { shape: 'sphere', ...T }), P(sx * 0.9, 0.2, sz * axle, 0.04, 0.26, 0.26, C.metal, { shape: 'sphere', ...T }));
   return o;
 }
 

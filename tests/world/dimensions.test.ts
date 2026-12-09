@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_HEIGHT } from '../../src/sim/collide';
 import { BODY_SIZE } from '../../src/sim/player';
 import { BlockIndex, type Block } from '../../src/world/blocks';
-import { DIMENSIONS, buildDimensions, dimensionAt, dimensionGround } from '../../src/world/dimensions';
+import { CAT_MAT, DIMENSIONS, buildDimensions, dimensionAt, dimensionGround } from '../../src/world/dimensions';
 
 const R = Math.max(BODY_SIZE.bram.r, BODY_SIZE.pip.r);
 const TALL = Math.max(BODY_SIZE.bram.h, BODY_SIZE.pip.h);
@@ -17,7 +17,7 @@ function walkThroughProps(blocks: Block[], ground: (x: number, z: number) => num
   const round = new Set(['cyl', 'sphere', 'dome', 'cone']);
   const r = BODY_SIZE.pip.r, bad: string[] = [];
   for (const g of blocks) {
-    if (!g.ghost || [g.w, g.h, g.d].filter((v) => v > 0.4).length < 2) continue;
+    if (!g.ghost || g.tag === 'water' || [g.w, g.h, g.d].filter((v) => v > 0.4).length < 2) continue; // water is waded through
     const bot = g.y - g.h / 2, top = g.y + g.h / 2, isRound = round.has(g.shape ?? 'box');
     const grow = Math.min(0.12, g.w, g.d) - (isRound ? 0.04 * Math.max(g.w, g.d) : 0);
     const nx = Math.max(2, Math.ceil(g.w / 0.25) + 1), nz = Math.max(2, Math.ceil(g.d / 0.25) + 1);
@@ -106,8 +106,8 @@ function walkable(w: World, from: [number, number], to: [number, number]): boole
   return false;
 }
 
-/** Where the marked way from each arrival leads: the foot of the climb up the last lollipop, the fountain, the foot of the stack. */
-const CENTREPIECE: Record<string, [number, number]> = { 'Candy Wasteland': [33.5, -7.5], 'Topsy-Turvy Mall': [4, 8], 'Low-Gravity Moon': [-4, -16.5] };
+/** Where the marked way from each arrival leads: the foot of the climb up the last lollipop, the fountain, the foot of the stack, the foot of the cat tree's spiral. */
+const CENTREPIECE: Record<string, [number, number]> = { 'Candy Wasteland': [33.5, -7.5], 'Topsy-Turvy Mall': [4, 8], 'Low-Gravity Moon': [-4, -16.5], 'Cat World': [-0.1, -4.6] };
 
 describe.each(worlds)('$d.name', (w) => {
   const { d, blocks } = w;
@@ -166,5 +166,41 @@ describe('things the game puts in the dimensions', () => {
   });
   it('gives every dimension something tall to climb', () => {
     for (const w of worlds) expect(Math.max(...w.blocks.filter((b) => !b.ghost && Math.abs(b.x - w.d.x) < w.d.half && Math.abs(b.z - w.d.z) < w.d.half).map((b) => b.y + b.h / 2))).toBeGreaterThan(15);
+  });
+});
+
+describe('Cat World', () => {
+  const w = worlds.find((x) => x.d.name === 'Cat World')!;
+  const { d } = w;
+
+  it('is the fourth world, on its own island with its own sky and ground', () => {
+    expect(DIMENSIONS.map((x) => x.name)).toEqual(['Candy Wasteland', 'Topsy-Turvy Mall', 'Low-Gravity Moon', 'Cat World']);
+    for (const o of DIMENSIONS) if (o !== d) expect(Math.abs(o.x - d.x) + Math.abs(o.z - d.z)).toBeGreaterThan(o.half + d.half + 100);
+    expect(new Set(DIMENSIONS.map((x) => x.sky)).size).toBe(DIMENSIONS.length);
+    expect(new Set(DIMENSIONS.map((x) => x.groundColor)).size).toBe(DIMENSIONS.length);
+    expect(d.gravity).toBe(1);
+  });
+
+  it('keeps the mat where the small cats wait open, near the arrival and walkable from it', () => {
+    expect(Math.hypot(CAT_MAT.x - d.arrive.x, CAT_MAT.z - d.arrive.z)).toBeLessThan(20);
+    expect(say(inTheWay(w, CAT_MAT.x, 0, CAT_MAT.z, CAT_MAT.r, 2.4))).toEqual([]);
+    expect(walkable(w, [d.arrive.x, d.arrive.z], [CAT_MAT.x, CAT_MAT.z])).toBe(true);
+  });
+
+  it('has a cat tree you climb by its pads, every one a jump above the last, to a bed over 24 m up', () => {
+    const tops: number[] = [];
+    for (let i = 0; i < 24; i++) { const a = 1.6 + i * 0.75; tops.push(support(w, d.x + Math.cos(a) * 3.6, d.z - 10 + Math.sin(a) * 3.6, 0.4 + i)); }
+    tops.forEach((t, i) => expect(t, `pad ${i}`).toBeCloseTo(0.4 + i, 6));
+    expect(support(w, d.x, d.z - 10, 30)).toBeGreaterThan(24.4);
+  });
+
+  it('has a water bowl you jump into, wade through and climb out of, and boxes you walk into', () => {
+    expect(support(w, d.x - 30, d.z - 14, 0)).toBe(0); // the bottom of the bowl is the ground: no standing on the water
+    expect(w.blocks.some((b) => b.tag === 'water' && b.ghost && Math.abs(b.x - (d.x - 30)) < 0.01)).toBe(true);
+    expect(support(w, d.x - 30 - 7 + 2.2, d.z - 14, 0.5)).toBeCloseTo(0.7, 6); // the ledge inside
+    // The rim is one jump high (a hero jumps about 1.5 m), and you walk right up to it.
+    expect(support(w, d.x - 30, d.z - 14 + 6.25, 1.4)).toBeLessThanOrEqual(1.45);
+    expect(walkable(w, [d.arrive.x, d.arrive.z], [d.x - 30, d.z - 14 + 8])).toBe(true);
+    for (const [x, z] of [[-38, 15], [-54.5, 2], [36.5, 44]] as const) expect(walkable(w, [d.arrive.x, d.arrive.z], [d.x + x, d.z + z]), `${x},${z}`).toBe(true);
   });
 });

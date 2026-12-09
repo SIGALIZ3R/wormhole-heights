@@ -1111,7 +1111,8 @@ function outside({ b, F, A, mug, plant }: Kit): void {
   }
   A(-3.2, 0, 9.6, 0.3, 0.3, 0.3, C.tangerine, dgs('sphere')); A(-5.5, 0, 9.2, 0.16, 0.2, 0.16, K.steel, dgs('cyl')); A(-5.5, 0.2, 9.2, 0.3, 0.04, 0.04, K.steel, dg); // a ball, the sprinkler
   A(-1.6, 0, 8.6, 0.5, 0.12, 0.5, 0x5f7a5f, dgs('cyl')); A(-1.6, 0.012, 9.0, 0.05, 0.05, 0.6, 0x5f7a5f, dg); // hose, coiled
-  // Back garden: patio with a table under a parasol, the grill, the shed, a washing line, a vegetable bed, the bins.
+  // Back garden: patio with a table under a parasol and the grill; a washing line and the vegetable bed along the back wall;
+  // behind the kitchen and the garage the pool on its deck (pool()); the shed, the water butt and the bins down the east side.
   A(-2, 0, -10.6, 13, 0.06, 3.6, K.stone, g);
   for (let x = -7.5; x < 4.4; x += 1.2) A(x, 0.06, -10.6, 0.04, 0.004, 3.6, 0xb9b3a4, dg);
   for (const z of [-11.5, -10.3, -9.4]) A(-2, 0.06, z, 13, 0.004, 0.04, 0xb9b3a4, dg);
@@ -1123,25 +1124,120 @@ function outside({ b, F, A, mug, plant }: Kit): void {
   }
   A(-3.3, 0.74, -10.6, 0.1, 0.16, 0.1, K.leaf, dgs('cyl')); A(-3.75, 0.74, -10.95, 0.09, 0.1, 0.09, K.rust, dgs('cyl'));
   A(1.6, 0, -11.7, 0.8, 0.86, 0.55, K.ink, dso('round')); A(1.6, 0.86, -11.7, 0.8, 0.34, 0.55, K.shade, dso('dome')); A(1.6, 1.0, -11.42, 0.3, 0.04, 0.04, K.steel, dg); A(2.2, 0.6, -11.7, 0.4, 0.04, 0.5, K.walnut, dg);
-  A(15.5, 0, -11.3, 3.6, 2.3, 2.8, 0x8c7a62); b.push({ x: 15.5, y: 2.3 + 0.55, z: -11.3, w: 4.1, h: 1.1, d: 3.3, color: K.shingle, shape: 'prismZ' });
-  for (let x = 13.9; x < 17.3; x += 0.4) A(x, 0, -9.892, 0.02, 2.3, 0.016, 0x75654f, dg);
-  A(15.0, 0, -9.885, 1.0, 1.95, 0.03, K.door, g); A(15.38, 0.95, -9.86, 0.06, 0.06, 0.04, K.mustard, dg); A(16.6, 1.1, -9.885, 0.8, 0.7, 0.03, K.trim, g); A(16.6, 1.15, -9.875, 0.68, 0.6, 0.03, K.glass, g);
-  A(13.55, 0, -10.6, 0.05, 1.6, 0.05, K.walnut, dgs('cyl')); A(13.55, 0, -10.6, 0.36, 0.05, 0.1, K.steel, dg); A(17.75, 0, -10.4, 0.7, 0.7, 0.7, C.rust, dso('cyl')); // a rake, the water butt
-  for (const x of [6.2, 10.8]) { A(x, 0, -12.6, 0.1, 2.0, 0.1, K.steel, dso('cyl')); A(x, 1.9, -12.6, 0.8, 0.05, 0.05, K.steel, dg); }
-  A(8.5, 1.92, -12.6, 4.6, 0.012, 0.012, K.linen, dg);
-  ([[7.0, K.rose, 0.5], [7.6, K.linen, 0.6], [8.3, K.navy, 0.44], [9.1, K.mustard, 0.56], [9.8, K.linen, 0.5]] as const).forEach(([x, c, h]) => A(x, 1.92 - h, -12.6, 0.4, h, 0.02, c, dg));
-  A(11.2, 0, -9.3, 2.6, 0.22, 1.3, 0x6b5442, dso('round'));
-  for (let i = 0; i < 10; i++) A(10.2 + (i % 5) * 0.5, 0.2, -9.6 + Math.floor(i / 5) * 0.6, 0.24, 0.16 + (i % 3) * 0.06, 0.24, i % 3 ? K.leafLight : K.leaf, dgs(i % 2 ? 'sphere' : 'cone'));
-  A(9.4, 0, -6.62, 0.6, 1.0, 0.6, 0x4d6b5a, dso('round')); A(10.15, 0, -6.62, 0.6, 1.0, 0.6, K.slate, dso('round'));
-  A(9.4, 1.0, -6.62, 0.66, 0.08, 0.66, 0x3f5a4a, dgs('round')); A(10.18, 1.0, -6.68, 0.66, 0.08, 0.66, 0x3f4e5e, dgs('round')); A(10.15, 1.0, -6.4, 0.3, 0.1, 0.2, K.enamel, dgs('round'));
-  A(13.0, 0, -6.5, 0.9, 0.7, 0.5, 0xb9bdc0, dso('round')); A(13.0, 0.14, -6.756, 0.44, 0.44, 0.012, K.ink, dgs('sphere'));
-  A(6.6, 0.14, -9.9, 0.8, 0.26, 0.45, C.red, dso('round'));
-  for (const dx of [-0.26, 0.26]) for (const dz of [-0.25, 0.25]) A(6.6 + dx, 0, -9.9 + dz, 0.2, 0.2, 0.05, K.ink, dgs('sphere'));
-  A(7.15, 0.3, -9.9, 0.4, 0.04, 0.04, K.ink, dg); A(6.6, 0.4, -9.9, 0.24, 0.24, 0.24, C.tangerine, dgs('sphere'));
-  A(16.5, 0, -7.6, 2.6, 0.03, 2.2, 0x6b6a52, dgs('cyl')); A(16.6, 0.005, -7.5, 1.5, 0.03, 1.3, 0x4a4a40, dgs('cyl')); A(16.6, 0.01, -7.5, 0.4, 0.03, 0.34, 0x7d9a6a, dgs('cyl', true)); // the patch of lawn that will not grow back
-  for (const [x, z] of [[5.6, -9.3], [8.0, -9.9], [10.3, -10.6], [12.4, -10.9]] as const) A(x, 0, z, 0.7, 0.04, 0.5, C.sidewalk, dgs('round')); // stepping stones to the shed
+  // The shed, by the east hedge, its door onto the lawn.
+  A(16.9, 0, -11.3, 3.6, 2.3, 2.8, 0x8c7a62); b.push({ x: 16.9, y: 2.3 + 0.55, z: -11.3, w: 4.1, h: 1.1, d: 3.3, color: K.shingle, shape: 'prismZ' });
+  for (let x = 15.3; x < 18.7; x += 0.4) A(x, 0, -9.892, 0.02, 2.3, 0.016, 0x75654f, dg);
+  A(16.4, 0, -9.885, 1.0, 1.95, 0.03, K.door, g); A(16.78, 0.95, -9.86, 0.06, 0.06, 0.04, K.mustard, dg); A(18.0, 1.1, -9.885, 0.8, 0.7, 0.03, K.trim, g); A(18.0, 1.15, -9.875, 0.68, 0.6, 0.03, K.glass, g);
+  A(15.3, 0, -13.2, 0.05, 1.6, 0.05, K.walnut, dgs('cyl')); A(15.3, 0, -13.2, 0.36, 0.05, 0.1, K.steel, dg); A(17.9, 0, -9.45, 0.7, 0.7, 0.7, C.rust, dso('cyl')); // a rake, the water butt
+  // Washing line along the back wall behind the patio.
+  for (const x of [-5.6, -0.6]) { A(x, 0, -13.4, 0.1, 2.0, 0.1, K.steel, dso('cyl')); A(x, 1.9, -13.4, 0.05, 0.05, 0.8, K.steel, dg); }
+  A(-3.1, 1.92, -13.4, 5.0, 0.012, 0.012, K.linen, dg);
+  ([[-4.9, K.rose, 0.5], [-4.2, K.linen, 0.6], [-3.4, K.navy, 0.44], [-2.6, K.mustard, 0.56], [-1.8, K.linen, 0.5]] as const).forEach(([x, c, h]) => A(x, 1.92 - h, -13.4, 0.4, h, 0.02, c, dg));
+  // The vegetable bed, and the toy car that lives beside it.
+  A(2.4, 0, -13.2, 2.6, 0.22, 0.9, 0x6b5442, dso('round'));
+  for (let i = 0; i < 10; i++) A(1.4 + (i % 5) * 0.5, 0.2, -13.4 + Math.floor(i / 5) * 0.4, 0.24, 0.16 + (i % 3) * 0.06, 0.24, i % 3 ? K.leafLight : K.leaf, dgs(i % 2 ? 'sphere' : 'cone'));
+  A(0.2, 0.14, -12.9, 0.8, 0.26, 0.45, C.red, dso('round'));
+  for (const dx of [-0.26, 0.26]) for (const dz of [-0.25, 0.25]) A(0.2 + dx, 0, -12.9 + dz, 0.2, 0.2, 0.05, K.ink, dgs('sphere'));
+  A(0.75, 0.3, -12.9, 0.4, 0.04, 0.04, K.ink, dg); A(0.2, 0.4, -12.9, 0.24, 0.24, 0.24, C.tangerine, dgs('sphere'));
+  // Bins against the garage, the patch of lawn that will not grow back, stepping stones to the shed.
+  A(17.3, 0, -6.62, 0.6, 1.0, 0.6, 0x4d6b5a, dso('round')); A(18.05, 0, -6.62, 0.6, 1.0, 0.6, K.slate, dso('round'));
+  A(17.3, 1.0, -6.62, 0.66, 0.08, 0.66, 0x3f5a4a, dgs('round')); A(18.08, 1.0, -6.68, 0.66, 0.08, 0.66, 0x3f4e5e, dgs('round')); A(18.05, 1.0, -6.4, 0.3, 0.1, 0.2, K.enamel, dgs('round'));
+  A(17.2, 0, -8.0, 1.6, 0.03, 1.4, 0x6b6a52, dgs('cyl')); A(17.25, 0.005, -7.95, 0.9, 0.03, 0.8, 0x4a4a40, dgs('cyl')); A(17.25, 0.01, -7.95, 0.3, 0.03, 0.26, 0x7d9a6a, dgs('cyl', true));
+  for (const [x, z] of [[16.3, -8.9], [16.5, -9.55]] as const) A(x, 0, z, 0.7, 0.04, 0.5, C.sidewalk, dgs('round'));
   A(-7.2, 0, -12.4, 0.36, 2.2, 0.36, C.trunk, { shape: 'cyl' }); A(-7.2, 1.8, -12.4, 2.8, 2.4, 2.8, C.leaf, { shape: 'sphere' }); A(-6.6, 2.9, -12.0, 1.7, 1.6, 1.7, C.leafAlt, { shape: 'sphere' });
+  // Flowers along the patio's edge and under the dining-room windows.
+  for (let i = 0; i < 9; i++) { const x = -8.0 + i * 0.55; if (x > -6.8 && x < -4.2) continue; A(x, 0, -8.85, 0.36, 0.3, 0.3, K.leaf, dgs('sphere')); A(x + 0.06, 0.26, -8.88, 0.12, 0.12, 0.12, [K.rose, K.mustard, K.enamel, K.lilac][i % 4]!, dgs('sphere')); }
+  pool(A, dso, dgs);
   void dt;
+}
+
+/** Round 2 additions to the rooms that had floor to spare: the kid's tent and bean bag, the parents' reading chair, the professor's crates and telescope, and more of the garage lab's kit. */
+function fuller(k: Kit, k2: Kit, m2: Furn): void {
+  const { F, flask, cable } = k, U2 = k2.F;
+  // Kid's room: a tent with a lamp inside it, a bean bag by the window, toys on the way between.
+  U2(2.3, 0, 4.2, 1.1, 1.35, 1.1, K.mustard, so('cone')); U2(2.3, 0, 3.66, 0.5, 0.75, 0.02, K.shade, gh('prismZ')); U2(2.3, 1.3, 4.2, 0.12, 0.2, 0.12, K.rust, gh('cone'));
+  U2(2.3, 0.02, 3.4, 0.7, 0.02, 0.3, K.linen, g); U2(2.05, 0.04, 3.45, 0.16, 0.1, 0.12, C.lime, lt('round'));
+  U2(-1.7, 0, 1.3, 0.85, 0.5, 0.85, K.rose, so('sphere')); U2(-1.7, 0.38, 1.3, 0.5, 0.1, 0.5, dim(K.rose), gh('sphere'));
+  for (const [x, z, c] of [[0.2, 3.9, C.red], [0.45, 4.1, C.blue], [-0.1, 4.3, K.mustard], [1.0, 1.6, C.tangerine]] as const) U2(x, 0.02, z, 0.18, 0.18, 0.18, c, g);
+  U2(0.8, 0.02, 4.6, 0.9, 0.012, 0.05, K.walnut, g); U2(0.8, 0.02, 4.9, 0.9, 0.012, 0.05, K.walnut, g); U2(0.38, 0.02, 4.75, 0.05, 0.012, 0.35, K.walnut, g); U2(1.22, 0.02, 4.75, 0.05, 0.012, 0.35, K.walnut, g); // a loop of toy track
+  // Parents' room: a reading chair in the corner, a lamp, a basket of laundry.
+  m2.sofa(k2.at(W + FACE, -6.6, 1), 1.0, K.olive); m2.floorLamp(-8.1, -7.45, K.mustard); m2.basket(-8.1, -5.4);
+  // Professor's room: what came back from the last trip, still boxed, and a telescope at the east window.
+  m2.crates(3.95, -3.2, 3); m2.crates(4.6, -3.0, 1);
+  for (const [dx, dz] of [[-0.25, 0.2], [0.25, 0.2], [0, -0.28]] as const) U2(7.85 + dx, 0, -5.6 + dz, 0.04, 1.2, 0.04, K.ink, gh('cyl'));
+  U2(7.95, 1.18, -5.6, 0.9, 0.18, 0.18, K.copper, gh('round')); U2(8.38, 1.18, -5.6, 0.04, 0.22, 0.22, K.glass, g);
+  k2.F(5.9, H - 0.9, -5.2, 0.02, 0.8, 0.02, K.ink, g); k2.F(5.9, H - 1.1, -5.2, 0.34, 0.34, 0.34, C.tangerine, gh('sphere')); k2.F(6.3, H - 0.8, -5.2, 0.02, 0.6, 0.02, K.ink, g); k2.F(6.3, H - 0.9, -5.2, 0.18, 0.18, 0.18, C.teal, gh('sphere')); // planets on strings
+  // Garage lab: a rolling tool chest, a scope on a cart, a spark tower humming in the corner, and a cable tray overhead.
+  F(15.0, 0, -4.5, 0.6, 1.0, 0.45, C.red, so('round'));
+  for (let i = 0; i < 4; i++) F(15.0, 0.18 + i * 0.2, -4.27, 0.5, 0.14, 0.008, dim(C.red, 0.8), g);
+  F(15.0, 1.0, -4.5, 0.5, 0.06, 0.36, K.steel, g); F(14.9, 1.06, -4.5, 0.3, 0.04, 0.06, C.metalDark, g); // a spanner on top
+  F(9.3, 0, -2.6, 0.5, 0.8, 0.6, K.steel); F(9.3, 0.8, -2.6, 0.44, 0.34, 0.4, K.ink, g); F(9.53, 0.86, -2.6, 0.01, 0.24, 0.32, C.lime, lt('box'));
+  cable([[9.3, -2.3], [9.3, -1.6], [8.7, -1.6]], K.ink);
+  F(17.9, 0, 2.4, 0.6, 0.3, 0.6, K.ink, so('cyl')); F(17.9, 0.3, 2.4, 0.26, 1.6, 0.26, K.copper, so('cyl'));
+  for (let i = 0; i < 5; i++) F(17.9, 0.5 + i * 0.28, 2.4, 0.42 - i * 0.03, 0.05, 0.42 - i * 0.03, K.copper, gh('cyl'));
+  F(17.9, 1.9, 2.4, 0.46, 0.46, 0.46, K.lilac, { shape: 'sphere', glow: true });
+  cable([[17.9, 2.1], [17.9, 1.0], [18.3, 1.0]], C.metalDark);
+  F(13.5, H - 0.32, -1.5, 9.4, 0.06, 0.34, C.metalDark, g);
+  for (const x of [9.2, 12.3, 15.4, 18.0]) F(x, H - 0.26, -1.5, 0.03, 0.26, 0.03, C.metalDark, g);
+  ([[9.8, C.red, 0.6], [10.4, K.ink, 0.9], [11.7, C.yellow, 0.5], [13.9, K.ink, 0.7], [14.6, C.blue, 0.45], [16.8, C.red, 0.8]] as const).forEach(([x, c, len]) => F(x, H - 0.32 - len, -1.4, 0.025, len, 0.025, c, g));
+  flask(14.6, H - 0.32 - 0.45 - 0.2, -1.4, C.lime, 0.6);
+}
+
+/** Where the pool is: its basin (x0..x1, z0..z1, floor on the lawn), the deck round it at `deck` and the water at `water`. */
+export const HOUSE_POOL = { x0: 7.0, x1: 14.0, z0: -12.8, z1: -9.6, deck: 1.0, water: 0.86 } as const;
+
+/**
+ * The pool behind the kitchen and the garage. The back garden is only five metres deep, so it is a raised pool: a timber
+ * deck a metre up, steps onto it from the patio and down again by the shed, and a basin let into it whose floor is the
+ * lawn. The water is a sheet you walk through (tagged `water`), so you wade in waist deep and climb out up the steps at
+ * the shallow (east) end. A diving board at the deep end, a ladder, loungers, a parasol, and two lamps for after dark.
+ */
+function pool(A: Put, dso: (shape: Shape) => Partial<Block>, dgs: (shape: Shape, glow?: boolean) => Partial<Block>): void {
+  const P = HOUSE_POOL, D = P.deck, cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2, pw = P.x1 - P.x0, pd = P.z1 - P.z0;
+  const dg = { detail: true, ghost: true } as const, wet = { ghost: true, glow: true, detail: true, tag: 'water' } as const;
+  const tile = 0x9fd3d6, tileDark = 0x3f7f96, timber = 0xa88a64, plank = 0x8a6e4e, water = 0x56bdd3, foam = 0xbfeef2;
+  // The deck: five solid pieces round the basin, with the house's back wall and the garage's to the south.
+  A(10.4, 0, -13.3, 9.2, D, 1.0, timber); A(6.4, 0, -10.71, 1.2, D, 4.18, timber); A(14.5, 0, cz, 1.0, D, pd, timber);
+  A(7.81, 0, -9.11, 1.62, D, 0.98, timber); A(11.81, 0, -7.86, 6.38, D, 3.48, timber);
+  for (const z of [-13.55, -13.05]) A(10.4, D, z, 9.2, 0.004, 0.03, plank, dg);
+  for (let z = -9.35; z < -6.3; z += 0.5) A(11.81, D, z, 6.38, 0.004, 0.03, plank, dg);
+  for (let x = 6.05; x < 7; x += 0.5) A(x, D, -10.71, 0.03, 0.004, 4.18, plank, dg);
+  A(10.4, 0, -13.81, 9.2, 0.14, 0.02, plank, dg); A(5.79, 0, -11.2, 0.02, 0.14, 5.2, plank, dg); A(15.01, 0, -11.2, 0.02, 0.14, 3.2, plank, dg); // kick boards
+  // Coping round the basin, tiles down its sides, a dark band at the waterline, the floor with its lane line.
+  A(cx, D, P.z0 - 0.15, pw + 0.7, 0.04, 0.4, K.stone, dg); A(cx, D, P.z1 + 0.15, pw + 0.7, 0.04, 0.4, K.stone, dg);
+  A(P.x0 - 0.15, D, cz, 0.4, 0.04, pd - 0.1, K.stone, dg); A(P.x1 + 0.15, D, cz, 0.4, 0.04, pd - 0.1, K.stone, dg);
+  for (const [x, z, w, d] of [[cx, P.z0 + 0.01, pw, 0.02], [cx, P.z1 - 0.01, pw, 0.02], [P.x0 + 0.01, cz, 0.02, pd], [P.x1 - 0.01, cz, 0.02, pd]] as const) {
+    A(x, 0.02, z, w, D - 0.04, d, tile, dg);
+    A(x + (w < 0.1 ? Math.sign(cx - x) * 0.006 : 0), D - 0.2, z + (d < 0.1 ? Math.sign(cz - z) * 0.006 : 0), w, 0.1, d, tileDark, dg);
+  }
+  A(cx, 0, cz, pw, 0.02, pd, tile, dg); A(cx - 0.4, 0.02, cz, pw - 1.6, 0.004, 0.24, tileDark, dg);
+  // Steps up out of the shallow end: tiled, under the water.
+  for (let k = 1; k <= 3; k++) A(P.x1 - 0.16 - (3 - k) * 0.32, 0, cz, 0.32, k * 0.25, pd, tile, dso('box'));
+  // The water: a walk-through sheet that lights up the garden after dark, with the light catching on it.
+  A(cx, P.water - 0.03, cz, pw, 0.03, pd, water, wet);
+  for (const [x, z, w] of [[8.2, -12.2, 1.2], [9.9, -10.1, 1.6], [11.6, -11.9, 0.9], [12.7, -10.4, 1.1], [10.6, -11.2, 0.7]] as const) A(x, P.water, z, w, 0.006, 0.06, foam, wet);
+  A(11.6, P.water - 0.04, -10.7, 1.0, 0.13, 1.0, C.tangerine, { shape: 'cyl', ghost: true, detail: true, tag: 'water' }); A(11.6, P.water - 0.035, -10.7, 0.5, 0.14, 0.5, water, wet); // a ring, floating
+  A(9.2, P.water - 0.1, -12.0, 0.36, 0.36, 0.36, K.enamel, dgs('sphere')); A(9.2, P.water - 0.08, -12.0, 0.37, 0.1, 0.37, C.red, dgs('sphere')); // a ball
+  // Steps onto the deck from the patio, and down again on the shed side.
+  for (let k = 1; k <= 3; k++) A(5.8 - 0.16 - (3 - k) * 0.32, 0, -10.4, 0.32, k * 0.25, 1.4, timber, dso('box'));
+  for (let k = 1; k <= 3; k++) A(15.0 + 0.16 + (3 - k) * 0.32, 0, -7.9, 0.32, k * 0.25, 1.4, timber, dso('box'));
+  // The ladder at the deep end, the diving board over it.
+  for (const x of [7.75, 8.3]) { A(x, 0.3, P.z0 + 0.1, 0.05, D + 0.2 - 0.3, 0.05, K.steel, dgs('cyl')); A(x, D + 0.18, P.z0 - 0.05, 0.05, 0.05, 0.3, K.steel, dg); A(x, D, P.z0 - 0.2, 0.05, 0.22, 0.05, K.steel, dgs('cyl')); }
+  for (const y of [0.4, 0.65]) A(8.03, y, P.z0 + 0.1, 0.55, 0.03, 0.07, K.steel, dg);
+  A(6.3, D, -11.8, 0.6, 0.3, 0.6, K.enamel, dso('round')); A(7.3, D + 0.3, -11.8, 2.6, 0.07, 0.5, C.teal, dso('round'));
+  A(7.6, D + 0.37, -11.8, 1.8, 0.004, 0.36, K.enamel, dg);
+  // Two loungers with towels on them, a table between, a parasol.
+  ([[9.9, K.rose], [11.3, K.mint]] as const).forEach(([x, towel]) => {
+    A(x, D, -8.1, 0.7, 0.32, 1.8, K.enamel, dso('round')); A(x, D + 0.32, -7.3, 0.7, 0.42, 0.26, K.enamel, dso('round'));
+    A(x, D + 0.32, -8.3, 0.6, 0.03, 1.2, towel, dgs('round')); A(x, D + 0.33, -8.3, 0.6, 0.03, 0.12, K.enamel, dg);
+  });
+  A(10.6, D, -7.3, 0.4, 0.45, 0.4, K.enamel, dso('cyl')); A(10.55, D + 0.45, -7.3, 0.08, 0.16, 0.08, C.tangerine, dgs('cyl')); A(10.7, D + 0.45, -7.22, 0.16, 0.03, 0.06, K.ink, dg);
+  A(12.9, D, -7.6, 0.4, 0.08, 0.4, K.steel, dgs('cyl')); A(12.9, D, -7.6, 0.06, 2.15, 0.06, K.steel, dgs('cyl')); A(12.9, D + 2.0, -7.6, 2.4, 0.5, 2.4, K.mint, dgs('cone'));
+  A(14.4, D, -6.5, 0.9, 0.7, 0.5, 0xb9bdc0, dso('round')); A(14.4, D + 0.14, -6.756, 0.44, 0.44, 0.012, K.ink, dgs('sphere')); // the cooling unit
+  // Planters on the deck's far corners.
+  for (const x of [6.3, 14.5]) { A(x, D, -13.35, 0.55, 0.5, 0.55, K.brick, dso('cyl')); A(x, D + 0.42, -13.35, 0.8, 0.8, 0.8, K.leaf, dso('sphere')); }
+  // Lamps for after dark: their heads light the lawn the way street lamps do.
+  for (const [x, z] of [[4.9, -13.3], [15.35, -9.3]] as const) { A(x, 0, z, 0.12, 3.3, 0.12, C.metalDark, dso('cyl')); A(x, 3.3, z, 0.36, 0.36, 0.36, C.lamp, { shape: 'sphere', ghost: true, glow: true, detail: true }); }
 }
 
 /**
@@ -1159,6 +1255,7 @@ export function buildHouse(): Block[] {
   living(k, m); entry(k, m); dining(k, m); hall(k, m); washroom(k, m); kitchen(k, m); garage(k); garageExtras(k);
   const k2 = kit(b, U, 2024), m2 = furniture(k2);
   landing(k2, m2); teenRoom(k2, m2); kidRoom(k2, m2); parentsRoom(k2, m2); bathroom(k2, m2); den(k2, m2); bramRoom(k2, m2);
+  fuller(k, k2, m2);
   for (let i = start; i < b.length; i++) b[i]!.inside = true;
   outside(k);
   return b;

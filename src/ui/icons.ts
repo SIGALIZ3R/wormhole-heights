@@ -1,5 +1,6 @@
 /**
- * The interface's pictograms, drawn by hand on a 24 by 24 grid as plain path data: no image files.
+ * The interface's pictograms, drawn by hand on a 24 by 24 grid as plain path data: no image files. In the HUD every one is
+ * drawn as a cartoon sticker, its lines heavier and an ink silhouette under it (iconPaths); the map canvas draws the bare shapes.
  *
  * Every icon is a list of parts, `mode:path`, joined by `|`:
  *   f  solid pieces (each subpath is drawn on its own, so overlapping pieces simply join up)
@@ -215,16 +216,26 @@ export function iconShapes(id: string): IconShape[] {
 }
 
 const inner = new Map<string, string>();
-/** Just the paths of an icon, to nest inside another SVG (give the parent a 24 by 24 viewBox or a matching transform). */
+/** How much heavier every drawn line is in the HUD than on the grid (the cartoon look wants chunky strokes). */
+const HEAVY = 1.35;
+/** The ink edge round every icon, in grid units either side of the outline (half of it shows outside a fill). */
+const INK = 2.6;
+/**
+ * Just the paths of an icon, to nest inside another SVG (give the parent a 24 by 24 viewBox or a matching transform).
+ * Drawn like the world: one ink silhouette of every part first (CSS variable --ic-ink, else the ink colour; set it to
+ * transparent where the icon already sits on a coloured, outlined chip), then the parts themselves with heavier lines.
+ */
 export function iconPaths(id: string): string {
   const name = iconName(id);
   let out = inner.get(name);
   if (out !== undefined) return out;
-  out = iconShapes(name).map((s) => {
+  const shapes = iconShapes(name);
+  const ink = shapes.filter((s) => !s.dim).map((s) => `<path d="${s.d}" fill="${s.fill ? 'var(--ic-ink,#0b0d14)' : 'none'}"${s.evenodd ? ' fill-rule="evenodd"' : ''} stroke-width="${n((s.fill ? INK : s.width * HEAVY + INK))}"/>`).join('');
+  out = `<g stroke="var(--ic-ink,#0b0d14)" stroke-linecap="round" stroke-linejoin="round">${ink}</g>` + shapes.map((s) => {
     const paint = s.glow ? 'var(--glow,currentColor)' : 'currentColor', faint = s.dim ? ' opacity=".34"' : '';
     return s.fill
       ? `<path d="${s.d}" fill="${paint}"${s.evenodd ? ' fill-rule="evenodd"' : ''}${faint}/>`
-      : `<path d="${s.d}" fill="none" stroke="${paint}" stroke-width="${s.width}" stroke-linecap="round" stroke-linejoin="round"${faint}/>`;
+      : `<path d="${s.d}" fill="none" stroke="${paint}" stroke-width="${n(s.width * HEAVY)}" stroke-linecap="round" stroke-linejoin="round"${faint}/>`;
   }).join('');
   inner.set(name, out);
   return out;

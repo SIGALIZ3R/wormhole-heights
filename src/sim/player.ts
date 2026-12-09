@@ -1,5 +1,6 @@
 import { moveBody, type Body, type GroundFn, type MoveResult } from './collide';
 import type { BlockIndex } from '../world/blocks';
+import type { Climb } from './climb';
 
 export type CharacterId = 'bram' | 'pip';
 
@@ -65,6 +66,10 @@ export interface Player {
   health: number;
   /** Seconds since the simulation started, for wobble. */
   clock: number;
+  /** On a wall (sim/climb.ts), or null on foot. */
+  climb: Climb | null;
+  /** Seconds spent pushing into a climbable wall: the hands take hold at GRAB_AFTER. */
+  climbPush: number;
 }
 
 export function createPlayer(id: CharacterId, x: number, y: number, z: number): Player {
@@ -72,7 +77,7 @@ export function createPlayer(id: CharacterId, x: number, y: number, z: number): 
   return {
     id,
     body: { x, y, z, vx: 0, vy: 0, vz: 0, r: size.r, h: size.h, grounded: false },
-    facing: 0, walkPhase: 0, airJumpsLeft: 1, airTime: 0, jumpHeld: false, health: 100, clock: 0,
+    facing: 0, walkPhase: 0, airJumpsLeft: 1, airTime: 0, jumpHeld: false, health: 100, clock: 0, climb: null, climbPush: 0,
   };
 }
 
