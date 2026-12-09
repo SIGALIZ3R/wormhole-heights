@@ -166,6 +166,114 @@ const I: Record<string, string> = {
   'pad:back': 's1.7:M4.6 6.8h10v7.4h-10zM9.4 10.2h10v7.4h-10z',
 };
 
+// --- The cartoon drawings ----------------------------------------------------------------------------------------
+/**
+ * Every icon the HUD shows as a little filled cartoon: solid colour pieces, one ink outline round all of them, a white
+ * highlight. Parts are `paint:path` joined by `|`, drawn in order (later pieces sit on top). `paint` is a name in PAL (or
+ * six hex digits); `@w` after it makes the part a line w wide instead of a fill; `~` before it leaves the part out of the
+ * ink outline (details drawn inside a shape); `hi` is the white highlight and `ink` a solid ink detail (eyes, holes).
+ * Ids missing here (gamepad buttons, mouse buttons) keep their line drawings in I: they sit on cream key caps.
+ */
+const PAL: Record<string, string> = {
+  ink: '#0b0d14', wh: '#ffffff', cream: '#fffbea', lime: '#8cff3a', grn: '#3fcf5a', dgrn: '#1f8a3a', emer: '#2cf0a4', olive: '#6f9a3c',
+  pink: '#ff5fb8', yel: '#ffd23a', gold: '#f2c12e', blue: '#3fa9ff', dblue: '#2b6fd6', red: '#ff4f6d', vio: '#b48cff', dvio: '#7a4fd6',
+  teal: '#2fc6b8', dteal: '#1f7f7c', metal: '#d4dbe6', steel: '#8f9ab0', dark: '#3a3560', brown: '#8a5a33', skin: '#f6cfa8', sky: '#a8e6ff',
+  ice: '#e4f8ff', glass: '#bfe9ff', auburn: '#9a3a2a',
+};
+const C2 = (...c: [number, number, number][]): string => c.map(([x, y, r]) => circle(x, y, r)).join('');
+const ART: Record<string, string> = {
+  // Weapons, side-on, muzzle to the right (as the hand models in render/weapons.ts).
+  portal: `brown:${grip(6.6, 13.6)}|dteal:M5.4 8.4h9.4a2.8 2.8 0 0 1 0 5.6H5.4a1.6 1.6 0 0 1-1.6-1.6v-2.4a1.6 1.6 0 0 1 1.6-1.6z|~gold@1.3:M7.2 8.7v5M9.4 8.7v5M11.6 8.7v5|yel:M15 9.6 21.2 6.4v10.6L15 13.8z|ink:${oval(21.2, 11.7, 0.9, 4.6)}|~lime:${oval(21.2, 11.7, 0.5, 2.6)}|gold:M7.4 6.6h2.6v1.9H7.4z|lime:${circle(8.7, 4.6, 2.4)}|hi:${circle(8, 3.9, 0.8)} M5.6 9.3h8.6v.9H5.6z`,
+  wrench: `red:M12.1 9.5 14.5 11.9 6.4 20A1.7 1.7 0 0 1 4 17.6z|metal:M20.58 5.83A4.8 4.8 0 1 1 18.17 3.42L14.57 7.02L16.98 9.43Z|ink:${circle(5.3, 18.7, 0.8)}|hi@1:M5.6 16.6 11.8 10.4`,
+  laser: `dark:${grip(6, 13)}|steel:M6.6 4.4h3.6v1.3H6.6z M7.8 5.6H9v1.2H7.8z|cream:M4.6 10A3.4 3.4 0 0 1 8 6.6h2l9 1.5v3.8l-9 1.5H8A3.4 3.4 0 0 1 4.6 10z|~red:M12 6.3h1.5v7.4H12z M14.8 6.9h1.4v6.2h-1.4z|red:${circle(21.2, 10, 1.7)}|hi:M7 7.8h4v.9H7z`,
+  arc: `dark:${grip(6, 13.4)}|sky:M6.4 4.4h4.2v5H6.4z|~yel:M8.9 5 7.4 7.4h1.3l-.5 1.5 1.7-2.6H8.6z|blue:M4.4 9.2h8.4v4.6H4.4z|steel@1.8:M12.4 10l7 .9M12.4 13l7-.9|~yel@1.4:M13.4 11.5l1.6-1.2 1.1 2.2 1.6-1.1|sky:${circle(20.6, 11.4, 1.8)}|hi:M5 9.9h6.6v.8H5z`,
+  scatter: `brown:${grip(5.2, 12.6, 6)} M4.6 8 1.9 9.6a1 1 0 0 0-.5.9v3a.6.6 0 0 0 .9.5l2.3-1.4z|steel:M7 7.6h12.6v2.3H7z M7 10.2h12.6v2.3H7z|dark:M4 7.2h4.6v5.8H4z|brown:M10.4 12.4h5.4v1.6a.9.9 0 0 1-.9.9h-3.6a.9.9 0 0 1-.9-.9z|red:${C2([21.8, 6.2, 1.1], [22.6, 10.1, 1.1], [21.8, 14, 1.1])}|hi:M7.4 8.1h11.6v.7H7.4z`,
+  goo: `dark:${grip(6, 13.8)}|vio:M4.6 9.4 16 7.8v7.8L4.6 14z|steel:M15.6 6.8h2.4v9.8h-2.4z|lime:M5.4 8a4.2 4 0 0 1 8.4 0v.6H5.4z|lime:${C2([20.8, 11.6, 1.9], [20.3, 16.2, 1])}|hi:${circle(7.6, 6.3, 0.8)}`,
+  freeze: `dark:${grip(6, 13)}|sky:M4.8 9.3h10.4v3.8H4.8z|ice:M14.4 9.6 19 6v10.4l-4.6-3.6z|steel:M9.4 7.4H11v2H9.4z|blue:M6.2 5.9A1.8 1.8 0 0 1 8 4.1h4.6a1.8 1.8 0 0 1 0 3.6H8a1.8 1.8 0 0 1-1.8-1.8z|wh@1.4:M21.6 8.2v6.2M19.3 9.7l4.6 3.2M19.3 12.9l4.6-3.2|hi:M7.2 4.8h4.4v.8H7.2z`,
+  shrinkray: `dark:${grip(5.4, 13.6)}|pink:M7 7.3 19.6 9.8v2L7 14.3z|vio:${circle(6, 10.8, 3.4)}|~yel@1.4:M10.6 6.3v9M14.2 7.3v7M17.6 8.3v5|pink:${circle(22, 10.8, 1.2)}|hi:${circle(5, 9.6, 1)}`,
+  rocket: `dark:${grip(9.4, 14, 5.4)}|steel:M8.6 4.6H12v1.3H8.6z M9.7 5.8h1.2v2.4H9.7z|olive:M2.4 8.2h17.2v6H2.4z|dgrn:M4 7.3h1.9v7.8H4z M16 7.3h1.9v7.8H16z|red:M19.6 8.4h2.4a.8.8 0 0 1 .8.8v4a.8.8 0 0 1-.8.8h-2.4z|~cream:M19.8 10.4h3v1.4h-3z|hi:M3 9h12.6v.9H3z`,
+  // Items: things to drink, chew and swallow.
+  brew: `gold@2:M16 11.4h1.8a2 2 0 0 1 2 2v1.6a2 2 0 0 1-2 2H16|gold:M5.8 9.4h10.4v9.2a1.6 1.6 0 0 1-1.6 1.6H7.4a1.6 1.6 0 0 1-1.6-1.6z|cream:M5.2 9.8a2.3 2.3 0 0 1 1.8-3.4 3 3 0 0 1 4.6-1.6 2.6 2.6 0 0 1 4.4 1.2 2 2 0 0 1 .8 3.8z|~cream:M11 12.2a2.6 2.6 0 1 0 2.6 3.6 2 2 0 0 1-2.6-3.6z|hi:M7.2 11h1v7.2h-1z`,
+  drops: `pink:M8.4 3.8h7.2v3H8.4z|glass:M7 6.8h10a1.4 1.4 0 0 1 1.4 1.4v10.4a1.8 1.8 0 0 1-1.8 1.8H7.4a1.8 1.8 0 0 1-1.8-1.8V8.2A1.4 1.4 0 0 1 7 6.8z|yel:${circle(9.4, 16, 1.6)}|pink:${circle(13.4, 17.4, 1.6)}|lime:${circle(14.6, 12.8, 1.6)}|vio:${circle(9.8, 11.4, 1.4)}|hi:M7.4 8.6h1v8h-1z`,
+  leaf: `brown@1.8:M4.4 21.2 8.8 16.8|grn:M20 4c.8 8.6-3.4 14.7-11.6 15C6.4 12.4 10.6 5.2 20 4z|~dgrn@1.2:M8.8 16.8C11 13 14 9.8 17.4 7.2M11.5 13.2l-.4-3M14.2 10.4l3 .3|hi@1:M17.6 5.6c-2.6.6-4.6 1.8-6 3.6`,
+  bulk: `red:M9.1 10.1 4.86 14.34A3.4 3.4 0 0 0 9.66 19.14L13.9 14.9z|cream:M9.1 10.1 13.34 5.86A3.4 3.4 0 0 1 18.14 10.66L13.9 14.9z|yel:${spark(5, 5.4, 2.4)}${spark(19.6, 18.4, 2.4)}|hi@1:M14.4 7.6 16.4 9.6`,
+  shrink: `steel:M7.6 4.2h8.8l.8 2.2H6.8z|blue:M7.2 6.4h9.6a.8.8 0 0 1 .8.8v12a1.6 1.6 0 0 1-1.6 1.6H8a1.6 1.6 0 0 1-1.6-1.6v-12a.8.8 0 0 1 .8-.8z|~cream:M6.8 10.6h10.4v5.4H6.8z|~dblue:M12 15.4 9.6 12.6h1.6v-1.4h1.6v1.4h1.6z|hi:M8.2 7h.9v12h-.9z`,
+  turbo: `pink@1.8:M12.6 6 15.2 1.8h2.6|sky:M6.6 9a5.4 4.6 0 0 1 10.8 0z|lime:M6.8 10.4h10.4l-1.1 8.8a1.2 1.2 0 0 1-1.2 1H9.1a1.2 1.2 0 0 1-1.2-1z|cream:M5.8 9h12.4v1.6H5.8z|~yel:M12.8 11.8l-2.4 3.6h1.7l-.7 2.8 2.6-3.8h-1.7z|hi:M8.4 11.4h.9v6.6h-.9z`,
+  // Where a portal leads.
+  pair: `yel@1.6:M7 4.6C9.6 1.4 14.4 1.4 17 4.6|yel:M18 1.9 17.7 5.7 14.3 4.5z|emer:${oval(6.6, 13.6, 3.8, 6.4)}|~dgrn:${oval(6.6, 13.6, 2, 4.6)}|lime:${oval(17.4, 13.6, 3.8, 6.4)}|~dgrn:${oval(17.4, 13.6, 2, 4.6)}`,
+  home: `red:M15.6 3.6h2.4v4l-2.4-2z|cream:M5.6 10.6 12 5l6.4 5.6v8.2a1.2 1.2 0 0 1-1.2 1.2H6.8a1.2 1.2 0 0 1-1.2-1.2z|red:M2.6 11.4 12 3.2l9.4 8.2-1.4 1.6L12 6l-8 7z|blue:M10.2 14.4h3.6V20h-3.6z|~yel:M7.2 12.6h2v2h-2z M14.8 12.6h2v2h-2z`,
+  world: `grn:${circle(12, 12, 6)}|~dgrn:M8.4 9.4c1.4-.8 2.6.2 2.2 1.6-.4 1.2 1 2 .2 3-1 1-2.6-.4-2.8-2z M13.6 14.6c1-1 2.6-.6 2.6.6s-1.4 1.6-2.4 1.2z|yel@1.7:M2.13 15.59A10.5 3.2 -20 0 0 21.87 8.41|wh:${spark(19.6, 3.8, 2)}|hi:${circle(9.8, 8.6, 1)}`,
+  candy: `cream@2:M12 14.8v6.8|pink:${circle(12, 8.8, 6.3)}|~wh@1.5:M12 8.8a1.4 1.4 0 0 1 1.4 1.4 2.6 2.6 0 0 1-2.7 1.3 3.3 3.3 0 0 1-2-4.1 4.2 4.2 0 0 1 5.2-2.5 4.7 4.7 0 0 1 2.8 4.6`,
+  mall: `dark@1.7:M8.8 9.6V6.4a3.2 3.2 0 0 1 6.4 0v3.2|pink:M4.8 7.6h14.4l-1 12a1.4 1.4 0 0 1-1.4 1.2H7.2a1.4 1.4 0 0 1-1.4-1.2z|yel:${star(12, 14.4, 3.4)}`,
+  moon: `yel:M15.4 3.4a8.8 8.8 0 1 0 5.4 13 7.2 7.2 0 0 1-5.4-13z|~gold:${C2([9.4, 12, 1.4], [12.4, 16.8, 1])}|wh:${spark(19, 5.6, 2.2)}`,
+  cat: `pink:M4.4 3.6 9 8.4h6l4.6-4.8.4 9.2a8 7.2 0 0 1-16 0z|~cream:M6 6.4l2 2.4H6.6z M18 6.4l-2 2.4h1.4z|ink:${oval(9, 13.2, 1, 1.5)}${oval(15, 13.2, 1, 1.5)}|~red:M11 15.6h2l-1 1.2z|~ink@.8:M2.6 15.2h4M2.8 17.6l4-.8M21.4 15.2h-4M21.2 17.6l-4-.8`,
+  lab: `glass:M9.4 3h5.2v1.6h-.8v4.3l4.9 8.5a1.8 1.8 0 0 1-1.6 2.7H6.9a1.8 1.8 0 0 1-1.6-2.7l4.9-8.5V4.6h-.8z|~lime:M7.3 14.6h9.4l1.9 3.3a1 1 0 0 1-.9 1.5H6.3a1 1 0 0 1-.9-1.5z|~wh:${C2([10.4, 16.6, 0.9], [13.4, 17.4, 0.7], [12.6, 11.8, 0.6])}`,
+  diner: `gold:M4 10.6a8 6.2 0 0 1 16 0z|~cream:${oval(9, 7.6, 0.6, 0.35)}${oval(12.6, 6.4, 0.6, 0.35)}${oval(15, 8.4, 0.6, 0.35)}|grn:M3.4 11.2h17.2v1.4l-1.5 1-1.6-1-1.6 1-1.6-1-1.6 1-1.6-1-1.6 1-1.6-1-1.6 1-1.5-1z|brown:M4.2 13.8h15.6v2.4H4.2z|gold:M4.4 16.8h15.2v1a2 2 0 0 1-2 2H6.4a2 2 0 0 1-2-2z`,
+  pizza: `yel:M12 21.6 4.9 8.3a13.4 13.4 0 0 1 14.2 0z|gold@2.2:M4 6.3a15 15 0 0 1 16 0|red:${C2([10.3, 11.2, 1.4], [13.7, 12.8, 1.2], [11.8, 16, 1.1])}`,
+  arcade: `dark@2.2:M10 15.4V9.6|red:${circle(10, 7, 2.8)}|vio:M5 15.6h14a1.6 1.6 0 0 1 1.6 1.6v3.2H3.4v-3.2A1.6 1.6 0 0 1 5 15.6z|yel:M14.8 13.4h3.2v2.2h-3.2z|hi:${circle(9.1, 6.1, 0.8)}`,
+  gas: `dark@1.6:M14 10h1.4a1.6 1.6 0 0 1 1.6 1.6v4.4a1.4 1.4 0 0 0 2.8 0V8.4L18 6.4|red:M4.8 4.6A1.6 1.6 0 0 1 6.4 3h6A1.6 1.6 0 0 1 14 4.6v14.8H4.8z|~cream:M6.8 5.4H12v4.2H6.8z|dark:M3.6 19.4h11.6V21H3.6z`,
+  school: `yel:M10.8 3.6h2.4v3.4h-2.4z|red:M3.6 11.2h16.8V20H3.6z M7.2 11.4 12 6.6l4.8 4.8z|~cream:M10.7 15.2h2.6V20h-2.6z|~sky:M5.6 13.4h2.6V16H5.6z M15.8 13.4h2.6V16h-2.6z`,
+  junk: `steel:${burst(12, 12, 8, 6.3, 8.9, true)}|ink:${circle(12, 12, 2.8)}|hi:${circle(8.6, 8.2, 1)}`,
+  lake: `yel:M9 9.8c2-2.4 5.6-2.4 7.4 0-1.8 2.4-5.4 2.4-7.4 0z M16.2 9.8l2.6-1.8v3.6z|ink:${circle(10.8, 9.5, 0.55)}|blue:M2 15.4c1.6-1.5 3.2-1.5 4.8 0s3.2 1.5 4.8 0 3.2-1.5 4.8 0 3.2 1.5 4.8 0V21H2z`,
+  crash: `~cream@1.4:M17.6 7.6c1.5-1.4 1-3 2.6-4.2|brown:M2 19.4h20v2.2H2z|steel:M4.25 10.12A8 2.6 25 1 1 18.75 16.88A8 2.6 25 1 1 4.25 10.12z|sky:M8.9 10.3a4 4 0 0 1 7.3 3.4z`,
+  observatory: `blue@2.2:M12.6 11.2 18.4 4.8|metal:M4.8 13a7.2 7.2 0 0 1 14.4 0z|cream:M4.4 13.4h15.2V20H4.4z|~dark:M10.8 16h2.4v4h-2.4z`,
+  academy: `metal:M3 13h5.6v7H3z M15.4 13H21v7h-5.6z|vio:M8.6 8.8h6.8V20H8.6z|dvio:M7.6 9.2 12 2.4l4.4 6.8z|~dark:M10.6 20v-3.4a1.4 1.4 0 0 1 2.8 0V20z|~yel:M11.3 11h1.4v2.4h-1.4z`,
+  post: `cream:M3 6.6a1.2 1.2 0 0 1 1.2-1.2h15.6A1.2 1.2 0 0 1 21 6.6v10.8a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 17.4z|~steel@1.4:M3.6 6.4 12 12.6l8.4-6.2|~red:M15.8 13.2h3v3.4h-3z`,
+  shop: `cream:M4.4 11.4h15.2V20H4.4z|blue:M10.4 14h3.2v6h-3.2z|~sky:M5.8 13.2h3v3h-3z M15.2 13.2h3v3h-3z|pink:M3.6 4.4h16.8L21.6 9a2.4 2.4 0 0 1-4.8 0a2.4 2.4 0 0 1-4.8 0a2.4 2.4 0 0 1-4.8 0a2.4 2.4 0 0 1-4.8 0z|~wh:M8.4 4.8h2.4L10.6 9H8z M13.2 4.8h2.4l.4 4.2h-2.6z`,
+  park: `brown:M10.8 15.6h2.4v6h-2.4z|grn:M12 2.6a4.7 4.7 0 0 1 4.5 6 4.5 4.5 0 0 1-1.3 8.8H8.8a4.5 4.5 0 0 1-1.3-8.8 4.7 4.7 0 0 1 4.5-6z|hi:${circle(9.8, 7, 1)}`,
+  police: `blue:M12 2.6l7.4 2.8v6c0 4.6-3 8-7.4 10-4.4-2-7.4-5.4-7.4-10v-6z|yel:${star(12, 11.4, 4)}`,
+  hospital: `cream:M4.4 5.6a1.2 1.2 0 0 1 1.2-1.2h12.8a1.2 1.2 0 0 1 1.2 1.2v12.8a1.2 1.2 0 0 1-1.2 1.2H5.6a1.2 1.2 0 0 1-1.2-1.2z|red:M10.4 6.6h3.2v3.8h3.8v3.2h-3.8v3.8h-3.2v-3.8H6.6v-3.2h3.8z`,
+  bank: `cream:M2.6 9.4 12 3.4l9.4 6v1.4H2.6z|metal:M5 12h2.5v6H5z M10.75 12h2.5v6h-2.5z M16.5 12H19v6h-2.5z|steel:M3 18.8h18V21H3z|~yel:${circle(12, 7.6, 1.4)}`,
+  hotel: `brown:M3 7.6h1.9V20H3z M4.9 14.4H21V20h-1.9v-2.4H4.9z|cream:M5.4 11.2h4.6v3.2H5.4z|blue:M10.6 10.4H18a3 3 0 0 1 3 3v1H10.6z`,
+  fire: `red:M12 2.6c.6 3.4 5.4 5.6 5.4 11a5.4 5.4 0 0 1-10.8 0c0-2.2 1-3.6 2.2-4.8.2 1.6.9 2.4 1.8 2.6C10 8.6 10.6 5 12 2.6z|~yel:M12 10c.4 2 2.8 3 2.8 5.6a2.8 2.8 0 0 1-5.6 0c0-1.6 1.2-2.6 1.6-3.6.4.8.8 1 1.2 1z`,
+  pin: `pink:M12 2.6A6.4 6.4 0 0 1 18.4 9c0 4.4-4.2 9-6.4 12.4C9.8 18 5.6 13.4 5.6 9A6.4 6.4 0 0 1 12 2.6z|cream:${circle(12, 9, 2.4)}`,
+  unknown: `vio:M12 4.6 19.4 12 12 19.4 4.6 12z|~cream:M12 8.4 15.6 12 12 15.6 8.4 12z`,
+  door: `brown:M5.6 3h12.8v18H5.6z|lime:M7.4 4.8h9.2V21H7.4z|blue:M7.4 4.8l6 2.2v12.4l-6 1.6z|~yel:${circle(12, 13.4, 0.7)}`,
+  lift: `steel:M4.6 2.6h14.8v18.8H4.6z|metal:M6.6 4.6h4.6v14.8H6.6z M12.8 4.6h4.6v14.8h-4.6z|~grn:M8.9 8.4l2 2.6H6.9z M15.1 11.4l-2-2.6h4z`,
+  gym: `steel@2.2:M8.4 12h7.2|dark:M2.4 9.4h2.3v5.2H2.4z M19.3 9.4h2.3v5.2h-2.3z|red:M5.3 6.6h3.1v10.8H5.3z M15.6 6.6h3.1v10.8h-3.1z`,
+  plant: `dgrn@1.7:M12 15.2V8.6|grn:M12 9.6C12 6.2 9.6 4.3 5.8 4.5 5.8 8 8.3 9.9 12 9.6z M12 11.4c0-3 2.4-4.8 6.2-4.6 0 3.4-2.6 5-6.2 4.6z|red:M6.8 15.2h10.4l-1.2 5.4a1 1 0 0 1-1 .8H9a1 1 0 0 1-1-.8z`,
+  paw: `pink:${oval(12, 15.8, 4.7, 3.9)}${C2([6.2, 11, 1.9], [9.9, 7.2, 1.9], [14.1, 7.2, 1.9], [17.8, 11, 1.9])}`,
+  frost: `sky@1.9:M12 2.8v18.4M4 7.4l16 9.2M4 16.6l16-9.2|wh:${circle(12, 12, 2.2)}`,
+  sushi: `dark:M4.4 9.6a7.6 3.7 0 0 1 15.2 0v5.6a7.6 3.7 0 0 1-15.2 0z|cream:${oval(12, 9.6, 6.2, 2.7)}|pink:${oval(12, 9.6, 3.4, 1.5)}`,
+  vault: `steel:${circle(12, 12, 9.4)}|metal:${circle(12, 12, 6.4)}|dark@1.7:M12 6.6v3.1M12 14.3v3.1M6.6 12h3.1M14.3 12h3.1|yel:${circle(12, 12, 2.3)}`,
+  core: `vio@1.5:${oval(12, 12, 9.6, 3.7)}M7.2 3.69A9.6 3.7 60 1 0 16.8 20.31A9.6 3.7 60 1 0 7.2 3.69zM16.8 3.69A9.6 3.7 -60 1 0 7.2 20.31A9.6 3.7 -60 1 0 16.8 3.69z|lime:${circle(12, 12, 2.9)}`,
+  wheel: `pink:${sector(12, 12, 3.6, 9.8, 50, 130)}|yel:${sector(12, 12, 3.6, 9.8, 140, 220)}|blue:${sector(12, 12, 3.6, 9.8, 230, 310)}|lime:${sector(12, 12, 3.6, 9.8, 320, 400)}|cream:${circle(12, 12, 2.2)}`,
+  // Rides.
+  saucer: `lime@1.5:M8 18.6l-1.2 2.2M16 18.6l1.2 2.2|sky:M7.4 10a4.6 4.6 0 0 1 9.2 0z|steel:M2 13.4c0-2.2 4.5-4 10-4s10 1.8 10 4-4.5 4-10 4-10-1.8-10-4z|~lime:${C2([6, 13.6, 0.8], [12, 14.6, 0.8], [18, 13.6, 0.8])}`,
+  broom: `brown@2:M2.8 3.6 13.2 12.4|yel:M14.7 11.1l6.9 3.4-1.9 1.6 2.3 2-2.7.5 1.2 2.8-3.1-1.5-.5 2.3-1.8-2.7-3.2-5.6z|red@1.8:M12 14l2.8-3`,
+  car: `blue:M2.6 13.2l1.8-.4 2.2-4.2a2 2 0 0 1 1.8-1.2h7.2a2 2 0 0 1 1.7 1l2.4 4.2 1.8.6a1.2 1.2 0 0 1 .8 1.1v2.7a.8.8 0 0 1-.8.8H2.8a.8.8 0 0 1-.8-.8v-3a.8.8 0 0 1 .6-.8z|~sky:M7.6 9h3.4v3.8H5.8z M12.4 9h3.2l2.1 3.8h-5.3z|dark:${C2([7, 17.6, 2.3], [17, 17.6, 2.3])}|~metal:${C2([7, 17.6, 0.9], [17, 17.6, 0.9])}|~yel:M19.8 13.8h1.4V15h-1.4z`,
+  board: `~lime@1.5:M6.4 17.6h3.2M14.4 17.6h3.2M8 20h8|lime:${oval(7.4, 14.8, 1.8, 0.8)}${oval(16.6, 14.8, 1.8, 0.8)}|pink:M3 11.4h18a2.4 2.4 0 0 1-2.4 2.4H5.4A2.4 2.4 0 0 1 3 11.4z`,
+  // The interface.
+  heart: `red:M12 20.6C5.2 15.8 3 12.4 3 9.2a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 3.2-2.2 6.6-9 11.4z|hi:${circle(7.6, 8.6, 1.4)}`,
+  bolt: `yel:M13.4 2.4 5 13.4h5.6l-1.2 8.2L18 10.2h-5.6z|hi@1:M11.6 5.4 8.4 9.8`,
+  lock: `steel@2:M8.6 9.2V7a3.4 3.4 0 0 1 6.8 0v2.2|yel:M6 10.6a1.4 1.4 0 0 1 1.4-1.4h9.2a1.4 1.4 0 0 1 1.4 1.4v8a1.4 1.4 0 0 1-1.4 1.4H7.4A1.4 1.4 0 0 1 6 18.6z|ink:${circle(12, 13.6, 1.2)} M11.4 14h1.2v2.6h-1.2z`,
+  check: 'lime@3:M5 12.6l4.4 4.4L19 7.4',
+  cross: 'red@3:M6.4 6.4l11.2 11.2M17.6 6.4 6.4 17.6',
+  star: `yel:${star(12, 12.6, 9.4)}|hi:${circle(10, 9.6, 1)}`,
+  burst: `red:${burst(12, 12, 8, 4.6, 9.6)}|~yel:${burst(12, 12, 8, 2.4, 5)}`,
+  range: `blue@2:M3.4 12h13M3.4 7.6v8.8|blue:M15.4 7.4 21 12l-5.6 4.6z`,
+  target: `red:${circle(12, 12, 8.4)}|cream:${circle(12, 12, 5.6)}|red:${circle(12, 12, 2.8)}`,
+  flag: `steel@2:M6 3.4V21|lime:M6.4 4h11.4l-2.3 3.6 2.3 3.6H6.4z`,
+  user: `blue:M4.8 20.4a7.2 6.6 0 0 1 14.4 0z|skin:${circle(12, 7.6, 3.8)}`,
+  users: `pink:M11.2 19.6a5.2 5.6 0 0 1 10.4 0z|skin:${circle(16.4, 8.6, 2.9)}|blue:M2.4 19.6a5.2 5.6 0 0 1 10.4 0z|skin:${circle(7.6, 8.6, 2.9)}`,
+  pad: `vio:M7.4 6.6h9.2a5 5 0 0 1 4.9 4l1 5.2a2.6 2.6 0 0 1-4.6 2.1L15.6 15H8.4l-2.3 2.9a2.6 2.6 0 0 1-4.6-2.1l1-5.2a5 5 0 0 1 4.9-4z|~dark:M6.6 8.8h1.6v1.6h1.6V12H8.2v1.6H6.6V12H5v-1.6h1.6z|~yel:${circle(16.4, 9.4, 0.95)}|~pink:${circle(18.2, 11.2, 0.95)}|~lime:${circle(14.6, 11.2, 0.95)}|~blue:${circle(16.4, 13, 0.95)}`,
+  keyboard: `cream:M2.6 7.2a1.6 1.6 0 0 1 1.6-1.6h15.6a1.6 1.6 0 0 1 1.6 1.6v9.6a1.6 1.6 0 0 1-1.6 1.6H4.2a1.6 1.6 0 0 1-1.6-1.6z|~steel:M5 8h2.2v2.2H5z M8.6 8h2.2v2.2H8.6z M12.2 8h2.2v2.2h-2.2z M15.8 8H18v2.2h-2.2z M5 11.4h2.2v2.2H5z M8.6 11.4h2.2v2.2H8.6z M12.2 11.4h2.2v2.2h-2.2z M15.8 11.4H18v2.2h-2.2z M7 14.8h10v1.8H7z`,
+  music: `dark@1.8:M9.6 17.6V6.4M19 15.8V4.2|dark:M9.6 6.2l9.4-2.2v2.9l-9.4 2.2z|pink:${C2([7.6, 17.6, 2.8], [17, 15.8, 2.8])}`,
+  volume: `blue@1.8:M14.8 9.2a4 4 0 0 1 0 5.6M17.4 6.6a7.6 7.6 0 0 1 0 10.8|vio:M3.4 9.4h3.4L11.6 5v14l-4.8-4.4H3.4z`,
+  map: `cream:M3 6.2 8.6 4l6.8 2.4L21 4.2v13.6L15.4 20l-6.8-2.4L3 19.8z|~steel:M8.2 4.4h.8v13h-.8z M15 6.8h.8V19.6H15z|~red@1.2:M5 15c2-3 5-1 7-4s4-2 6-5|~red:${circle(18, 6, 1.1)}`,
+  pause: 'cream:M6.4 4.6h3.8v14.8H6.4z M13.8 4.6h3.8v14.8h-3.8z',
+  play: 'cream:M7.4 4.2 19.4 12l-12 7.8z',
+  chevron: 'cream@2.6:M9.4 5.6 15.8 12l-6.4 6.4',
+  north: 'red:M12 3l6 16-6-3.6L6 19z',
+  swap: 'lime@2:M4.4 8.6h11M19.6 15.4h-11|lime:M14.4 4.8l4.4 3.8-4.4 3.8z M9.6 11.6l-4.4 3.8 4.4 3.8z',
+  info: `blue:${circle(12, 12, 9)}|~cream:M11 10.6h2v6.6h-2z ${circle(12, 7.6, 1.3)}`,
+  tip: `steel:M9.6 17.8h4.8v1.6H9.6z M10.4 20h3.2v1.4h-3.2z|yel:M12 2.8a6.2 6.2 0 0 1 3.6 11.2c-.6.5-1 1.2-1 2v.6H9.4V16c0-.8-.4-1.5-1-2A6.2 6.2 0 0 1 12 2.8z|hi:${circle(9.8, 7, 1.3)}`,
+  key: 'cream:M3.6 6a2.4 2.4 0 0 1 2.4-2.4h12A2.4 2.4 0 0 1 20.4 6v12a2.4 2.4 0 0 1-2.4 2.4H6A2.4 2.4 0 0 1 3.6 18z|~metal:M7 6.6h10v8.4H7z',
+  // The two heroes, as round portraits.
+  'face:bram': `cream:M4.6 11c-1.6-2.6.2-5.6 2.6-5.4.6-2.4 3.4-3.4 5.2-2 1.8-1.6 4.8-.8 5.4 1.8 2.6.2 3.8 3.2 2 5.6z|cream:${oval(6.6, 12.4, 1.6, 2.4)}${oval(17.4, 12.4, 1.6, 2.4)}|skin:${oval(12, 13.6, 5, 6)}|~dark@1.1:${circle(9.8, 12.6, 1.9)}${circle(14.2, 12.6, 1.9)}M11.7 12.6h.6|ink:${circle(9.8, 12.8, 0.7)}${circle(14.2, 12.8, 0.7)}|~steel@1:M8.2 9.8l2.6-.6M15.8 9.8l-2.6-.6|cream:M9.4 16.2c1.2-1.2 2.2-.6 2.6 0 .4-.6 1.4-1.2 2.6 0-1 .8-4.2.8-5.2 0z`,
+  'face:pip': `skin:${oval(12, 13.6, 5.6, 5.8)}|auburn:M4.8 11.6 4 6.8l2.8 1.4L7.6 3.4l2.8 2.6L12 2l1.6 4 2.8-2.6.8 4.8 2.8-1.4-.8 4.8z|~auburn:M6.4 10.6c1.6-2.6 9.6-2.6 11.2 0-1.4-.6-2.8-.4-3.6.4-.8-.8-2.4-.8-3.2 0-.8-.8-2.8-1-4.4-.4z|ink:${oval(9.8, 13.4, 0.9, 1.2)}${oval(14.2, 13.4, 0.9, 1.2)}|~wh:${C2([10.1, 13, 0.35], [14.5, 13, 0.35])}|~pink:${oval(8, 15.6, 1, 0.6)}${oval(16, 15.6, 1, 0.6)}|~dark@1.1:M10 16.6c1.2 1.2 2.8 1.2 4 0`,
+};
+
 /** Which picture stands for a place, by what its name says it is. First match wins. */
 const PLACE: [RegExp, string][] = [
   // The bunker's floors, before anything their names might also match (the Rec Deck is no record shop).
@@ -177,7 +285,7 @@ const PLACE: [RegExp, string][] = [
   [/hotel|motel|\binn\b/i, 'hotel'], [/park|garden|wood|forest|green|square|plaza/i, 'park'], [/\bbar\b|\bpub\b|saloon|tavern|brew/i, 'brew'], [/home|house/i, 'home'],
   [/shop|store|market|mart|mall|boutique|record|book|toy|pet|laundr|salon|barber|grocer|deli|cinema|theat/i, 'shop'],
 ];
-const WORLD: [RegExp, string][] = [[/candy|sweet|sugar/i, 'candy'], [/mall/i, 'mall'], [/moon|lunar|gravity/i, 'moon']];
+const WORLD: [RegExp, string][] = [[/\bcat\b|kitty/i, 'cat'], [/candy|sweet|sugar/i, 'candy'], [/mall/i, 'mall'], [/moon|lunar|gravity/i, 'moon']];
 const match = (table: [RegExp, string][], text: string): string | undefined => table.find(([re]) => re.test(text))?.[1];
 
 /**
@@ -185,17 +293,21 @@ const match = (table: [RegExp, string][], text: string): string | undefined => t
  * destinations "pair", "home", "world:<name>" and "place:<name>"; a bare place or world name works too.
  */
 export function iconName(id: string): string {
-  if (I[id]) return id;
+  if (I[id] || ART[id]) return id;
   const cut = id.indexOf(':'), kind = cut < 0 ? '' : id.slice(0, cut), rest = cut < 0 ? id : id.slice(cut + 1);
   if (kind === 'world') return match(WORLD, rest) ?? 'world';
   if (kind === 'place') return match(PLACE, rest) ?? 'pin';
   const low = rest.toLowerCase();
-  if (I[low]) return low;
+  if (I[low] || ART[low]) return low;
   if (/^(free aim|linked|pair)/i.test(rest)) return 'pair';
   return match(WORLD, rest) ?? match(PLACE, rest) ?? 'unknown';
 }
 
-export interface IconShape { d: string; /** Filled (else a line of `width`). */ fill: boolean; evenodd: boolean; glow: boolean; dim: boolean; width: number }
+export interface IconShape {
+  d: string; /** Filled (else a line of `width`). */ fill: boolean; evenodd: boolean; glow: boolean; dim: boolean; width: number;
+  /** Cartoon drawings (ART): the part's own paint, whether the ink outline leaves it out, and its opacity. */
+  color?: string; bare?: boolean; alpha?: number;
+}
 
 const parsed = new Map<string, IconShape[]>();
 /** The raw shapes of an icon, for drawing it somewhere that is not HTML (the map canvas). */
@@ -204,6 +316,16 @@ export function iconShapes(id: string): IconShape[] {
   let out = parsed.get(name);
   if (out) return out;
   out = [];
+  if (ART[name]) {
+    for (const part of ART[name]!.split('|')) {
+      const cut = part.indexOf(':'), head = part.slice(0, cut), d = part.slice(cut + 1).trim(), at = head.indexOf('@');
+      const bare = head.startsWith('~'), paint = (at < 0 ? head : head.slice(0, at)).replace('~', ''), width = at < 0 ? 0 : Number(head.slice(at + 1));
+      const hi = paint === 'hi';
+      out.push({ d, fill: !width, evenodd: false, glow: false, dim: false, width, color: hi ? '#ffffff' : (PAL[paint] ?? `#${paint}`), bare: bare || hi || paint === 'ink', alpha: hi ? 0.6 : 1 });
+    }
+    parsed.set(name, out);
+    return out;
+  }
   for (const part of I[name]!.split('|')) {
     const cut = part.indexOf(':'), mode = part[0]!, d = part.slice(cut + 1).trim();
     const base = { glow: mode === 'g' || mode === 'y' || mode === 'h', dim: mode === 'd' };
@@ -219,7 +341,7 @@ const inner = new Map<string, string>();
 /** How much heavier every drawn line is in the HUD than on the grid (the cartoon look wants chunky strokes). */
 const HEAVY = 1.35;
 /** The ink edge round every icon, in grid units either side of the outline (half of it shows outside a fill). */
-const INK = 2.6;
+const INK = 2.4;
 /**
  * Just the paths of an icon, to nest inside another SVG (give the parent a 24 by 24 viewBox or a matching transform).
  * Drawn like the world: one ink silhouette of every part first (CSS variable --ic-ink, else the ink colour; set it to
@@ -230,6 +352,16 @@ export function iconPaths(id: string): string {
   let out = inner.get(name);
   if (out !== undefined) return out;
   const shapes = iconShapes(name);
+  if (ART[name]) {
+    // The cartoon drawings keep their outline everywhere (even on a coloured chip): it is part of the picture.
+    const under = shapes.filter((s) => !s.bare).map((s) => `<path d="${s.d}" fill="${s.fill ? '#0b0d14' : 'none'}" stroke-width="${n(s.fill ? INK : s.width + INK)}"/>`).join('');
+    out = `<g stroke="#0b0d14" stroke-linecap="round" stroke-linejoin="round">${under}</g>` + shapes.map((s) => {
+      const a = s.alpha !== 1 ? ` opacity="${s.alpha}"` : '';
+      return s.fill ? `<path d="${s.d}" fill="${s.color}"${a}/>` : `<path d="${s.d}" fill="none" stroke="${s.color}" stroke-width="${s.width}" stroke-linecap="round" stroke-linejoin="round"${a}/>`;
+    }).join('');
+    inner.set(name, out);
+    return out;
+  }
   const ink = shapes.filter((s) => !s.dim).map((s) => `<path d="${s.d}" fill="${s.fill ? 'var(--ic-ink,#0b0d14)' : 'none'}"${s.evenodd ? ' fill-rule="evenodd"' : ''} stroke-width="${n((s.fill ? INK : s.width * HEAVY + INK))}"/>`).join('');
   out = `<g stroke="var(--ic-ink,#0b0d14)" stroke-linecap="round" stroke-linejoin="round">${ink}</g>` + shapes.map((s) => {
     const paint = s.glow ? 'var(--glow,currentColor)' : 'currentColor', faint = s.dim ? ' opacity=".34"' : '';
@@ -247,4 +379,4 @@ export function icon(id: string): string {
 }
 
 /** Every drawing by name, for a contact sheet. */
-export const ICON_NAMES: readonly string[] = Object.keys(I);
+export const ICON_NAMES: readonly string[] = [...new Set([...Object.keys(I), ...Object.keys(ART)])];

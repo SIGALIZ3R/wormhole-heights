@@ -92,7 +92,7 @@ export const HOME_ID = 'home';
 export const worldId = (name: string): string => `world:${name}`;
 export const placeId = (name: string): string => `place:${name}`;
 
-const DEST_COLORS = { pair: 0xff8a3d, home: 0x2fa69f, world: 0xec80ae, place: 0xf1cf5e } as const;
+const DEST_COLORS = { pair: 0x8cff3a, home: 0x2fa69f, world: 0xec80ae, place: 0xf1cf5e } as const;
 
 /**
  * The destination wheel in order: the linked pair, home, every other world, then the fast-travel places.

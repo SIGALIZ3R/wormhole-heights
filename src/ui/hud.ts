@@ -12,7 +12,8 @@ import { icon, iconName, iconPaths } from './icons';
  */
 
 /** One accent per character; anyone unknown gets the rift green. */
-const ACCENTS: Record<string, string> = { Bram: '#ff9a4d', Pip: '#3fd0c9' };
+/** One accent per hero, kept clear of the green brand and of each other (no orange anywhere: the owner asked). */
+const ACCENTS: Record<string, string> = { Bram: '#3fa9ff', Pip: '#ff5fb8' };
 const FACES: Record<string, string> = { Bram: 'face:bram', Pip: 'face:pip' };
 const BRAND = '#8cff3a';
 const MONO = `ui-monospace,SFMono-Regular,Menlo,Consolas,monospace`;
@@ -251,12 +252,12 @@ const css = `
 .wh-quick b, .wh-keysline b { display:inline-grid; place-items:center; min-width:21px; height:21px; padding:1px 5px 0; margin-right:3px; border-radius:6px; font:400 12px/1 ${DISPLAY}; letter-spacing:.03em; white-space:nowrap; vertical-align:middle; ${CAP} }
 
 .wh-start, .wh-pause { position:absolute; inset:0; z-index:5; pointer-events:auto; display:flex; overflow:auto; }
-.wh-start { background:linear-gradient(#0c0a2a 0%,#22145c 34%,#5b1b7a 60%,#b8327e 80%,#ff7f57 95%,#ffb15e 100%); }
+.wh-start { background:linear-gradient(#0c0a2a 0%,#22145c 34%,#4a1f86 58%,#8a2a9a 78%,#d6338a 94%,#ff5fb8 100%); }
 .wh-sky { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
 /* Comic halftone over the sky, strongest at the top. */
 .wh-sky::before { content:''; position:absolute; inset:0; background:radial-gradient(circle,#ffffff1c 1.3px,#0000 1.8px) 0 0 / 13px 13px; ${mask('linear-gradient(#000,#0000 70%)')} }
 .wh-stars { position:absolute; inset:0 0 40% 0; animation:wh-twinkle 5s ease-in-out infinite alternate;
-  background:radial-gradient(1.5px 1.5px at 8% 22%,#fff,#0000),radial-gradient(1px 1px at 17% 61%,#fff,#0000),radial-gradient(2px 2px at 29% 14%,#ffe9c4,#0000),radial-gradient(1px 1px at 38% 43%,#fff,#0000),radial-gradient(1.5px 1.5px at 52% 9%,#fff,#0000),radial-gradient(1px 1px at 61% 52%,#cfe0ff,#0000),radial-gradient(2px 2px at 74% 27%,#fff,#0000),radial-gradient(1px 1px at 86% 12%,#fff,#0000),radial-gradient(1.5px 1.5px at 93% 47%,#ffe9c4,#0000),radial-gradient(1px 1px at 45% 72%,#fff,#0000); }
+  background:radial-gradient(1.5px 1.5px at 8% 22%,#fff,#0000),radial-gradient(1px 1px at 17% 61%,#fff,#0000),radial-gradient(2px 2px at 29% 14%,#fff6d8,#0000),radial-gradient(1px 1px at 38% 43%,#fff,#0000),radial-gradient(1.5px 1.5px at 52% 9%,#fff,#0000),radial-gradient(1px 1px at 61% 52%,#cfe0ff,#0000),radial-gradient(2px 2px at 74% 27%,#fff,#0000),radial-gradient(1px 1px at 86% 12%,#fff,#0000),radial-gradient(1.5px 1.5px at 93% 47%,#fff6d8,#0000),radial-gradient(1px 1px at 45% 72%,#fff,#0000); }
 .wh-rift { position:absolute; right:2%; top:3%; width:min(26vh,17vw); aspect-ratio:1; border-radius:50%; opacity:.9; background:${RIFT}; animation:wh-spin 40s linear infinite; ${mask('radial-gradient(circle,#000 50%,#0000 71%)')} }
 .wh-saucer { position:absolute; left:0; top:26%; width:74px; animation:wh-drift 38s linear infinite; }
 .wh-town { position:absolute; left:0; bottom:0; width:100%; height:min(34vh,250px); }
@@ -370,7 +371,19 @@ function ensureStyle(): void {
 }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'));
-const hex = (n: number): string => '#' + (n & 0xffffff).toString(16).padStart(6, '0');
+/**
+ * A colour from the game's data as CSS. The interface has no orange: warm oranges and ambers (a rocket's paint, a malt's
+ * glow) come out as the palette's yellow, reddish ones as its pink.
+ */
+const hex = (n: number): string => {
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255, max = Math.max(r, g, b), min = Math.min(r, g, b);
+  if (max > 150 && max - min > 90 && max === r && b < g) {
+    const hue = (60 * (g - b)) / (max - min);
+    if (hue >= 14 && hue < 30) return '#ff5fb8';
+    if (hue >= 30 && hue < 50) return '#ffd23a';
+  }
+  return '#' + (n & 0xffffff).toString(16).padStart(6, '0');
+};
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -460,8 +473,8 @@ function destKind(id: string): { label: string; color: string } {
   const pic = iconName(id);
   if (pic === 'pair') return { label: 'Free aim', color: 'var(--acc)' };
   if (id === 'home' || /^home$/i.test(id)) return { label: 'Home', color: BRAND };
-  if (id.startsWith('world:') || ['candy', 'mall', 'moon', 'world'].includes(pic)) return { label: 'Other world', color: '#c9a6ff' };
-  return { label: pic === 'academy' ? 'Out of town' : 'In town', color: '#ffd76a' };
+  if (id.startsWith('world:') || ['candy', 'mall', 'moon', 'cat', 'world'].includes(pic)) return { label: 'Other world', color: '#b48cff' };
+  return { label: pic === 'academy' ? 'Out of town' : 'In town', color: '#ffd23a' };
 }
 const destName = (id: string): string => (id === 'pair' || /^free aim$/i.test(id) ? 'Linked pair' : id === 'home' ? 'Home' : id.replace(/^(world|place):/, ''));
 /** What one shot does with this destination dialled in. */
@@ -915,7 +928,7 @@ export class SeatHud {
   private buildWheel(entries: WheelEntry[], kind: WheelKind): void {
     const n = entries.length, step = (Math.PI * 2) / Math.max(1, n);
     // Past sixteen wedges a name no longer fits one: the icons grow into the room and the plate in the middle does the naming.
-    const labels = n <= 16, size = n <= 10 ? 46 : labels ? 34 : n <= 22 ? 38 : 28, text = n <= 10 ? 12.5 : n <= 12 ? 10.8 : 10.2;
+    const labels = n <= 16, size = n <= 10 ? 56 : labels ? 42 : n <= 22 ? 44 : 32, text = n <= 10 ? 12.5 : n <= 12 ? 10.8 : 10.2;
     const rc = (R0 + R1) / 2 + (labels ? 2 : 0);
     const wedges = entries.map((e, i) => {
       const id = e.id ?? WEAPON_BY_NAME.get(e.name) ?? e.name;

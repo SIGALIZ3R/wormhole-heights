@@ -25,7 +25,7 @@ const css = `
 `;
 
 interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number }
-interface Stamp { path: Path2D; fill: boolean; rule: CanvasFillRule; width: number }
+interface Stamp { path: Path2D; fill: boolean; rule: CanvasFillRule; width: number; color?: string; bare?: boolean; alpha?: number }
 
 /** Corner map: the whole land drawn once from the block list and the ground heights, with live dots on top. */
 export class Minimap {
@@ -133,14 +133,20 @@ export class Minimap {
   private stamp(g: CanvasRenderingContext2D, id: string, x: number, y: number, size: number): void {
     let shapes = this.stamps.get(id);
     if (!shapes) {
-      shapes = iconShapes(id).map((s) => ({ path: new Path2D(s.d), fill: s.fill, rule: s.evenodd ? 'evenodd' : 'nonzero', width: s.width }));
+      shapes = iconShapes(id).map((s) => ({ path: new Path2D(s.d), fill: s.fill, rule: s.evenodd ? 'evenodd' : 'nonzero', width: s.width, color: s.color, bare: s.bare, alpha: s.alpha }));
       this.stamps.set(id, shapes);
     }
     g.save();
     g.translate(x - size / 2, y - size / 2);
     g.scale(size / 24, size / 24);
     g.lineCap = g.lineJoin = 'round';
-    for (const s of shapes) if (s.fill) g.fill(s.path, s.rule); else { g.lineWidth = s.width; g.stroke(s.path); }
+    if (shapes.some((s) => s.color)) {
+      // A cartoon drawing: one ink outline under all its parts, then the parts in their own colours.
+      g.strokeStyle = g.fillStyle = INK;
+      for (const s of shapes) if (!s.bare) { g.lineWidth = (s.fill ? 0 : s.width) + 2.4; g.stroke(s.path); if (s.fill) g.fill(s.path); }
+      for (const s of shapes) { g.globalAlpha = s.alpha ?? 1; if (s.fill) { g.fillStyle = s.color!; g.fill(s.path, s.rule); } else { g.strokeStyle = s.color!; g.lineWidth = s.width; g.stroke(s.path); } }
+      g.globalAlpha = 1;
+    } else for (const s of shapes) if (s.fill) g.fill(s.path, s.rule); else { g.lineWidth = s.width; g.stroke(s.path); }
     g.restore();
   }
 
@@ -211,9 +217,9 @@ export class Minimap {
     if (!big) { g.strokeStyle = '#0b0d1466'; g.lineWidth = 10 * u; g.beginPath(); g.arc(px / 2, py / 2, px / 2 - 5 * u, 0, 7); g.stroke(); }
     g.fillStyle = INK;
     g.beginPath(); g.arc(nx, ny, 18 * u, 0, 7); g.fill();
-    g.fillStyle = '#8df0a8';
+    g.fillStyle = '#8cff3a';
     g.beginPath(); g.moveTo(nx, ny - 29 * u); g.lineTo(nx + 8 * u, ny - 16 * u); g.lineTo(nx - 8 * u, ny - 16 * u); g.closePath(); g.fill();
-    label('N', nx, ny + u, 10, '#8df0a8');
+    label('N', nx, ny + u, 10, '#8cff3a');
     if (big) { g.textAlign = 'left'; label('Wormhole Heights · M closes the map', 22 * u, py - 24 * u, 10); }
   }
 }

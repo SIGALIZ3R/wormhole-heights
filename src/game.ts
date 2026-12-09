@@ -1938,7 +1938,7 @@ export function startGame(app: HTMLElement, ui: HTMLElement): void {
       minimap.draw(mapFor.p.body.x, mapFor.p.body.z, mapSeat.cam.yaw, [
         ...vehicles.filter((v) => !inLimbo(v)).map((v) => ({ x: v.body.x, z: v.body.z, color: v.kind === 'saucer' ? '#b8f24a' : '#ffffff', r: 5 })),
         ...npcs.filter((n) => !n.dead && NPC_SPEC[n.kind].hostile).map((n) => ({ x: n.body.x, z: n.body.z, color: '#e5484d', r: 4 })),
-        ...actors.map((a, i) => ({ x: a.p.body.x, z: a.p.body.z, color: i === 0 ? '#ff8a3d' : '#23b5af', r: 8 })),
+        ...actors.map((a, i) => ({ x: a.p.body.x, z: a.p.body.z, color: i === 0 ? '#3fa9ff' : '#ff5fb8', r: 8 })),
       ]);
     }
   };
