@@ -46,3 +46,11 @@ Everything in it is original: no characters, places, art or audio from existing 
 - Portals are always electric green (`render/portalFx.ts`): `makePortal(color, end)` paints end 0 lime and end 1 emerald, with crackling arcs inside the rim and bolts jumping off it; `color` (the player's, or the world a dialled door leads to) is only the thin ring inside the rim. `PORTAL_COLORS` in `game.ts` (lime for player one, emerald for player two) colour the shot, its muzzle flash and impact crackle, and the dialler's bulb.
 - Parked block cars (`kit.ts` `car()`): a solid body and a solid glass box, the windscreen and rear window as ghost `prismX` blocks half sunk into it, then roof, pillars, mirrors (one bar), bumpers, grille, lamps and through-blocks for door seams and wheel arches. `findParkedCars` reads at most 40 blocks per car and the street-life and homes budgets count every block: a car is 26 to 30 blocks.
 - Weapons are data in `src/sim/inventory.ts`, their hand and shot models in `src/render/weapons.ts`, their pickup spots in `src/game.ts` (`weaponSpots`).
+
+## Shared agent resources
+
+- **Available** (user-level on the owner's Mac; skip if absent, e.g. cloud or CI): gstack, pstack (`/pstack:*`), Matt Pocock's skills (`/mattpocock-skills:*`).
+- **When to use which:** see the `shared-resources` skill (`.claude/skills/shared-resources/SKILL.md`). This project's own rules and commands always win.
+- **Research or durable knowledge:** consult `~/wiki` first: `SCHEMA.md`, `index.md`, then the recent `log.md` entries. Write to it only when asked.
+- **Preserving it:** project knowledge stays in this repo; sourced, reusable research belongs in the wiki (offer to file it).
+- **API or SDK agents:** discovery settings are in the same skill file.
